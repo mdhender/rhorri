@@ -289,3 +289,140 @@ func TestCLIEndToEndTurnLoopAndSaveReloadDeterminism(t *testing.T) {
 		t.Fatalf("unexpected turn 2 report:\n%s", repA.String())
 	}
 }
+
+func TestPhase3MultiTurnScenarioGolden(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "scenario")
+	w := world.New(1001, 2002)
+
+	reg := &model.Entity{ID: 50000, Kind: model.KindLoc, Subkind: model.SubRegion, Name: "Provinia"}
+	p0 := &model.Entity{ID: 10000, Kind: model.KindLoc, Subkind: model.SubPlain, Name: "Greenfield", Loc: &model.Location{}}
+	p1 := &model.Entity{ID: 10001, Kind: model.KindLoc, Subkind: model.SubForest, Name: "Timberwood", Loc: &model.Location{}}
+	city := &model.Entity{ID: 33520, Kind: model.KindLoc, Subkind: model.SubCity, Name: "Oakholm", Subloc: &model.Sublocation{}}
+	gold := &model.Entity{ID: 1, Kind: model.KindItem, Name: "gold", Item: &model.Item{PluralName: "gold"}}
+	peasant := &model.Entity{ID: 10, Kind: model.KindItem, Name: "peasant", Item: &model.Item{PluralName: "peasants", Weight: 100, LandCap: 100, IsManItem: true, Maintenance: 1}}
+	soldier := &model.Entity{ID: 12, Kind: model.KindItem, Name: "soldier", Item: &model.Item{PluralName: "soldiers", Weight: 100, LandCap: 100, IsManItem: true, Maintenance: 2}}
+	pl := &model.Entity{ID: 20001, Kind: model.KindPlayer, Subkind: model.SubPlayerRegular, Name: "House Valen", Player: &model.Player{NoblePoints: 5}}
+	for _, e := range []*model.Entity{reg, p0, p1, city, gold, peasant, soldier, pl} {
+		if err := w.Add(e); err != nil {
+			t.Fatalf("add %s: %v", e.ID, err)
+		}
+	}
+	_ = w.SetWhere(p0.ID, reg.ID)
+	_ = w.SetWhere(p1.ID, reg.ID)
+	_ = w.SetWhere(city.ID, p1.ID)
+	_ = w.SetExit(p0.ID, model.DirEast, p1.ID)
+	_ = w.SetExit(p1.ID, model.DirWest, p0.ID)
+
+	u1, err := w.NewChar(model.SubNone, 0, p0.ID, 100, pl.ID, model.LoyOath, 2, "Arin")
+	if err != nil {
+		t.Fatalf("NewChar u1: %v", err)
+	}
+	u2, err := w.NewChar(model.SubNone, 0, p0.ID, 100, pl.ID, model.LoyOath, 1, "Bram")
+	if err != nil {
+		t.Fatalf("NewChar u2: %v", err)
+	}
+	_ = w.AddItem(u1.ID, 1, 300)
+	if err := store.Save(dir, w); err != nil {
+		t.Fatalf("store.Save: %v", err)
+	}
+
+	// Turn 1 orders: give, drop, get, stack, recruit, train, move e, study.
+	t1Orders := filepath.Join(t.TempDir(), "t1.orders")
+	t1Text := strings.Join([]string{
+		"begin " + pl.ID.Code(),
+		"unit " + u1.ID.Code(),
+		"  give " + u2.ID.Code() + " 1 100",
+		"  drop 1 50",
+		"  recruit 5",
+		"  train 12 2",
+		"  move e",
+		"  study 1000 7",
+		"unit " + u2.ID.Code(),
+		"  wait gold 100",
+		"  get 1 50",
+		"  stack " + u1.ID.Code(),
+		"end",
+	}, "\n")
+	if err := os.WriteFile(t1Orders, []byte(t1Text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var out, errBuf bytes.Buffer
+	if code := run(context.Background(), []string{"eat-orders", "--store", dir, "--orders", t1Orders}, &out, &errBuf); code != 0 {
+		t.Fatalf("eat-orders t1 exit %d: %s", code, errBuf.String())
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := run(context.Background(), []string{"run-turn", "--store", dir}, &out, &errBuf); code != 0 {
+		t.Fatalf("run-turn t1 exit %d: %s", code, errBuf.String())
+	}
+
+	rep1Path := filepath.Join(t.TempDir(), "turn1.txt")
+	out.Reset()
+	errBuf.Reset()
+	if code := run(context.Background(), []string{"report", "--store", dir, "--player", pl.ID.Code(), "--out", rep1Path}, &out, &errBuf); code != 0 {
+		t.Fatalf("report t1 exit %d: %s", code, errBuf.String())
+	}
+	rep1, err := os.ReadFile(rep1Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkGolden(t, filepath.Join("..", "..", "testdata", "phase3_scenario_turn1.golden"), rep1)
+
+	// Turn 2 orders: enter city, unstack u2, u1 returns west.
+	t2Orders := filepath.Join(t.TempDir(), "t2.orders")
+	t2Text := strings.Join([]string{
+		"begin " + pl.ID.Code(),
+		"unit " + u1.ID.Code(),
+		"  move " + city.ID.Code(),
+		"  unstack " + u2.ID.Code(),
+		"  out",
+		"  move w",
+		"end",
+	}, "\n")
+	if err := os.WriteFile(t2Orders, []byte(t2Text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := run(context.Background(), []string{"eat-orders", "--store", dir, "--orders", t2Orders}, &out, &errBuf); code != 0 {
+		t.Fatalf("eat-orders t2 exit %d: %s", code, errBuf.String())
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := run(context.Background(), []string{"run-turn", "--store", dir}, &out, &errBuf); code != 0 {
+		t.Fatalf("run-turn t2 exit %d: %s", code, errBuf.String())
+	}
+
+	rep2Path := filepath.Join(t.TempDir(), "turn2.txt")
+	out.Reset()
+	errBuf.Reset()
+	if code := run(context.Background(), []string{"report", "--store", dir, "--player", pl.ID.Code(), "--out", rep2Path}, &out, &errBuf); code != 0 {
+		t.Fatalf("report t2 exit %d: %s", code, errBuf.String())
+	}
+	rep2, err := os.ReadFile(rep2Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkGolden(t, filepath.Join("..", "..", "testdata", "phase3_scenario_turn2.golden"), rep2)
+}
+
+func checkGolden(t *testing.T, path string, got []byte) {
+	t.Helper()
+	if os.Getenv("UPDATE_GOLDEN") == "1" {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", path, err)
+		}
+		if err := os.WriteFile(path, got, 0o644); err != nil {
+			t.Fatalf("write golden %s: %v", path, err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read golden %s: %v", path, err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("golden mismatch for %s:\n--- got ---\n%s\n--- want ---\n%s", path, string(got), string(want))
+	}
+}

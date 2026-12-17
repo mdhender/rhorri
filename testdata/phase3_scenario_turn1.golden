@@ -1,0 +1,42 @@
+Olympia: TAG Turn Report — House Valen [aa1]
+Turn 1 — Fierce winds, Year 1 (Game 1)
+Noble Points: 6
+
+Arin [r8m]
+  Location: Timberwood [aa01] (forest)
+  Health: 100  Loyalty: oath-2
+  Inventory:
+      143  gold [1]
+        3  peasant [10]
+        2  soldier [12]
+  Skills:
+    [1000] (known, 7 days)
+  Log:
+     1: Gave 100 gold to y8l.
+     1: Dropped 50 gold.
+     5: Recruited 5 peasants.
+     7: Trained 2 soldier.
+     8: Departing aa00 for aa01 (walk, 8 days).
+    15: Arrived at aa01.
+    22: Learned skill 1000.
+    30: Paid 7 gold in maintenance.
+
+Bram [y8l]
+  Location: Timberwood [aa01] (forest)
+  Health: 100  Loyalty: oath-1
+  Status: Stacked under [r8m]
+  Inventory:
+      150  gold [1]
+  Log:
+     1: Wait finished immediately.
+     1: Picked up 50 gold.
+     1: y8l stacks beneath r8m.
+
+Locations:
+  Timberwood [aa01] (forest)
+    west  -> Greenfield [aa00] (7 days)
+    in    -> Oakholm [a00] (1 days)
+    Sublocations:
+      Oakholm [a00] (city)
+    Seen Here:
+      Arin [r8m]

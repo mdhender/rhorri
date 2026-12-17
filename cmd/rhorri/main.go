@@ -115,10 +115,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 	eatFlags := ff.NewFlagSet("eat-orders")
 	eatStore := eatFlags.StringLong("store", "", "path to the JSON world store directory")
-	eatFile := eatFlags.StringLong("file", "", "path to order submission file (reads stdin if omitted)")
+	eatOrders := eatFlags.StringLong("orders", "", "path to order submission file (reads stdin if omitted)")
+	eatFile := eatFlags.StringLong("file", "", "alias for --orders")
 	eatCmd := &ff.Command{
 		Name:      "eat-orders",
-		Usage:     "rhorri eat-orders --store <dir> [--file <path>]",
+		Usage:     "rhorri eat-orders --store <dir> [--orders <file>]",
 		ShortHelp: "Ingest player orders into a JSON world store",
 		Flags:     eatFlags,
 		Exec: func(_ context.Context, _ []string) error {
@@ -129,9 +130,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			if err != nil {
 				return err
 			}
+			orderPath := *eatOrders
+			if orderPath == "" {
+				orderPath = *eatFile
+			}
 			var r io.Reader = os.Stdin
-			if *eatFile != "" {
-				f, err := os.Open(*eatFile)
+			if orderPath != "" {
+				f, err := os.Open(orderPath)
 				if err != nil {
 					return err
 				}
@@ -144,6 +149,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			}
 			for _, warn := range res.Warnings {
 				_, _ = fmt.Fprintf(stderr, "warning: %s\n", warn)
+			}
+			if diags := world.Check(w); len(diags) > 0 {
+				for _, d := range diags {
+					_, _ = fmt.Fprintln(stderr, d.String())
+				}
+				return fmt.Errorf("world check failed after eat-orders with %d diagnostic(s)", len(diags))
 			}
 			if err := store.Save(*eatStore, w); err != nil {
 				return err
@@ -200,9 +211,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	repStore := reportFlags.StringLong("store", "", "path to the JSON world store directory")
 	repPlayer := reportFlags.StringLong("player", "", "player entity ID to render report for")
 	repTurn := reportFlags.IntLong("turn", 0, "turn number (0 = current turn)")
+	repOut := reportFlags.StringLong("out", "", "optional output file path (writes to stdout if omitted)")
 	reportCmd := &ff.Command{
 		Name:      "report",
-		Usage:     "rhorri report --store <dir> --player <id> [--turn <n>]",
+		Usage:     "rhorri report --store <dir> --player <id> [--turn <n>] [--out <file>]",
 		ShortHelp: "Render a player turn report from a JSON world store",
 		Flags:     reportFlags,
 		Exec: func(_ context.Context, _ []string) error {
@@ -223,6 +235,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			text, err := report.RenderPlayerReport(w, pid, *repTurn)
 			if err != nil {
 				return err
+			}
+			if *repOut != "" {
+				return os.WriteFile(*repOut, []byte(text), 0o644)
 			}
 			_, err = io.WriteString(stdout, text)
 			return err
