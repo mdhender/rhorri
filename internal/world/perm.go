@@ -381,3 +381,31 @@ func (w *World) IsDefend(who, targ id.EntityID) bool {
 	}
 	return false
 }
+
+// UnitDeserts transfers character who to a new player (or System.DesertedPlayer
+// if toPlayer == id.Zero), recording Misc.OldLord, clearing attitudes, and
+// setting the new loyalty kind and rate (olympia/swear.c:unit_deserts).
+func (w *World) UnitDeserts(who, toPlayer id.EntityID, loyKind model.LoyaltyKind, loyRate int) error {
+	e, ok := w.Get(who)
+	if !ok || e.Kind != model.KindChar || e.Char == nil {
+		return fmt.Errorf("world: unit_deserts: %s is not a character", who)
+	}
+	if toPlayer == id.Zero {
+		toPlayer = w.System.DesertedPlayer
+	}
+	oldPl := w.Player(who)
+	if e.Misc == nil {
+		e.Misc = &model.Misc{}
+	}
+	if oldPl != id.Zero && oldPl != toPlayer {
+		e.Misc.OldLord = oldPl
+		w.ClearAllAttitudes(who)
+	}
+	if err := w.SetLord(who, toPlayer); err != nil {
+		return err
+	}
+	e.Char.LoyaltyKind = loyKind
+	e.Char.LoyaltyRate = loyRate
+	w.TouchLoc(who)
+	return nil
+}

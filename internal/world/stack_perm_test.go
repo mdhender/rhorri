@@ -200,3 +200,61 @@ func TestWeightsSkillsEffects(t *testing.T) {
 		t.Fatalf("effect should expire after 2 ticks")
 	}
 }
+
+func TestPrisonersDesertionAndCheckInvariants(t *testing.T) {
+	w, prov, p1, c1, c2, c3 := setupStackWorld(t)
+
+	// Add DesertedPlayer and a region so Check(w) validates the entire world.
+	reg := &model.Entity{ID: 50000, Kind: model.KindLoc, Subkind: model.SubRegion, Name: "Testland"}
+	dp := &model.Entity{ID: w.System.DesertedPlayer, Kind: model.KindPlayer, Subkind: model.SubPlayerNPC, Name: "Deserted", Player: &model.Player{}}
+	gold := &model.Entity{ID: 1, Kind: model.KindItem, Name: "gold", Item: &model.Item{}}
+	_ = w.Add(reg)
+	_ = w.Add(dp)
+	_ = w.Add(gold)
+	_ = w.SetWhere(prov, reg.ID)
+	_ = w.AddItem(c3, gold.ID, 75)
+
+	// c1 captures c3: takes gold, marks prisoner, stacks beneath c1.
+	if err := w.TakePrisoner(c1, c3); err != nil {
+		t.Fatalf("TakePrisoner: %v", err)
+	}
+	if !w.HasPrisoner(c1, c3) {
+		t.Fatalf("expected c1 to hold prisoner c3")
+	}
+	if w.HasItem(c1, gold.ID) != 75 || w.HasItem(c3, gold.ID) != 0 {
+		t.Fatalf("expected gold transferred to captor: c1=%d c3=%d", w.HasItem(c1, gold.ID), w.HasItem(c3, gold.ID))
+	}
+
+	// MovePrisoner from c1 to c2.
+	if err := w.MovePrisoner(c1, c2, c3); err != nil {
+		t.Fatalf("MovePrisoner: %v", err)
+	}
+	if !w.HasPrisoner(c2, c3) || w.HasPrisoner(c1, c3) {
+		t.Fatalf("expected c3 transferred to c2")
+	}
+
+	// GivePrisoner back to c1 (deterministic seed does not escape).
+	escaped, err := w.GivePrisoner(c2, c1, c3)
+	if err != nil {
+		t.Fatalf("GivePrisoner: %v", err)
+	}
+	if !escaped && !w.HasPrisoner(c1, c3) {
+		t.Fatalf("expected c3 held by c1 when not escaped")
+	}
+
+	// UnitDeserts moves c2 to DesertedPlayer and preserves OldLord.
+	if err := w.UnitDeserts(c2, id.Zero, model.LoyUnsworn, 0); err != nil {
+		t.Fatalf("UnitDeserts: %v", err)
+	}
+	if got := w.Player(c2); got != w.System.DesertedPlayer {
+		t.Fatalf("c2 player = %s, want %s", got, w.System.DesertedPlayer)
+	}
+	e2, _ := w.Get(c2)
+	if e2.Misc == nil || e2.Misc.OldLord != p1 {
+		t.Fatalf("expected OldLord = %s, got %+v", p1, e2.Misc)
+	}
+
+	if diags := Check(w); len(diags) > 0 {
+		t.Fatalf("world.Check failed with %d diagnostics: %v", len(diags), diags)
+	}
+}

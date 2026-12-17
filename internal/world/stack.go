@@ -367,3 +367,97 @@ func (w *World) containsMUUndead(who id.EntityID) bool {
 	}
 	return false
 }
+
+// TakePrisoner captures target under who: extracts target from its current
+// stack, transfers target's carried items to who, marks target as a prisoner,
+// and stacks target beneath who (olympia/stack.c:take_prisoner).
+func (w *World) TakePrisoner(who, target id.EntityID) error {
+	if who == target {
+		return fmt.Errorf("world: take_prisoner: %s cannot capture itself", who)
+	}
+	we, ok := w.Get(who)
+	if !ok || we.Kind != model.KindChar || we.Char == nil {
+		return fmt.Errorf("world: take_prisoner: %s is not a character", who)
+	}
+	te, ok := w.Get(target)
+	if !ok || te.Kind != model.KindChar || te.Char == nil {
+		return fmt.Errorf("world: take_prisoner: %s is not a character", target)
+	}
+	if w.Subloc(who) != w.Subloc(target) {
+		return fmt.Errorf("world: take_prisoner: %s and %s are in different locations", who, target)
+	}
+
+	// Transfer all giveable items from target to captor.
+	items := slices.Clone(te.Items)
+	for _, entry := range items {
+		if entry.Qty <= 0 {
+			continue
+		}
+		if ie, ok := w.Get(entry.Item); ok && ie.Item != nil && ie.Item.Ungiveable {
+			continue
+		}
+		taken := w.SubItem(target, entry.Item, entry.Qty)
+		_ = w.AddItem(who, entry.Item, taken)
+	}
+
+	if err := w.ExtractStackedUnit(target); err != nil {
+		return err
+	}
+	te.Char.Prisoner = true
+	if err := w.JoinStack(target, who); err != nil {
+		te.Char.Prisoner = false
+		return err
+	}
+	return nil
+}
+
+// MovePrisoner transfers prisoner pris from its current captor to target,
+// preserving prisoner status and SwearOnRelease (olympia/stack.c:move_prisoner).
+func (w *World) MovePrisoner(who, target, pris id.EntityID) error {
+	if !w.HasPrisoner(who, pris) {
+		return fmt.Errorf("world: move_prisoner: %s does not hold prisoner %s", who, pris)
+	}
+	if w.Subloc(who) != w.Subloc(target) {
+		return fmt.Errorf("world: move_prisoner: %s and %s are in different locations", who, target)
+	}
+	pe, ok := w.Get(pris)
+	if !ok || pe.Char == nil {
+		return fmt.Errorf("world: move_prisoner: prisoner %s not found", pris)
+	}
+	swearOnRelease := pe.Char.Magic != nil && pe.Char.Magic.SwearOnRelease
+	if err := w.Unstack(pris); err != nil {
+		return err
+	}
+	if err := w.JoinStack(pris, target); err != nil {
+		return err
+	}
+	if swearOnRelease {
+		if pe.Char.Magic == nil {
+			pe.Char.Magic = &model.CharMagic{}
+		}
+		pe.Char.Magic.SwearOnRelease = true
+	}
+	return nil
+}
+
+// GivePrisoner transfers prisoner pris from who to target with the standard 2%
+// escape check (olympia/stack.c:give_prisoner). Returns escaped=true if the
+// prisoner broke free during transfer.
+func (w *World) GivePrisoner(who, target, pris id.EntityID) (escaped bool, err error) {
+	if !w.HasPrisoner(who, pris) {
+		return false, fmt.Errorf("world: give_prisoner: %s does not hold prisoner %s", who, pris)
+	}
+	roll, rerr := w.System.RNG.Range(1, 100)
+	if rerr == nil && roll <= 2 {
+		if pe, ok := w.Get(pris); ok && pe.Char != nil {
+			pe.Char.Prisoner = false
+		}
+		_ = w.Unstack(pris)
+		w.TouchLoc(pris)
+		return true, nil
+	}
+	if err := w.MovePrisoner(who, target, pris); err != nil {
+		return false, err
+	}
+	return false, nil
+}
