@@ -1,0 +1,495 @@
+// Copyright (c) 2026 Michael D Henderson.
+// SPDX-License-Identifier: MIT
+
+package skills
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+
+	"rhorri/internal/id"
+	"rhorri/internal/model"
+	"rhorri/internal/sim"
+)
+
+// useEntry says how USE runs one skill (struct use_tbl_ent in olympia/use.c).
+//
+// An entry either names an existing command that USE runs on the noble's
+// behalf (command, with prefix placed before the player's arguments), or
+// gives its own start, finish, and interrupt functions. An entry with
+// neither is a production skill: the noble works for the skill's use time
+// and receives one Skill.Produced item.
+type useEntry struct {
+	command string
+	prefix  []string
+
+	start     func(ctx *sim.Context) (int, bool)
+	finish    func(ctx *sim.Context) (bool, bool)
+	interrupt func(ctx *sim.Context)
+}
+
+// bridge returns a useEntry that runs an existing command.
+func bridge(command string, prefix ...string) useEntry {
+	return useEntry{command: command, prefix: prefix}
+}
+
+// runAs sets the unit's command line to a bridged command's name, since
+// some commands look themselves up by name, and returns a function that
+// restores "use" so the engine keeps dispatching to USE.
+func runAs(ctx *sim.Context, name string) (restore func()) {
+	line := ctx.Cmd.Line
+	ctx.Cmd.Line = name
+	return func() { ctx.Cmd.Line = line }
+}
+
+// useTable lists every skill that USE can run (use_tbl in olympia/use.c).
+// Skills that are missing have no use yet; later Phase 6 slices add theirs.
+var useTable = map[id.EntityID]useEntry{
+	// Shipcraft [1000]
+	1001: bridge("sail"),
+	1002: {start: useShipbuild},
+	1004: bridge("fish"),
+	1005: bridge("add-sails"),
+	1006: bridge("add-ports"),
+	1090: bridge("add-keel"),
+	1091: bridge("add-fort"),
+	1092: bridge("remove-keel"),
+	1093: bridge("remove-fort"),
+	1095: bridge("add-ram"),
+	1096: bridge("remove-sails"),
+	1097: bridge("remove-ports"),
+	1098: bridge("remove-ram"),
+	// Combat [1100]
+	1106: {start: useImplicit}, // weaponsmith
+	1194: {},                   // construct catapult
+	// Stealth [1200] and Persuasion [1300]
+	1205: {start: useImplicit}, // hide lord
+	1304: {start: useImplicit}, // train angry peasants
+	// Construction [1400]
+	1401: {}, // construct siege tower
+	1402: bridge("quarry"),
+	1491: bridge("fortify"),
+	1492: bridge("strengthen"),
+	1493: bridge("moat"),
+	// Alchemy [1500]
+	1503: {start: useImplicit}, // collect rare elements
+	1530: {},                   // extract venom
+	// Forestry [1600]
+	1601: {}, // construct battering ram
+	1602: bridge("wood"),
+	1603: bridge("collect", "yew"),
+	1604: {start: useImplicit}, // collect rare foliage
+	1605: {start: useImplicit}, // harvest opium
+	// Mining [1700]
+	1701: bridge("mine", "iron"),
+	1702: bridge("mine", "gold"),
+	1730: bridge("mine", "mithril"),
+	1731: bridge("mine", "crystal"),
+	1790: bridge("shore", "wood"),
+	1791: bridge("shore", "iron"),
+	// Trading [1800]
+	1801: {}, // build wagons
+	// Ranger [1900]
+	1930: bridge("catch"),
+	1931: bridge("make", strconv.Itoa(int(sim.ItemRidingHorse))),
+	1932: bridge("make", strconv.Itoa(int(sim.ItemWarmount))),
+	// Necromancy [3200]
+	3201: {start: useImplicit}, // summon ghost warriors
+	3238: {start: useImplicit}, // transcend death
+}
+
+// useImplicit answers USE for skills that work automatically (v_implicit).
+func useImplicit(ctx *sim.Context) (int, bool) {
+	ctx.Engine.Emit(ctx.Who, model.EventSkill, "use_implicit",
+		"Use of this skill is automatic when appropriate. No direct USE function exists.", nil)
+	return 0, false
+}
+
+// useShipbuild points the player at BUILD (v_shipbuild).
+func useShipbuild(ctx *sim.Context) (int, bool) {
+	ctx.Engine.Emit(ctx.Who, model.EventSkill, "use_shipbuild", "Use the BUILD order to build ships.", nil)
+	return 0, false
+}
+
+// Keys USE keeps in model.Command.Data while a skill runs.
+const (
+	dataUseBasis = "use_basis" // the skill, artifact, or scroll that lets the noble use it
+	dataUseExp   = "use_exp"   // the noble's experience level when the use began
+)
+
+// cmdUseStart implements USE <skill|item> [args...] (olympia/use.c:v_use).
+//
+// SIMPLIFIED: v_use also checks religion prayers (priest of the right god,
+// piety, holy symbol and plant; #38), speeds spells with quick cast (#36),
+// and runs item use keys such as potions, orbs and artifacts (#36, #39, #45).
+func cmdUseStart(ctx *sim.Context) (int, bool) {
+	e, w, who := ctx.Engine, ctx.World, ctx.Who
+	fail := func(code, msg string) (int, bool) {
+		e.Emit(who, model.EventSkill, code, msg, nil)
+		return 0, false
+	}
+	if len(ctx.Args) < 1 {
+		return fail("use_error", "USE requires a skill or item.")
+	}
+	target, err := id.ParseBracketed(ctx.Args[0])
+	if err != nil || entity(e, target) == nil {
+		return fail("use_error", fmt.Sprintf("%s is not a valid skill to use.", ctx.Args[0]))
+	}
+	sk := target
+	if entity(e, target).Kind == model.KindItem {
+		if sk = correctUseItem(e, target); sk == target {
+			return useItem(ctx, target)
+		}
+	}
+	def := skillDef(e, sk)
+	if def == nil {
+		return fail("use_error", fmt.Sprintf("%s is not a valid skill to use.", ctx.Args[0]))
+	}
+	parent := skillSchool(e, sk)
+	if parent == sk {
+		return fail("use_school", "Skill schools have no direct use. Only subskills within a school may be used.")
+	}
+	basis := mayUseSkill(e, who, sk)
+	if basis == id.Zero {
+		return fail("use_unknown", fmt.Sprintf("%s does not know %s.", who, sk))
+	}
+	if mayUseSkill(e, who, parent) == id.Zero {
+		return fail("use_unknown_school",
+			fmt.Sprintf("Knowledge of %s is first required before %s may be used.", w.SkillName(parent), sk))
+	}
+	entry, ok := useTable[sk]
+	if !ok {
+		return fail("use_none", fmt.Sprintf("There's no way to use %s.", sk))
+	}
+	if isMagicSkill(e, sk) {
+		if inSafeNow(w, who) {
+			return fail("use_safe_haven", "Magic may not be used in safe havens.")
+		}
+		if def.Piety > 0 && curAura(e, who) < def.Piety {
+			return fail("use_no_aura", "You don't have the aura required to use that spell.")
+		}
+	}
+	if entry.command == "" && !meetsRequirements(e, who, sk) {
+		return 0, false
+	}
+
+	level := SkillLevel(e, who, sk)
+	ctx.Args = append(slices.Clone(entry.prefix), ctx.Args[1:]...)
+	ctx.Cmd.Args = slices.Clone(ctx.Args)
+	ctx.Cmd.UseSkill = sk
+	ctx.Cmd.Poll = def.Flags&model.FlagIsPolled != 0
+
+	var wait int
+	switch {
+	case entry.command != "":
+		spec, ok := e.Command(entry.command)
+		if !ok || spec.Start == nil {
+			return fail("use_none", fmt.Sprintf("There's no way to use %s.", sk))
+		}
+		restore := runAs(ctx, entry.command)
+		wait, ok = spec.Start(ctx)
+		restore()
+		if !ok {
+			return 0, false
+		}
+		ctx.Cmd.Poll = spec.Poll
+		wait = useSpeedups(ctx, sk, wait, level)
+	case entry.start != nil:
+		ctx.Cmd.Wait = useSpeedups(ctx, sk, def.TimeToUse, level)
+		if wait, ok = entry.start(ctx); !ok {
+			return 0, false
+		}
+	case def.Produced != id.Zero:
+		wait = useSpeedups(ctx, sk, def.TimeToUse, level)
+		e.Emit(who, model.EventSkill, "use_produce_start",
+			fmt.Sprintf("Work to produce one %s.", e.ItemName(def.Produced)), nil)
+	default:
+		return fail("use_none", fmt.Sprintf("There's no way to use %s.", sk))
+	}
+
+	ctx.Cmd.UseSkill = sk // a bridged command may have set its own
+	if ctx.Cmd.Data == nil {
+		ctx.Cmd.Data = make(map[string]int)
+	}
+	ctx.Cmd.Data[dataUseBasis] = int(basis)
+	ctx.Cmd.Data[dataUseExp] = level
+
+	if wait == 0 {
+		// A use that takes no time finishes at once (olympia/input.c:do_command).
+		// A bridged command that took no time has already done its work.
+		if entry.command != "" {
+			completeUse(ctx, entry, def, true)
+			return 0, true
+		}
+		_, ok := cmdUseFinish(ctx)
+		return 0, ok
+	}
+	return wait, true
+}
+
+// cmdUseFinish completes a skill use, or runs one day of a polled use
+// (olympia/use.c:d_use): it runs the skill's finish, then on success
+// consumes its requirements, produces its item, and on completion awards
+// experience and uses up the scroll it was cast from.
+func cmdUseFinish(ctx *sim.Context) (bool, bool) {
+	e, who := ctx.Engine, ctx.Who
+	sk := ctx.Cmd.UseSkill
+	entry, ok := useTable[sk]
+	def := skillDef(e, sk)
+	if !ok || def == nil {
+		return true, false
+	}
+	if !ctx.Cmd.Poll && entry.command == "" && !meetsRequirements(e, who, sk) {
+		return true, false
+	}
+
+	done, succeeded := true, true
+	switch {
+	case entry.command != "":
+		if spec, ok := e.Command(entry.command); ok && spec.Finish != nil {
+			restore := runAs(ctx, entry.command)
+			done, succeeded = spec.Finish(ctx)
+			restore()
+		}
+	case entry.finish != nil:
+		done, succeeded = entry.finish(ctx)
+	}
+	if !succeeded {
+		return true, false
+	}
+	completeUse(ctx, entry, def, done)
+	return done, true
+}
+
+// completeUse does the work that follows a successful day or completion of
+// a use: a skill without its own command consumes its requirements and
+// produces its item, and a completed use earns experience and spends the
+// scroll it was cast from.
+func completeUse(ctx *sim.Context, entry useEntry, def *model.Skill, done bool) {
+	e, who, sk := ctx.Engine, ctx.Who, ctx.Cmd.UseSkill
+	if entry.command == "" {
+		consumeRequirements(e, who, sk)
+		if def.Produced != id.Zero {
+			_ = ctx.World.AddItem(who, def.Produced, 1)
+			e.Emit(who, model.EventSkill, "use_produced",
+				fmt.Sprintf("Produced one %s.", e.ItemName(def.Produced)),
+				map[string]any{"item": def.Produced.Code(), "qty": 1})
+		}
+	}
+	if !done {
+		return
+	}
+	if ctx.Cmd.Data[dataUseExp] > 0 {
+		addSkillExperience(ctx, sk)
+	}
+	// INTENT: olympia/use.c:d_use calls consume_scroll(who, basis, c->wait)
+	// after olympia/input.c:finish_command has counted c->wait down to 0, so
+	// a one-charge scroll is never used up, while any other granting item
+	// (charges 0) crumbles after its first use. The comments in
+	// may_use_skill ("Items other than scrolls should take precedence, to
+	// preserve the one-shot scrolls") and basic.c:new_scroll ("Let the
+	// scroll get one use") show the reverse was meant: the days the use took
+	// (at least one) are taken from a scroll or book, and other items last.
+	basis := id.EntityID(ctx.Cmd.Data[dataUseBasis])
+	if be := entity(e, basis); be != nil && (be.Subkind == model.SubScroll || be.Subkind == model.SubBook) {
+		consumeScroll(e, who, basis, max(ctx.Cmd.DaysExecuting, 1))
+	}
+}
+
+// cmdUseInterrupt passes an interrupted use on to the skill (olympia/use.c:i_use).
+func cmdUseInterrupt(ctx *sim.Context) {
+	entry, ok := useTable[ctx.Cmd.UseSkill]
+	if !ok {
+		return
+	}
+	if entry.command != "" {
+		if spec, ok := ctx.Engine.Command(entry.command); ok && spec.Interrupt != nil {
+			restore := runAs(ctx, entry.command)
+			spec.Interrupt(ctx)
+			restore()
+		}
+		return
+	}
+	if entry.interrupt != nil {
+		entry.interrupt(ctx)
+	}
+}
+
+// addSkillExperience raises who's experience in sk by one, at most once a
+// turn, and only when who knows the skill rather than using it from a
+// scroll or artifact (olympia/use.c:add_skill_experience).
+func addSkillExperience(ctx *sim.Context, sk id.EntityID) {
+	entry := ctx.World.GetSkillEntry(ctx.Who, sk)
+	if entry == nil || entry.ExpThisMonth {
+		return
+	}
+	entry.Experience++
+	entry.ExpThisMonth = true
+}
+
+// useSpeedups shortens or lengthens a use time for experience, a follower's
+// god, and speed artifacts (olympia/use.c:experience_use_speedup,
+// religion_use_speedup, artifact_use_speedup).
+//
+// INTENT: religion_use_speedup adds two days for a weakness skill even when
+// c->wait is -1 (use until done) or 0 (instant), which turns those uses into
+// fixed one- and two-day jobs. Speedups apply only to uses with a set length.
+func useSpeedups(ctx *sim.Context, sk id.EntityID, wait, level int) int {
+	if wait <= 0 {
+		return wait
+	}
+	e := ctx.Engine
+	if exp := max(level-1, 0); exp > 0 && wait >= 7 {
+		switch {
+		case wait >= 14:
+			wait -= exp
+		case wait >= 10:
+			wait -= exp / 2
+		case exp >= 2:
+			wait--
+		}
+	}
+	if rel := followerReligion(e, ctx.Who); rel != nil {
+		school := skillSchool(e, sk)
+		if rel.Strength == school && wait >= 5 {
+			wait--
+		}
+		if rel.Weakness == school {
+			wait += 2
+		}
+	}
+	if art, days := bestArtifact(e, ctx.Who, model.ArtSpeedUse, int(sk)); art != id.Zero {
+		wait = max(wait-days, 1)
+		e.Emit(ctx.Who, model.EventSkill, "use_artifact_speedup",
+			fmt.Sprintf("Using this skill is magically sped by %d day(s).", days), nil)
+	}
+	return wait
+}
+
+// mayUseSkill returns what lets who use sk: sk itself when who knows it, an
+// item that grants it, or a scroll or book that grants it. Other items take
+// precedence over scrolls and books so one-shot scrolls are kept
+// (olympia/use.c:may_use_skill).
+func mayUseSkill(e *sim.Engine, who, sk id.EntityID) id.EntityID {
+	if SkillLevel(e, who, sk) > 0 {
+		return sk
+	}
+	ent, ok := e.World.Get(who)
+	if !ok {
+		return id.Zero
+	}
+	var item, scroll id.EntityID
+	for _, it := range ent.Items {
+		ie := entity(e, it.Item)
+		if ie == nil || ie.Item == nil || ie.Item.Magic == nil || !slices.Contains(ie.Item.Magic.MayUse, sk) {
+			continue
+		}
+		if ie.Subkind == model.SubScroll || ie.Subkind == model.SubBook {
+			scroll = it.Item
+		} else {
+			item = it.Item
+		}
+	}
+	if item != id.Zero {
+		return item
+	}
+	return scroll
+}
+
+// correctUseItem turns USE <scroll> into USE <first skill on the scroll>
+// unless the item has its own use (olympia/use.c:correct_use_item).
+func correctUseItem(e *sim.Engine, item id.EntityID) id.EntityID {
+	ie := entity(e, item)
+	if ie == nil || ie.Item == nil || ie.Item.Magic == nil || ie.Item.Magic.UseKey != 0 || len(ie.Item.Magic.MayUse) == 0 {
+		return item
+	}
+	return ie.Item.Magic.MayUse[0]
+}
+
+// useItem handles USE <item> for items with their own use
+// (olympia/use.c:v_use_item). No item uses are ported yet.
+func useItem(ctx *sim.Context, item id.EntityID) (int, bool) {
+	e := ctx.Engine
+	if ctx.World.HasItem(ctx.Who, item) < 1 {
+		e.Emit(ctx.Who, model.EventSkill, "use_item_missing", fmt.Sprintf("%s has no %s.", ctx.Who, item), nil)
+		return 0, false
+	}
+	ie := entity(e, item)
+	key := 0
+	if ie.Item != nil && ie.Item.Magic != nil {
+		key = ie.Item.Magic.UseKey
+	}
+	if key == 0 && ie.Subkind != model.SubSpecialStaff && artifactOf(e, item) == nil {
+		e.Emit(ctx.Who, model.EventSkill, "use_item_nothing", "Nothing special happens.", nil)
+		return 0, false
+	}
+	e.Emit(ctx.Who, model.EventSkill, "use_item_nothing", "Nothing happens.", nil)
+	return 0, false
+}
+
+// curAura returns who's current aura.
+func curAura(e *sim.Engine, who id.EntityID) int {
+	if ent, ok := e.World.Get(who); ok && ent.Char != nil && ent.Char.Magic != nil {
+		return ent.Char.Magic.CurAura
+	}
+	return 0
+}
+
+// reqGroups splits a skill's requirements into groups of alternatives: each
+// group is a run of "or" entries ended by one entry that is not "or", and
+// the group's last entry says whether the chosen item is consumed.
+func reqGroups(reqs []model.SkillReq) [][]model.SkillReq {
+	var groups [][]model.SkillReq
+	start := 0
+	for i, r := range reqs {
+		if r.Consume != model.ReqOr || i == len(reqs)-1 {
+			groups = append(groups, reqs[start:i+1])
+			start = i + 1
+		}
+	}
+	return groups
+}
+
+// chooseReq returns the first entry of a group that who has enough of.
+func chooseReq(e *sim.Engine, who id.EntityID, group []model.SkillReq) (model.SkillReq, bool) {
+	for _, r := range group {
+		if e.World.HasItem(who, r.Item) >= r.Qty {
+			return r, true
+		}
+	}
+	return group[len(group)-1], false
+}
+
+// meetsRequirements reports whether who has the items sk needs, naming the
+// first missing one (olympia/use.c:meets_requirements).
+func meetsRequirements(e *sim.Engine, who, sk id.EntityID) bool {
+	def := skillDef(e, sk)
+	if def == nil {
+		return true
+	}
+	for _, group := range reqGroups(def.Req) {
+		if r, ok := chooseReq(e, who, group); !ok {
+			e.Emit(who, model.EventSkill, "use_missing_item",
+				fmt.Sprintf("%s does not have %d %s.", who, r.Qty, e.ItemName(r.Item)),
+				map[string]any{"item": r.Item.Code(), "qty": r.Qty})
+			return false
+		}
+	}
+	return true
+}
+
+// consumeRequirements takes the consumed items sk needs from who
+// (olympia/use.c:consume_requirements).
+func consumeRequirements(e *sim.Engine, who, sk id.EntityID) {
+	def := skillDef(e, sk)
+	if def == nil {
+		return
+	}
+	for _, group := range reqGroups(def.Req) {
+		r, _ := chooseReq(e, who, group)
+		if group[len(group)-1].Consume == model.ReqYes {
+			e.World.SubItem(who, r.Item, r.Qty)
+		}
+	}
+}

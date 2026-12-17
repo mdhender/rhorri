@@ -127,7 +127,8 @@ func RenderPlayerReport(w *world.World, playerID id.EntityID, turn int) (string,
 		if len(u.Char.Skills) > 0 {
 			b.WriteString("  Skills:\n")
 			for _, sk := range u.Char.Skills {
-				fmt.Fprintf(&b, "    %s (%s, %d days)\n", sk.Skill.Bracketed(), sk.Know, sk.DaysStudied)
+				fmt.Fprintf(&b, "    %s (%s, %d.%02d days)\n", sk.Skill.Bracketed(), sk.Know,
+					sk.DaysStudied/model.StudyUnitsPerDay, sk.DaysStudied%model.StudyUnitsPerDay*100/model.StudyUnitsPerDay)
 			}
 		}
 		if evs := unitEvents[uid]; len(evs) > 0 {

@@ -7,6 +7,7 @@
 package sim
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 
@@ -461,13 +462,18 @@ func (e *Engine) execStart(ent *model.Entity) {
 }
 
 func (e *Engine) eveningPhase() {
-	// Snapshot running chars in ascending EntityID order.
+	// Snapshot running chars by command priority, then ascending EntityID
+	// (olympia/input.c:evening_phase sorts the run queue by priority, so a
+	// teacher at priority 4 finishes after students at priority 3).
 	var running []*model.Entity
 	for _, ch := range e.World.ByKind(model.KindChar) {
 		if ch.Command != nil && ch.Command.State == StateRun && !ch.Command.SecondWait {
 			running = append(running, ch)
 		}
 	}
+	slices.SortStableFunc(running, func(a, b *model.Entity) int {
+		return cmp.Compare(a.Command.Priority, b.Command.Priority)
+	})
 
 	for _, ch := range running {
 		cmd := ch.Command

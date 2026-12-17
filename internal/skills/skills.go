@@ -1,0 +1,340 @@
+// Copyright (c) 2026 Michael D Henderson.
+// SPDX-License-Identifier: MIT
+
+// Package skills implements TAG's skill system: the USE dispatcher, skill
+// experience, timed effect behavior, and how nobles learn, teach, practice,
+// and forget skills (olympia/use.c, olympia/effect.c, olympia/trading.c).
+//
+// Register attaches the package to a sim.Engine; internal/game calls it for
+// every engine it builds.
+package skills
+
+import (
+	"rhorri/internal/id"
+	"rhorri/internal/model"
+	"rhorri/internal/sim"
+	"rhorri/internal/world"
+)
+
+// Skill ids referred to by name (olympia/oly.h).
+const (
+	SkillShipcraft     id.EntityID = 1000
+	SkillCombat        id.EntityID = 1100
+	SkillConstruction  id.EntityID = 1400
+	SkillForestry      id.EntityID = 1600
+	SkillMining        id.EntityID = 1700
+	SkillTrading       id.EntityID = 1800
+	SkillRanger        id.EntityID = 1900
+	SkillArchery       id.EntityID = 1902
+	SkillAdvSorcery    id.EntityID = 3300
+	SkillPersonalFTTD  id.EntityID = 3403
+	SkillBasicReligion id.EntityID = 3500
+)
+
+// Item ids referred to by name (olympia/oly.h).
+const (
+	ItemGold         id.EntityID = 1
+	ItemGhostWarrior id.EntityID = 18
+	ItemNinja        id.EntityID = 29
+	ItemAngel        id.EntityID = 30
+	ItemDirtGolem    id.EntityID = 311
+	ItemFleshGolem   id.EntityID = 312
+	ItemIronGolem    id.EntityID = 313
+)
+
+// Experience levels returned by SkillLevel (exp_novice .. exp_grand in olympia/oly.h).
+const (
+	ExpNovice     = 1 // apprentice
+	ExpJourneyman = 2
+	ExpTeacher    = 3 // adept
+	ExpMaster     = 4
+	ExpGrand      = 5 // grand master
+)
+
+// Register attaches TAG's skill commands, USE dispatch, monthly experience
+// reset, and timed effect behavior to e.
+func Register(e *sim.Engine) {
+	e.Register(sim.CommandSpec{Name: "use", Priority: 3, Start: cmdUseStart, Finish: cmdUseFinish, Interrupt: cmdUseInterrupt})
+	e.Register(sim.CommandSpec{Name: "study", Priority: 3, Poll: true, Start: cmdStudyStart, Finish: cmdStudyFinish})
+	e.Register(sim.CommandSpec{Name: "teach", Priority: 2, Start: cmdTeachStart})
+	e.Register(sim.CommandSpec{Name: "practice", Priority: 3, Start: cmdPracticeStart, Finish: cmdPracticeFinish})
+	e.Register(sim.CommandSpec{Name: "forget", Priority: 1, Start: cmdForget})
+	e.Register(sim.CommandSpec{Name: "guild", Priority: 3, Start: cmdGuildStart, Finish: cmdGuildFinish})
+	e.OnPostMonth(resetMonthlyStudy)
+	registerEffectTickers(e)
+}
+
+// resetMonthlyStudy clears each character's study tally and once-a-month
+// experience flags at the end of the turn (olympia/immed.c:v_postproc).
+func resetMonthlyStudy(e *sim.Engine) {
+	for _, ch := range e.World.ByKind(model.KindChar) {
+		if ch.Char == nil {
+			continue
+		}
+		ch.Char.Studied = 0
+		for i := range ch.Char.Skills {
+			ch.Char.Skills[i].ExpThisMonth = false
+		}
+	}
+}
+
+// entity returns the world entity for eid, falling back to the static
+// catalog for item and skill definitions that are not in the world.
+func entity(e *sim.Engine, eid id.EntityID) *model.Entity {
+	if ent, ok := e.World.Get(eid); ok {
+		return ent
+	}
+	if e.Catalog != nil {
+		if ent := e.Catalog.Skill(eid); ent != nil {
+			return ent
+		}
+		if ent := e.Catalog.Item(eid); ent != nil {
+			return ent
+		}
+	}
+	return nil
+}
+
+// skillDef returns the definition of sk, or nil when sk is not a skill.
+func skillDef(e *sim.Engine, sk id.EntityID) *model.Skill {
+	if sk == id.Zero {
+		return nil
+	}
+	return e.SkillDef(sk)
+}
+
+// skillSchool returns the category skill at the root of sk's required-skill
+// chain, or id.Zero when sk is not a skill (olympia/use.c:skill_school).
+func skillSchool(e *sim.Engine, sk id.EntityID) id.EntityID {
+	for range 1000 {
+		def := skillDef(e, sk)
+		if def == nil {
+			return id.Zero
+		}
+		if def.RequiredSkill == id.Zero {
+			return sk
+		}
+		sk = def.RequiredSkill
+	}
+	return id.Zero
+}
+
+// schoolSubkind returns the subkind of sk's school: magic, religion, or none.
+func schoolSubkind(e *sim.Engine, sk id.EntityID) model.Subkind {
+	if ent := entity(e, skillSchool(e, sk)); ent != nil {
+		return ent.Subkind
+	}
+	return model.SubNone
+}
+
+// isMagicSkill reports whether sk belongs to a magic school (magic_skill).
+func isMagicSkill(e *sim.Engine, sk id.EntityID) bool {
+	return schoolSubkind(e, sk) == model.SubMagic
+}
+
+// isReligionSkill reports whether sk belongs to a religion school (religion_skill).
+func isReligionSkill(e *sim.Engine, sk id.EntityID) bool {
+	return schoolSubkind(e, sk) == model.SubReligion
+}
+
+// expLevel converts an experience count to a level (olympia/use.c:exp_level).
+func expLevel(exp int) int {
+	switch {
+	case exp <= 1:
+		return ExpNovice
+	case exp <= 3:
+		return ExpJourneyman
+	case exp <= 5:
+		return ExpTeacher
+	case exp <= 8:
+		return ExpMaster
+	default:
+		return ExpGrand
+	}
+}
+
+// SkillLevel returns who's experience level in sk, or 0 when who cannot use
+// it. A known skill gives its experience level; an artifact that grants the
+// skill gives adept level (olympia/use.c:has_skill).
+func SkillLevel(e *sim.Engine, who, sk id.EntityID) int {
+	if entry := e.World.GetSkillEntry(who, sk); entry != nil && entry.Know == model.SkillKnown {
+		return expLevel(entry.Experience)
+	}
+	if hasArtifact(e, who, model.ArtSkill, int(sk), 0) != id.Zero {
+		return ExpTeacher
+	}
+	return 0
+}
+
+// artifactOf returns the artifact properties of item, or nil.
+func artifactOf(e *sim.Engine, item id.EntityID) *model.Artifact {
+	if ent := entity(e, item); ent != nil && ent.Item != nil {
+		return ent.Item.Artifact
+	}
+	return nil
+}
+
+// hasArtifact returns the first artifact who carries of type t whose Param1
+// and Param2 match p1 and p2 (zero matches anything) (olympia/artifacts.c:has_artifact).
+func hasArtifact(e *sim.Engine, who id.EntityID, t model.ArtifactType, p1, p2 int) id.EntityID {
+	ent, ok := e.World.Get(who)
+	if !ok {
+		return id.Zero
+	}
+	for _, it := range ent.Items {
+		a := artifactOf(e, it.Item)
+		if a != nil && a.Type == t && (p1 == 0 || a.Param1 == p1) && (p2 == 0 || a.Param2 == p2) {
+			return it.Item
+		}
+	}
+	return id.Zero
+}
+
+// bestArtifact returns the artifact of type t with the largest Param1 that
+// who carries, restricted to Param2 == p2 when p2 is non-zero
+// (olympia/artifacts.c:best_artifact).
+func bestArtifact(e *sim.Engine, who id.EntityID, t model.ArtifactType, p2 int) (id.EntityID, int) {
+	ent, ok := e.World.Get(who)
+	if !ok {
+		return id.Zero, 0
+	}
+	best, bestVal := id.Zero, 0
+	for _, it := range ent.Items {
+		a := artifactOf(e, it.Item)
+		if a != nil && a.Type == t && a.Param1 > bestVal && (p2 == 0 || a.Param2 == p2) {
+			best, bestVal = it.Item, a.Param1
+		}
+	}
+	return best, bestVal
+}
+
+// hasSubskill returns the first known skill of who whose entity subkind is
+// sub, checking artifacts that grant skills too (olympia/use.c:has_subskill).
+func hasSubskill(e *sim.Engine, who id.EntityID, sub model.Subkind) id.EntityID {
+	ent, ok := e.World.Get(who)
+	if !ok || ent.Char == nil {
+		return id.Zero
+	}
+	for _, s := range ent.Char.Skills {
+		if s.Know != model.SkillKnown {
+			continue
+		}
+		if se := entity(e, s.Skill); se != nil && se.Subkind == sub {
+			return s.Skill
+		}
+	}
+	for _, it := range ent.Items {
+		if a := artifactOf(e, it.Item); a != nil && a.Type == model.ArtSkill {
+			if se := entity(e, id.EntityID(a.Param1)); se != nil && se.Subkind == sub {
+				return id.EntityID(a.Param1)
+			}
+		}
+	}
+	return id.Zero
+}
+
+// priestOf returns the religion school who is a priest of, or id.Zero
+// (is_priest in olympia/oly.h).
+func priestOf(e *sim.Engine, who id.EntityID) id.EntityID {
+	if sk := hasSubskill(e, who, model.SubReligion); sk != id.Zero {
+		return skillSchool(e, sk)
+	}
+	return id.Zero
+}
+
+// isWizard reports whether who knows a magic school (is_wizard in olympia/oly.h).
+func isWizard(e *sim.Engine, who id.EntityID) bool {
+	return hasSubskill(e, who, model.SubMagic) != id.Zero
+}
+
+// followedPriest returns the priest who is dedicated to, or id.Zero
+// (is_follower in olympia/oly.h).
+func followedPriest(w *world.World, who id.EntityID) id.EntityID {
+	if ent, ok := w.Get(who); ok && ent.Char != nil && ent.Char.Religion != nil {
+		return ent.Char.Religion.Priest
+	}
+	return id.Zero
+}
+
+// followerReligion returns the religion definition of the god who follows
+// through a priest, or nil when who is not a follower.
+func followerReligion(e *sim.Engine, who id.EntityID) *model.ReligionSkill {
+	priest := followedPriest(e.World, who)
+	if priest == id.Zero {
+		return nil
+	}
+	return religionDef(e, priestOf(e, priest))
+}
+
+// religionDef returns the religion data of a religion school, or nil.
+func religionDef(e *sim.Engine, school id.EntityID) *model.ReligionSkill {
+	if def := skillDef(e, school); def != nil {
+		return def.Religion
+	}
+	return nil
+}
+
+// guildMember returns the skill school of who's guild, or id.Zero.
+func guildMember(w *world.World, who id.EntityID) id.EntityID {
+	if ent, ok := w.Get(who); ok && ent.Char != nil {
+		return ent.Char.Guild
+	}
+	return id.Zero
+}
+
+// guildOf returns the skill school of a guild hall, or id.Zero when where is
+// not a guild (is_guild in olympia/oly.h).
+func guildOf(w *world.World, where id.EntityID) id.EntityID {
+	if ent, ok := w.Get(where); ok && ent.Subkind == model.SubGuild && ent.Subloc != nil {
+		return ent.Subloc.Guild
+	}
+	return id.Zero
+}
+
+// inSafeNow reports whether who is inside a safe haven at any level
+// (olympia/loc.c:in_safe_now).
+func inSafeNow(w *world.World, who id.EntityID) bool {
+	for cur := who; cur != id.Zero; {
+		ent, ok := w.Get(cur)
+		if !ok {
+			return false
+		}
+		if ent.Subloc != nil && ent.Subloc.Safe {
+			return true
+		}
+		cur = ent.Where
+	}
+	return false
+}
+
+// charge takes amount gold from who if who has it all (olympia/u.c:charge).
+func charge(w *world.World, who id.EntityID, amount int) bool {
+	if amount <= 0 {
+		return true
+	}
+	if w.HasItem(who, ItemGold) < amount {
+		return false
+	}
+	w.SubItem(who, ItemGold, amount)
+	return true
+}
+
+// consumeScroll uses up amount days of a scroll or book's charges and
+// destroys it when none are left (olympia/use.c:consume_scroll).
+func consumeScroll(e *sim.Engine, who, item id.EntityID, amount int) {
+	ent, ok := e.World.Get(item)
+	if !ok || ent.Kind != model.KindItem || ent.Item == nil || ent.Item.Magic == nil {
+		return
+	}
+	ent.Item.Magic.OrbUseCount -= amount
+	if ent.Item.Magic.OrbUseCount >= 1 {
+		return
+	}
+	e.Emit(who, model.EventSkill, "scroll_crumbles", ent.Name+" crumbles into dust.",
+		map[string]any{"item": item.Code()})
+	e.World.SubItem(who, item, 1)
+	if ent.Item.WhoHas != id.Zero {
+		ent.Item.WhoHas = id.Zero
+		_ = e.World.Remove(item)
+	}
+}

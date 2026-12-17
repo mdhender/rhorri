@@ -43,7 +43,6 @@ func (e *Engine) registerCoreCommands() {
 	// Priority 1: Multi-day personal / economic actions
 	e.Register(CommandSpec{Name: "recruit", Priority: 1, Poll: true, Start: cmdRecruitStart, Finish: cmdRecruitFinish})
 	e.Register(CommandSpec{Name: "train", Priority: 1, Poll: true, Start: cmdTrainStart, Finish: cmdTrainFinish})
-	e.Register(CommandSpec{Name: "study", Priority: 1, Poll: true, Start: cmdStudyStart, Finish: cmdStudyFinish})
 
 	// Priority 2: Movement
 	e.Register(CommandSpec{Name: "move", Priority: 2, Start: cmdMoveStart, Finish: cmdMoveFinish, Interrupt: cmdMoveInterrupt})
@@ -319,103 +318,6 @@ func cmdTrainFinish(ctx *Context) (bool, bool) {
 		ctx.Engine.emit(ctx.Who, model.EventGeneral, "train",
 			fmt.Sprintf("Trained %d %s.", ctx.Cmd.DaysExecuting, ctx.Engine.itemName(itemID)),
 			map[string]any{"item": itemID.Code(), "qty": ctx.Cmd.DaysExecuting})
-		return true, true
-	}
-	return false, true
-}
-
-// cmdStudyStart implements STUDY <skill> [days] (olympia/use.c:v_study).
-func cmdStudyStart(ctx *Context) (int, bool) {
-	if len(ctx.Args) < 1 {
-		ctx.Engine.emit(ctx.Who, model.EventOrder, "study_error", "STUDY requires a skill id.", nil)
-		return 0, false
-	}
-	skillID, err := id.ParseBracketed(ctx.Args[0])
-	if err != nil {
-		ctx.Engine.emit(ctx.Who, model.EventOrder, "study_error", fmt.Sprintf("Invalid skill %q.", ctx.Args[0]), nil)
-		return 0, false
-	}
-	sk := ctx.Engine.skillDef(skillID)
-	if sk == nil {
-		ctx.Engine.emit(ctx.Who, model.EventOrder, "study_error", fmt.Sprintf("Unknown skill %s.", skillID), nil)
-		return 0, false
-	}
-	if ctx.World.HasSkill(ctx.Who, skillID) == model.SkillKnown {
-		ctx.Engine.emit(ctx.Who, model.EventSkill, "study_already_known", fmt.Sprintf("Already know skill %s.", skillID), nil)
-		return 0, false
-	}
-	if sk.RequiredSkill != id.Zero && ctx.World.HasSkill(ctx.Who, sk.RequiredSkill) != model.SkillKnown {
-		ctx.Engine.emit(ctx.Who, model.EventSkill, "study_missing_prereq",
-			fmt.Sprintf("Must know %s before studying %s.", sk.RequiredSkill, skillID), nil)
-		return 0, false
-	}
-
-	reqDays := sk.TimeToLearn
-	if reqDays <= 0 {
-		reqDays = 7
-	}
-	studied := 0
-	if entry := ctx.World.GetSkillEntry(ctx.Who, skillID); entry != nil {
-		studied = entry.DaysStudied
-	}
-	remaining := reqDays - studied
-	if remaining <= 0 {
-		remaining = 1
-	}
-
-	studyDays := remaining
-	if len(ctx.Args) >= 2 {
-		d, err := strconv.Atoi(ctx.Args[1])
-		if err != nil || d <= 0 {
-			ctx.Engine.emit(ctx.Who, model.EventOrder, "study_error", fmt.Sprintf("Invalid study days %q.", ctx.Args[1]), nil)
-			return 0, false
-		}
-		if d < studyDays {
-			studyDays = d
-		}
-	}
-
-	// Deduct noble points on first day of starting a new skill if required.
-	if studied == 0 && sk.NPReq > 0 {
-		pl := ctx.World.Player(ctx.Who)
-		pe, ok := ctx.World.Get(pl)
-		if !ok || pe.Player == nil || pe.Player.NoblePoints < sk.NPReq {
-			ctx.Engine.emit(ctx.Who, model.EventSkill, "study_no_np",
-				fmt.Sprintf("Requires %d noble point(s) to begin studying %s.", sk.NPReq, skillID), nil)
-			return 0, false
-		}
-		pe.Player.NoblePoints -= sk.NPReq
-	}
-
-	_ = ctx.World.SetSkill(ctx.Who, skillID, model.SkillLearning, studied)
-	ctx.Cmd.UseSkill = skillID
-	return studyDays, true
-}
-
-func cmdStudyFinish(ctx *Context) (bool, bool) {
-	skillID := ctx.Cmd.UseSkill
-	sk := ctx.Engine.skillDef(skillID)
-	reqDays := 7
-	if sk != nil && sk.TimeToLearn > 0 {
-		reqDays = sk.TimeToLearn
-	}
-	studied := 0
-	if entry := ctx.World.GetSkillEntry(ctx.Who, skillID); entry != nil {
-		studied = entry.DaysStudied
-	}
-	studied++
-	if studied >= reqDays {
-		_ = ctx.World.SetSkill(ctx.Who, skillID, model.SkillKnown, reqDays)
-		ctx.Engine.emit(ctx.Who, model.EventSkill, "skill_learned",
-			fmt.Sprintf("Learned skill %s.", skillID),
-			map[string]any{"skill": skillID.Code()})
-		return true, true
-	}
-	_ = ctx.World.SetSkill(ctx.Who, skillID, model.SkillLearning, studied)
-	if ctx.Cmd.DaysExecuting >= ctx.Cmd.Wait {
-		ctx.Engine.emit(ctx.Who, model.EventSkill, "skill_studied",
-			fmt.Sprintf("Studied %s for %d days (%d/%d).", skillID, ctx.Cmd.DaysExecuting, studied, reqDays),
-			map[string]any{"skill": skillID.Code(), "days": studied, "required": reqDays})
 		return true, true
 	}
 	return false, true

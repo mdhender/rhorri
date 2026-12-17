@@ -1,0 +1,52 @@
+// Copyright (c) 2026 Michael D Henderson.
+// SPDX-License-Identifier: MIT
+
+package skills
+
+import (
+	"rhorri/internal/id"
+	"rhorri/internal/model"
+	"rhorri/internal/sim"
+	"rhorri/internal/world"
+)
+
+// registerEffectTickers attaches the type-specific daily behavior of
+// olympia/effect.c:update_effects.
+//
+// SIMPLIFIED: update_effects also wounds a noble when EffectTapWound runs out
+// (add_char_damage); that ticker arrives with the tap health spell in #36.
+func registerEffectTickers(e *sim.Engine) {
+	e.OnEffectTick(model.EffectHideItem, tickHidden)
+	e.OnEffectTick(model.EffectHideMoney, tickHidden)
+	e.OnEffectTick(model.EffectKillDirtGolem, tickGolem(ItemDirtGolem, "dirt golem"))
+	e.OnEffectTick(model.EffectKillFleshGolem, tickGolem(ItemFleshGolem, "flesh golem"))
+}
+
+// tickHidden ages a hidden cache: its Days count up, and on every 30th day
+// there is a (Days/30)% chance its owner forgets where it is.
+//
+// INTENT: olympia/effect.c:update_effects deletes the forgotten effect and then
+// increments e[i]->days, which by then is the next effect in the list; the
+// forgotten cache is simply removed here.
+func tickHidden(e *sim.Engine, owner id.EntityID, ef *model.Effect) world.EffectTick {
+	if ef.Days%30 == 0 {
+		if roll, err := e.World.System.RNG.Range(1, 100); err == nil && roll < ef.Days/30 {
+			e.Emit(owner, model.EventSkill, "hidden_forgotten",
+				"You have a nagging feeling you've forgotten something.", nil)
+			return world.EffectExpire
+		}
+	}
+	ef.Days++
+	return world.EffectKeep
+}
+
+// tickGolem makes a summoned golem crumble on the effect's last day.
+func tickGolem(item id.EntityID, name string) sim.EffectTickFunc {
+	return func(e *sim.Engine, owner id.EntityID, ef *model.Effect) world.EffectTick {
+		if ef.Days < 2 && e.World.SubItem(owner, item, 1) == 1 {
+			e.Emit(owner, model.EventSkill, "golem_crumbles",
+				"A "+name+" suddenly crumbles to dust!", map[string]any{"item": item.Code()})
+		}
+		return world.EffectCountdown
+	}
+}

@@ -104,12 +104,18 @@ type Attitudes struct {
 	Defend  []id.EntityID `json:"defend,omitempty"`
 }
 
+// StudyUnitsPerDay is the number of SkillEntry.DaysStudied units in one day
+// of study (TOUGH_NUM in olympia/oly.h). Study credit is kept in these units
+// because diminishing returns award fractions of a day.
+const StudyUnitsPerDay = 2520
+
 // SkillEntry tracks a character's progress and experience in a skill.
 type SkillEntry struct {
-	Skill       id.EntityID `json:"skill"`
-	DaysStudied int         `json:"days_studied,omitempty"`
-	Experience  int         `json:"experience,omitempty"`
-	Know        SkillKnow   `json:"know"`
+	Skill        id.EntityID `json:"skill"`
+	DaysStudied  int         `json:"days_studied,omitempty"` // study credit in StudyUnitsPerDay units
+	Experience   int         `json:"experience,omitempty"`
+	ExpThisMonth bool        `json:"exp_this_month,omitempty"` // experience already gained this turn
+	Know         SkillKnow   `json:"know"`
 }
 
 // CharReligion tracks a character's religious dedication and piety.
@@ -148,6 +154,7 @@ type Character struct {
 	LoyaltyRate        int           `json:"loyalty_rate,omitempty"`
 	DeathTime          *GameTime     `json:"death_time,omitempty"`
 	Skills             []SkillEntry  `json:"skills,omitempty"`
+	Studied            int           `json:"studied,omitempty"` // days of study this turn, for diminishing returns
 	Moving             int           `json:"moving,omitempty"`
 	Lord               id.EntityID   `json:"lord,omitempty"`
 	Contact            []id.EntityID `json:"contact,omitempty"`
@@ -303,8 +310,15 @@ type Item struct {
 type SkillReq struct {
 	Item    id.EntityID `json:"item"`
 	Qty     int         `json:"qty"`
-	Consume int         `json:"consume,omitempty"` // 0=no, 1=yes, 2=or-with-next
+	Consume int         `json:"consume,omitempty"` // ReqNo, ReqYes, or ReqOr
 }
+
+// SkillReq.Consume values (REQ_NO, REQ_YES, REQ_OR in olympia/oly.h).
+const (
+	ReqNo  = 0 // needed but not used up
+	ReqYes = 1 // used up
+	ReqOr  = 2 // alternative to the next entry, which says whether it is used up
+)
 
 // ReligionSkill holds deity-specific metadata for a religion skill school.
 type ReligionSkill struct {

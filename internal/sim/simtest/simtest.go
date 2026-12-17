@@ -245,7 +245,7 @@ func (s *Scenario) Give(entID, itemID id.EntityID, qty int) *Scenario {
 // Teach marks skillID as known by charID.
 func (s *Scenario) Teach(charID, skillID id.EntityID) *Scenario {
 	s.t.Helper()
-	if err := s.World.SetSkill(charID, skillID, model.SkillKnown, 7); err != nil {
+	if err := s.World.SetSkill(charID, skillID, model.SkillKnown, 0); err != nil {
 		s.t.Fatalf("Teach %s skill %s: %v", charID, skillID, err)
 	}
 	return s

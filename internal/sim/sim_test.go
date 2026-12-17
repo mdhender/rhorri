@@ -109,7 +109,8 @@ func TestBasicOrdersAndTurnLoop(t *testing.T) {
 		t.Fatalf("sim.New: %v", err)
 	}
 
-	// Queue orders via EatOrders: give, drop, get, recruit, train, study, name, banner, post, message.
+	// Queue orders via EatOrders: give, drop, get, recruit, train, name, banner, post, message.
+	// STUDY lives in internal/skills and is tested there.
 	sub := strings.Join([]string{
 		"begin " + pl.Code(),
 		"unit " + u1.Code(),
@@ -124,7 +125,6 @@ func TestBasicOrdersAndTurnLoop(t *testing.T) {
 		"unit " + u2.Code(),
 		"  wait item 1 100",
 		"  get 1 50",
-		"  study 1000 7",
 		"end",
 	}, "\n")
 	if _, err := orders.EatOrders(w, strings.NewReader(sub)); err != nil {
@@ -151,11 +151,7 @@ func TestBasicOrdersAndTurnLoop(t *testing.T) {
 	if got := w.HasItem(u2, ItemGold); got != 150 {
 		t.Fatalf("u2 gold = %d, want 150 (100 given + 50 picked up)", got)
 	}
-	// Skill 1000 (Shipcraft) has TimeToLearn=7 in TAG catalog -> u2 should know it.
-	if got := w.HasSkill(u2, 1000); got != model.SkillKnown {
-		t.Fatalf("u2 skill 1000 = %v, want known", got)
-	}
-	// Player received +1 NP at end of month (5 -> 6, minus any NPReq for skill 121).
+	// Player received +1 NP at end of month.
 	pe, _ := w.Get(pl)
 	if pe.Player.NoblePoints < 5 {
 		t.Fatalf("unexpected noble points %d", pe.Player.NoblePoints)
