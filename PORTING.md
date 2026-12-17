@@ -1,0 +1,113 @@
+# Porting from C to Go
+
+Here is a high-level plan for porting Olympia: The Age of Gods (TAG) (~80K lines of C across 63 engine files plus mapgen/island) into rhorri.
+
+Because we are not matching C output byte-for-byte, we can design clean Go domain models, JSON persistence, and structured event logging from day one—while still preserving TAG's rules, mechanics, and determinism.
+
+# Guiding Architecture
+
+* Explicit state, no globals: All world state lives in a *world.World value passed explicitly, with typed IDs (EntityID, Kind, Subkind, ItemID, SkillID, Direction), Go slices/maps instead of ilist, and typed component
+structs instead of C's monolithic struct box.
+* Determinism: Every random draw goes through an injected *rand.Rand backed by math/rand/v2 PCG whose state is marshaled into the JSON store.
+  Game logic never calls time.Now(), and all map iterations that affect state or output are sorted.
+* JSON flat-file store: A directory of indented, sorted JSON files written atomically (write temp file in same dir, then rename).
+  No C flat-file compatibility.
+* Structured events instead of raw wout(): Simulation code emits structured turn events (attached to entities/locations/players); the report layer formats them.
+  This keeps simulation logic testable without parsing prose.
+* Intent-first porting: For each subsystem, read the C implementation, compare against doc/r.texi and tag/new/, fix clear C bugs (e.g. day.c:32's `subkind(l[i]->destination == sub_mountain`)), mark divergences with `// INTENT:` or `// SIMPLIFIED:`, and log them on issue #1.
+
+# Proposed Package Layout
+
+* cmd/rhorri/ — CLI built with ff/v4 (init, mapgen, add-player, eat-orders, run-turn, report, check)
+* internal/id/ — EntityID and Olympia box-code codec (code.c)
+* internal/rng/ — PCG wrapper + state serialization
+* internal/model/ — Core entity types, enums (Kind, Subkind, terrain, items, skills, nations, flags, effects)
+* internal/store/ — JSON flat-file loader/saver + static game data definitions (tag/new/ equivalents)
+* internal/world/ — World container, indexing, stacking/containment helpers, integrity checker (check.c)
+* internal/mapgen/ — Map & island generation (mapgen.c, island.c) + world seeding (seed.c)
+* internal/orders/ — Order parser, validation, queueing, wait conditions (input.c, eat.c, order.c)
+* internal/sim/ — Turn loop, 30-day scheduler, basic/movement/economy/build commands (day.c, c1.c, c2.c, move.c, buy.c, build.c, …)
+* internal/combat/ — Battles, garrisons, sieges, looting, death (combat.c, garr.c, kill.c)
+* internal/skills/ — Skill dispatch, magic schools, religion, artifacts, quests (use.c, relig.c, artifacts.c, quest.c, …)
+* internal/npc/ — AI factions, savages, monsters, wandering units (npc.c, savage.c, adv.c)
+* internal/report/ — Turn reports, lore sheets, maps, Olympia Times (report.c, display.c, lore.c, times.c)
+
+# Phased Porting Roadmap
+
+## Phase 1 — Foundation, Data Model & Store
+
+Build the skeleton everything else depends on:
+
+1. Core types (EntityID + box-code encoding from code.c, Kind, Subkind, Direction, typed entity structs).
+2. Deterministic PCG RNG wrapper + injectable clock.
+3. JSON flat-file store with atomic writes, stable key/slice ordering, and round-trip tests.
+4. Static catalog data (items, skills, nations, terrain rules) derived from tag/new/ and glob.c.
+5. World integrity checker (check.c) and ff/v4 CLI skeleton (rhorri version, rhorri check).
+
+## Phase 2 — World Generation & Bootstrap
+
+Get a playable, valid world on disk before simulating turns:
+
+1. Port mapgen.c and island.c to generate the world directly into the JSON store.
+2. Port world seeding (seed.c, loc.c, dir.c, gate.c): regions, provinces, sublocations, roads, gates, Faery/Hades/Cloudlands, guilds, and starting cities/markets.
+3. Verify generated worlds pass check.c invariants and are byte-identical for a given seed.
+
+## Phase 3 — Core Turn Engine & Basic Playable Loop
+
+Stand up an end-to-end minimal turn (eat-orders → run-turn → report):
+
+1. Stacking, containment, permissions, and swearing (stack.c, perm.c, swear.c, u.c).
+2. Order parser & queue (input.c, eat.c, order.c), including wait and standing orders.
+3. 30-day turn loop (day.c) with action phases (start / poll / finish / interrupt) and monthly maintenance.
+4. Basic orders (c1.c, c2.c, basic.c, immed.c): inventory (give/drop/get), recruit, train, study, name/banner, admit, hostile/defend/neutral, message/post.
+5. Movement (move.c, dir.c, loc.c): land, sea, flying, hidden routes, ship navigation, coastal hazards.
+6. Minimal structured-event turn report so we can inspect multi-turn runs.
+
+## Phase 4 — Economy, Production & Construction
+
+1. City markets and trading (buy.c, trading.c).
+2. Resource production and crafting (produce.c, make.c, mining.c).
+3. Building and shipcrafting (build.c, shipcraft.c): castles, towers, temples, inns, mines, custom ships (hulls/keels/sails), repair, and decay.
+
+## Phase 5 — Combat, Garrisons & Death
+
+1. Combat engine (combat.c): formations, missile/melee rounds, fortifications, morale/break, capture/prisoners, loot, pillage/raze.
+2. Garrisons, patrols, and province ownership/taxes (garr.c).
+3. Death, bodies, Hades/lost souls, and noble reformation (kill.c, hades.c).
+
+## Phase 6 — Skills, Magic & TAG-Specific Systems
+
+Port in self-contained vertical slices behind the skill dispatch framework (use.c, effect.c):
+
+1. Core non-magic skills: stealth (stealth.c), beastmastery (beast.c), alchemy (alchem.c), ranger (ranger.c), hero (hero.c).
+2. Magic schools: gatecraft (gate.c), scrying (scry.c), necromancy (necro.c), weather/storms (storm.c), Faery/Cloudlands (faery.c, cloud.c).
+3. TAG signature features:
+   - Religion, piety, priests, holy symbols (relig.c)
+   - Artifacts & magic items (art.c, artifacts.c)
+   - Quests (quest.c)
+   - Nations & victory conditions (win.c)
+
+## Phase 7 — NPCs & World Life
+
+1. Monster/NPC AI (npc.c, savage.c, adv.c): wandering beasts, savages, city guards, undead/demon lords, Faery/Hades denizens.
+
+## Phase 8 — Full Reporting, Administration & Polish
+
+1. Complete turn reports (report.c, display.c, summary.c), ASCII maps (map.c), and lore sheets (lore.c).
+2. Olympia Times (times.c).
+3. Player onboarding (add.c) and GM utilities (gm.c).
+
+# Verification Strategy (Without Byte-for-Byte C Matching)
+
+Since we are not comparing raw output against C goldens, confidence comes from four layers of local tests:
+
+1. Unit tests per subsystem with fixed PCG seeds (including regression tests for every `// INTENT:` bug fix).
+2. Determinism & save/reload tests: Running 2 turns in memory must produce byte-identical JSON store and reports to running 1 turn → saving → reloading → running turn 2.
+3. Invariant tests: Running check.c after every simulated turn (no dangling EntityIDs, valid containment trees, non-negative inventories, consistent road/gate links).
+4. Scenario golden tests: Curated multi-turn Go scenarios under testdata/ (movement, trading, building, combat, magic, religion) whose Go-native outputs are pinned and reviewed on intentional changes.
+
+# Tools and Helpers
+
+> **Note (Phases 3–5):** Once the `World`, `orders`, and `sim` APIs stabilize, evaluate whether multi-turn scenario tests are best served by a small typed Go fluent builder (paired with plain-text order blocks) or by embedding a Starlark interpreter (`go.starlark.net`), which could also double as a scriptable GM/immediate-mode console.
+
+

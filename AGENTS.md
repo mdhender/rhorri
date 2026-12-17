@@ -37,8 +37,9 @@ The source shows what was implemented, which was sometimes incomplete or wrong.
 Comments, the rules, the `new/` data and other documents show what was intended, which sometimes points another way.
 
 1. **They agree:** follow the implementation.
-2. **The evidence clearly shows a different intent:** follow the intent without asking. Then:
-   - mark the Go code with `// INTENT:` and the source of the evidence, e.g.  `// INTENT: r.texi "Pillage" says ...; combat.c:pillage() does ...`;
+2. **The evidence clearly shows a different intent:** follow the intent without asking.
+   Then:
+   - mark the Go code with `// INTENT:` and the source of the evidence, e.g. `// INTENT: r.texi "Pillage" says ...; combat.c:pillage() does ...`;
    - cite the same source in the test that covers it;
    - add the divergence to the list on [issue #1](https://github.com/mdhender/rhorri/issues/1).
 3. **The evidence is unclear:** do not guess.
