@@ -30,6 +30,12 @@ type SystemConfig struct {
 	SkillPlayer    id.EntityID    `json:"skill_player,omitempty"`
 	NPCPlayer      id.EntityID    `json:"npc_player,omitempty"`
 	GarrisonPlayer id.EntityID    `json:"garrison_player,omitempty"`
+	FaeryRegion    id.EntityID    `json:"faery_region,omitempty"`
+	FaeryPlayer    id.EntityID    `json:"faery_player,omitempty"`
+	HadesRegion    id.EntityID    `json:"hades_region,omitempty"`
+	HadesPit       id.EntityID    `json:"hades_pit,omitempty"`
+	HadesPlayer    id.EntityID    `json:"hades_player,omitempty"`
+	CloudRegion    id.EntityID    `json:"cloud_region,omitempty"`
 	PostHasRun     bool           `json:"post_has_run,omitempty"`
 	SeedHasRun     bool           `json:"seed_has_run,omitempty"`
 	RNG            *rng.RNG       `json:"rng"`
