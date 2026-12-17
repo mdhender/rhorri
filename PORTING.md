@@ -77,6 +77,7 @@ Stand up an end-to-end minimal turn (eat-orders → run-turn → report):
 2. Combat engine (combat.c): formations, missile/melee rounds, fortifications, morale/break, capture/prisoners, loot, pillage/raze (including contested/occupied `raze` in `internal/sim/build.go`).
 3. Garrisons, patrols, and province ownership/taxes (garr.c): wire monthly peasant population growth, province gold tax-base generation, and `Subloc.Loot` pillage decay into `LocationProduction`, add `may_rule_here` market-tax exemption in `internal/sim/trade.go`, and upgrade `chargeMaintenance` to include castle/garrison pay and loyalty shifts.
 4. Death, bodies, Hades/lost souls, and noble reformation (kill.c, hades.c): replace the `// SIMPLIFIED:` health clamp in mine collapse evacuation (`internal/sim/mining.go:evacuateShaft`) with `KillChar`, and wire ship sinking (`sink_ship`) and building collapse (`building_collapses`) when structural damage reaches 100%.
+5. Phase review: based on what has been coded so far, check whether any updates are needed for Phases 6–8.
 
 ## Phase 6 — Skills, Magic & TAG-Specific Systems
 
@@ -90,16 +91,19 @@ Port in self-contained vertical slices behind the skill dispatch framework (use.
    - Artifacts & magic items (art.c, artifacts.c), plus `ART_BARGAIN` in trading, `ART_TRAINING` in crafting, `ART_INCOME` in temple income, and `add_scrolls`/`trade_suffuse_ring` in `UpdateMarkets`.
    - Quests (quest.c).
    - Nations & victory conditions (win.c), including instantiating catalog nations as live `KindNation` entities in `mapgen.SeedWorld`.
+5. Phase review: based on what has been coded so far, check whether any updates are needed for Phases 7–8.
 
 ## Phase 7 — NPCs & World Life
 
 1. Monster/NPC AI (npc.c, savage.c, adv.c): wandering beasts, savages, city guards, undead/demon lords, Faery/Hades denizens, wiring initial AI order queueing (`do_npc_orders`) into `mapgen.SeedOrcs`, deep-mine Balrog spawns (`depth > 15` in `CheckMineCalamity`), and city monster bounties (`update_bounties`).
+2. Phase review: based on what has been coded so far, check whether any updates are needed for Phase 8.
 
 ## Phase 8 — Full Reporting, Administration & Polish
 
 1. Complete turn reports (report.c, display.c, summary.c): resolve inventory/skill names via `World.ItemName`/`World.SkillName`, add Market Report, Pending Trades, and Ship Report sections, plus ASCII maps (map.c) and lore sheets (lore.c).
 2. Olympia Times (times.c).
 3. Full player onboarding (add.c, expanding the minimal `add-player` added in Phase 4) and GM utilities (gm.c).
+4. Deferred work review: audit all `// SIMPLIFIED:` markers and issue #1 to check whether any deferred work remains to be completed.
 
 # Verification Strategy (Without Byte-for-Byte C Matching)
 
