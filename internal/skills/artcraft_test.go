@@ -5,6 +5,7 @@ package skills_test
 
 import (
 	"fmt"
+	"path/filepath"
 	"testing"
 
 	"rhorri/internal/id"
@@ -12,6 +13,7 @@ import (
 	"rhorri/internal/sim"
 	"rhorri/internal/sim/simtest"
 	"rhorri/internal/skills"
+	"rhorri/internal/store"
 	"rhorri/internal/world"
 )
 
@@ -216,6 +218,195 @@ func TestDestroyArtifact(t *testing.T) {
 	one(t, sc, m4.ID, "use_no_aura")
 	if sc.World.HasItem(other.ID, theirs) != 1 || sc.World.HasItem(m4.ID, cheap) != 1 {
 		t.Fatalf("a refused destroy removed an artifact")
+	}
+}
+
+// alive reports whether eid is still a living character.
+func alive(sc *simtest.Scenario, eid id.EntityID) bool {
+	ent, ok := sc.World.Get(eid)
+	return ok && ent.Kind == model.KindChar
+}
+
+// Forge auraculum [3130] records the province the auraculum was forged in,
+// even from inside a city, so AuraculumBound can be turned on later.
+func TestForgeAuraculumRecordsProvince(t *testing.T) {
+	sc := newScenario(t)
+	prov := sc.AddProvince(10000, model.SubPlain, "Plain")
+	city := sc.AddSubloc(10001, model.SubCity, "Town", prov.ID)
+	pl := sc.AddPlayer(500, "Smiths", 10)
+	smith := artMage(sc, 5000, pl.ID, city.ID, 20, 10, 3130)
+	sc.Give(smith.ID, sim.ItemGold, 100).Give(smith.ID, sim.ItemMithril, 5)
+
+	submitAll(sc, pl.ID, unitOrders(smith.ID, "use 3130 5"))
+	sc.RunTurn()
+
+	a := sc.World.ArtifactOf(sc.World.HasAuraculum(smith.ID))
+	if a == nil || a.ForgedIn != prov.ID {
+		t.Fatalf("auraculum = %+v, want forged in %s", a, prov.ID)
+	}
+	assertWorldValid(t, sc.World)
+}
+
+// With World.System.AuraculumBound off (the default), Destroy artifact
+// [3103] destroys an auraculum anywhere, refunds the aura invested, and its
+// maker lives, even when he destroys it himself (olympia/art.c:d_destroy_art).
+func TestDestroyAuraculumUnbound(t *testing.T) {
+	sc := newCombatSkillScenario(t, 51, 52)
+	home := sc.AddProvince(10000, model.SubPlain, "Home")
+	away := sc.AddProvince(10001, model.SubForest, "Away")
+	pl := sc.AddPlayer(500, "Breakers", 10)
+	breaker := artMage(sc, 5000, pl.ID, away.ID, 10, 50, 3103)
+	maker := sc.AddNoble(5001, pl.ID, home.ID, "Maker")
+	self := artMage(sc, 5002, pl.ID, away.ID, 10, 50, 3103)
+	theirs := giveArtifact(t, sc, breaker.ID,
+		model.Artifact{Type: model.ArtAuraculum, Param1: int(maker.ID), Param2: 14, ForgedIn: home.ID})
+	own := giveArtifact(t, sc, self.ID,
+		model.Artifact{Type: model.ArtAuraculum, Param1: int(self.ID), Param2: 8, ForgedIn: home.ID})
+	self.Char.Magic.Auraculum = own
+
+	submitAll(sc, pl.ID,
+		unitOrders(breaker.ID, "use 3103 "+theirs.String()),
+		unitOrders(self.ID, "use 3103 "+own.String()))
+	sc.RunTurn()
+
+	if got := eventData(t, sc, breaker.ID, "destroy_art_done", "aura"); got != 7 {
+		t.Fatalf("breaker aura gained = %d, want 7", got)
+	}
+	if got := eventData(t, sc, self.ID, "destroy_art_done", "aura"); got != 4 {
+		t.Fatalf("self aura gained = %d, want 4", got)
+	}
+	for _, art := range []id.EntityID{theirs, own} {
+		if _, ok := sc.World.Get(art); ok {
+			t.Fatalf("%s still exists", art)
+		}
+	}
+	if !alive(sc, maker.ID) || !alive(sc, self.ID) {
+		t.Fatalf("a maker died with AuraculumBound off")
+	}
+	if n := len(events(sc, maker.ID, "auraculum_destroyed")) + len(events(sc, self.ID, "auraculum_destroyed")); n != 0 {
+		t.Fatalf("auraculum_destroyed events = %d, want 0", n)
+	}
+	assertWorldValid(t, sc.World)
+}
+
+// With World.System.AuraculumBound on, an auraculum may be destroyed only in
+// the province it was forged in (a city inside it counts), and destroying it
+// kills its maker while the caster still gains the aura invested. Other
+// artifacts, auraculums whose forge province is unknown, and auraculums whose
+// maker is gone are unaffected by the province rule or the death.
+// INTENT: doc/r.texi "Forge auraculum" ("its destruction would deal him an
+// instant, fatal blow"; "may only be destroyed in the province in which it
+// was created") over olympia/art.c:d_destroy_art (#50).
+func TestDestroyAuraculumBound(t *testing.T) {
+	sc := newCombatSkillScenario(t, 53, 54)
+	sc.World.System.AuraculumBound = true
+	home := sc.AddProvince(10000, model.SubPlain, "Home")
+	city := sc.AddSubloc(10002, model.SubCity, "Town", home.ID)
+	away := sc.AddProvince(10001, model.SubForest, "Away")
+	pl := sc.AddPlayer(500, "Breakers", 10)
+
+	// Destroys another mage's auraculum in a city of its forge province.
+	breaker := artMage(sc, 5000, pl.ID, city.ID, 10, 50, 3103)
+	victim := artMage(sc, 5001, pl.ID, away.ID, 10, 50)
+	theirs := giveArtifact(t, sc, breaker.ID,
+		model.Artifact{Type: model.ArtAuraculum, Param1: int(victim.ID), Param2: 14, ForgedIn: home.ID})
+	victim.Char.Magic.Auraculum = theirs
+
+	// Tries outside the forge province: refused, nothing changes.
+	wrong := artMage(sc, 5002, pl.ID, away.ID, 10, 50, 3103)
+	keeper := sc.AddNoble(5003, pl.ID, home.ID, "Keeper")
+	kept := giveArtifact(t, sc, wrong.ID,
+		model.Artifact{Type: model.ArtAuraculum, Param1: int(keeper.ID), Param2: 6, ForgedIn: home.ID})
+	// The rule is only for auraculums: a combat artifact goes anywhere.
+	sword := giveArtifact(t, sc, wrong.ID,
+		model.Artifact{Type: model.ArtCombat, Param1: 15, Param2: world.CANMelee})
+
+	// Destroys his own auraculum at home and dies of it.
+	self := artMage(sc, 5004, pl.ID, home.ID, 10, 50, 3103)
+	own := giveArtifact(t, sc, self.ID,
+		model.Artifact{Type: model.ArtAuraculum, Param1: int(self.ID), Param2: 8, ForgedIn: home.ID})
+	self.Char.Magic.Auraculum = own
+
+	// Unknown forge province: destroyable anywhere, still fatal.
+	legacy := artMage(sc, 5005, pl.ID, away.ID, 10, 50, 3103)
+	old := sc.AddNoble(5006, pl.ID, home.ID, "Old")
+	unknown := giveArtifact(t, sc, legacy.ID,
+		model.Artifact{Type: model.ArtAuraculum, Param1: int(old.ID), Param2: 4})
+
+	// Maker no longer exists: destroyed, nobody dies.
+	orphanBreaker := artMage(sc, 5007, pl.ID, home.ID, 10, 50, 3103)
+	orphan := giveArtifact(t, sc, orphanBreaker.ID,
+		model.Artifact{Type: model.ArtAuraculum, Param1: 5999, Param2: 2, ForgedIn: home.ID})
+
+	submitAll(sc, pl.ID,
+		unitOrders(breaker.ID, "use 3103 "+theirs.String()),
+		unitOrders(wrong.ID, "use 3103 "+kept.String(), "use 3103 "+sword.String()),
+		unitOrders(self.ID, "use 3103 "+own.String()),
+		unitOrders(legacy.ID, "use 3103 "+unknown.String()),
+		unitOrders(orphanBreaker.ID, "use 3103 "+orphan.String()))
+	sc.RunTurn()
+
+	if got := eventData(t, sc, breaker.ID, "destroy_art_done", "aura"); got != 7 {
+		t.Fatalf("breaker aura gained = %d, want 7", got)
+	}
+	if alive(sc, victim.ID) {
+		t.Fatalf("victim survived the destruction of his auraculum")
+	}
+	one(t, sc, victim.ID, "auraculum_destroyed")
+	if !alive(sc, breaker.ID) {
+		t.Fatalf("breaker died destroying someone else's auraculum")
+	}
+
+	one(t, sc, wrong.ID, "destroy_art_auraculum_province")
+	if sc.World.HasItem(wrong.ID, kept) != 1 || !alive(sc, keeper.ID) {
+		t.Fatalf("a refused destroy removed the auraculum or killed its maker")
+	}
+	if got := eventData(t, sc, wrong.ID, "destroy_art_done", "aura"); got != 3 {
+		t.Fatalf("sword aura gained = %d, want 3 (only the sword is destroyed)", got)
+	}
+	if _, ok := sc.World.Get(sword); ok {
+		t.Fatalf("sword still exists")
+	}
+
+	if alive(sc, self.ID) {
+		t.Fatalf("self survived destroying his own auraculum")
+	}
+	one(t, sc, self.ID, "auraculum_destroyed")
+
+	if alive(sc, old.ID) {
+		t.Fatalf("maker of an auraculum with no forge province survived")
+	}
+	if !alive(sc, legacy.ID) {
+		t.Fatalf("legacy breaker died")
+	}
+
+	if _, ok := sc.World.Get(orphan); ok || !alive(sc, orphanBreaker.ID) {
+		t.Fatalf("orphan auraculum kept (%v) or its breaker died", ok)
+	}
+	for _, art := range []id.EntityID{theirs, own, unknown} {
+		if _, ok := sc.World.Get(art); ok {
+			t.Fatalf("%s still exists", art)
+		}
+	}
+	assertWorldValid(t, sc.World)
+}
+
+// AuraculumBound survives a save and reload, on or off.
+func TestAuraculumBoundStored(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		sc := newScenario(t)
+		sc.World.System.AuraculumBound = on
+		dir := filepath.Join(t.TempDir(), "store")
+		if err := store.Save(dir, sc.World); err != nil {
+			t.Fatalf("store.Save: %v", err)
+		}
+		loaded, err := store.Load(dir)
+		if err != nil {
+			t.Fatalf("store.Load: %v", err)
+		}
+		if loaded.System.AuraculumBound != on {
+			t.Fatalf("AuraculumBound = %v after reload, want %v", loaded.System.AuraculumBound, on)
+		}
 	}
 }
 

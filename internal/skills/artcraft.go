@@ -227,7 +227,8 @@ func finishConcealArts(ctx *sim.Context) (bool, bool) {
 
 func startDestroyArt(ctx *sim.Context) (int, bool) {
 	target, _ := parseEntityArg(ctx.Args, 0)
-	if _, ok := heldArtifact(ctx, target, "destroy"); !ok {
+	a, ok := heldArtifact(ctx, target, "destroy")
+	if !ok || !auraculumDestroyableHere(ctx, target, a) {
 		return 0, false
 	}
 	setArtTarget(ctx, target)
@@ -240,13 +241,9 @@ func finishDestroyArt(ctx *sim.Context) (bool, bool) {
 	e, w, who := ctx.Engine, ctx.World, ctx.Who
 	target := artTarget(ctx)
 	a, ok := heldArtifact(ctx, target, "destroy")
-	if !ok {
+	if !ok || !auraculumDestroyableHere(ctx, target, a) {
 		return true, false
 	}
-	// SIMPLIFIED: doc/r.texi "Forge auraculum" says an auraculum can be
-	// destroyed only in the province where it was made and that its
-	// destruction kills its maker; olympia/art.c:d_destroy_art does neither
-	// and refunds half its aura. Waiting on the owner (#50).
 	if !chargeUseAura(ctx) {
 		return true, false
 	}
@@ -255,8 +252,53 @@ func finishDestroyArt(ctx *sim.Context) (bool, bool) {
 	e.Emit(who, model.EventSkill, "destroy_art_done",
 		fmt.Sprintf("You gain %d aura from the destroyed artifact.", aura),
 		map[string]any{"item": target.Code(), "aura": aura})
+	name := entityName(w, target)
+	maker := id.EntityID(a.Param1)
+	bound := w.System.AuraculumBound && a.Type == model.ArtAuraculum
 	w.DestroyUniqueItem(who, target)
+	if bound {
+		killAuraculumMaker(ctx, maker, name)
+	}
 	return true, true
+}
+
+// auraculumDestroyableHere refuses to destroy an auraculum outside the
+// province where it was forged when World.System.AuraculumBound is set.
+// An auraculum whose forge province is unknown may be destroyed anywhere.
+//
+// INTENT: doc/r.texi "Forge auraculum" says "An auraculum may only be
+// destroyed in the province in which it was created";
+// olympia/art.c:d_destroy_art destroys it anywhere and never records where
+// it was made. The owner chose a GM option, off by default (#50).
+func auraculumDestroyableHere(ctx *sim.Context, target id.EntityID, a *model.Artifact) bool {
+	w := ctx.World
+	if !w.System.AuraculumBound || a.Type != model.ArtAuraculum || a.ForgedIn == id.Zero ||
+		w.Province(ctx.Who) == a.ForgedIn {
+		return true
+	}
+	return artFail(ctx, "destroy_art_auraculum_province",
+		fmt.Sprintf("%s may only be destroyed in %s, where it was forged.",
+			entityName(w, target), entityName(w, a.ForgedIn)))
+}
+
+// killAuraculumMaker kills the living noble who forged a destroyed
+// auraculum. The caster still gains the aura invested in it, as Destroy
+// artifact [3103] promises for any artifact.
+//
+// INTENT: doc/r.texi "Forge auraculum" says the auraculum's "destruction
+// would deal him an instant, fatal blow"; olympia/art.c:d_destroy_art only
+// refunds aura. The owner chose a GM option, off by default (#50).
+func killAuraculumMaker(ctx *sim.Context, maker id.EntityID, item string) {
+	e, w := ctx.Engine, ctx.World
+	ent, ok := w.Get(maker)
+	if !ok || ent.Kind != model.KindChar || e.KillChar == nil {
+		return
+	}
+	e.Emit(maker, model.EventSkill, "auraculum_destroyed",
+		fmt.Sprintf("%s has been destroyed, and the aura bound into it is torn from %s!",
+			item, entityName(w, maker)),
+		map[string]any{"maker": maker.Code()})
+	e.KillChar(maker, id.Zero)
 }
 
 // destroyedArtifactAura is the aura a mage recovers from destroying a.
@@ -350,7 +392,8 @@ func finishForgeAura(ctx *sim.Context) (bool, bool) {
 		return true, artFail(ctx, "spell_failed", "Spell failed.")
 	}
 	art.Item.Weight = artRnd(w, 1, 3)
-	art.Item.Artifact = &model.Artifact{Type: model.ArtAuraculum, Param1: int(who), Param2: aura * 2}
+	art.Item.Artifact = &model.Artifact{Type: model.ArtAuraculum, Param1: int(who), Param2: aura * 2,
+		ForgedIn: w.Province(who)}
 	m := w.EnsureMagic(who)
 	m.Auraculum = art.ID
 	m.MaxAura -= aura

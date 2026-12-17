@@ -281,6 +281,9 @@ type Artifact struct {
 	Param1 int          `json:"param1,omitempty"`
 	Param2 int          `json:"param2,omitempty"`
 	Uses   int          `json:"uses,omitempty"`
+	// ForgedIn is the province an auraculum was forged in, which the C
+	// never records; zero when unknown.
+	ForgedIn id.EntityID `json:"forged_in,omitempty"`
 }
 
 // Item holds item definition or unique-item instance state (struct entity_item).

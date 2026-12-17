@@ -46,6 +46,11 @@ type SystemConfig struct {
 	AllowExhume       bool `json:"allow_exhume,omitempty"`
 	MPAntipathy       bool `json:"mp_antipathy,omitempty"`
 	AllowUnbless      bool `json:"allow_unbless,omitempty"`
+	// AuraculumBound plays doc/r.texi "Forge auraculum": an auraculum may
+	// be destroyed only in the province where it was forged, and destroying
+	// it kills its maker. Off, an auraculum is destroyed like any artifact
+	// (olympia/art.c:d_destroy_art).
+	AuraculumBound bool `json:"auraculum_bound,omitempty"`
 	// OpenEnded games have no winner, so nation win conditions are not
 	// checked (options.open_ended in olympia/oly.h).
 	OpenEnded bool `json:"open_ended,omitempty"`
