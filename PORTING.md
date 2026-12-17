@@ -81,26 +81,26 @@ Stand up an end-to-end minimal turn (eat-orders → run-turn → report):
 
 ## Phase 6 — Skills, Magic & TAG-Specific Systems
 
-Port in self-contained vertical slices behind the skill dispatch framework (use.c, effect.c):
+Port in self-contained vertical slices behind the skill dispatch framework (use.c, effect.c), registering `skills.Register(eng)` via `internal/game.NewEngine`:
 
 1. Skill dispatch (`use <skill>`): bridge `use <skill-id>` to both new Phase 6 skills and existing skill-backed Phase 4 commands (`mine`, `shore`, `add-sails`, etc.), including `Skill.Experience` progression.
-2. Core non-magic skills: stealth (stealth.c), beastmastery (beast.c), alchemy (alchem.c), ranger (ranger.c), hero (hero.c).
-3. Magic schools: gatecraft (gate.c), scrying (scry.c), necromancy (necro.c), weather/storms (storm.c, including `ship_storm_check` in `shipcraft.c`), Faery/Cloudlands (faery.c, cloud.c).
+2. Core non-magic skills: stealth (stealth.c), beastmastery (beast.c), alchemy (alchem.c), ranger (ranger.c), hero (hero.c, including wiring `extra_attacks`, `extra_missile_attacks`, `uncanny_accuracy`, and `blinding_speed` into `internal/combat`).
+3. Magic schools: gatecraft (gate.c), scrying (scry.c), necromancy (necro.c, including `SurviveFatal` / `TranscendDeath` hooks in `combat.KillChar`), combat spells (`PhaseSpecial` in `internal/combat`), weather/storms (storm.c, including `ship_storm_check` in `shipcraft.c`), Faery/Cloudlands (faery.c, cloud.c).
 4. TAG signature features:
-   - Religion, piety, priests, holy symbols (relig.c), plus priest/deity matching and magician/undead antipathy in `temple_income` (`internal/sim/build.go`).
-   - Artifacts & magic items (art.c, artifacts.c), plus `ART_BARGAIN` in trading, `ART_TRAINING` in crafting, `ART_INCOME` in temple income, and `add_scrolls`/`trade_suffuse_ring` in `UpdateMarkets`.
+   - Religion, piety, priests, holy symbols (relig.c), plus priest/deity matching and magician/undead antipathy in `temple_income` (`internal/sim/build.go`) and `combat.go`.
+   - Artifacts & magic items (art.c, artifacts.c), plus `ART_BARGAIN` in trading, `ART_TRAINING` in crafting, `ART_INCOME` in temple income, `ART_MAINTENANCE` in maintenance, `ART_RESTORE` in `KillChar`, combat artifact bonuses in `internal/combat` (fixing the C bug at `combat.c:2070-2098` where defender artifact bonuses checked `f->unit`), and `add_scrolls`/`trade_suffuse_ring` in `UpdateMarkets`.
    - Quests (quest.c).
    - Nations & victory conditions (win.c), including instantiating catalog nations as live `KindNation` entities in `mapgen.SeedWorld`.
 5. Phase review: based on what has been coded so far, check whether any updates are needed for Phases 7–8.
 
 ## Phase 7 — NPCs & World Life
 
-1. Monster/NPC AI (npc.c, savage.c, adv.c): wandering beasts, savages, city guards, undead/demon lords, Faery/Hades denizens, wiring initial AI order queueing (`do_npc_orders`) into `mapgen.SeedOrcs`, deep-mine Balrog spawns (`depth > 15` in `CheckMineCalamity`), and city monster bounties (`update_bounties`).
+1. Monster/NPC AI (npc.c, savage.c, adv.c), registered via `internal/game.NewEngine`: wandering beasts, savages, city guards, undead/demon lords, Faery/Hades denizens, wiring initial AI order queueing (`do_npc_orders`) into `mapgen.SeedOrcs`, deep-mine Balrog spawns (`depth > 15` in `CheckMineCalamity`), peasant mob spawns during `pillage` (`combat.c:4482`), and city monster bounties (`update_bounties`).
 2. Phase review: based on what has been coded so far, check whether any updates are needed for Phase 8.
 
 ## Phase 8 — Full Reporting, Administration & Polish
 
-1. Complete turn reports (report.c, display.c, summary.c): resolve inventory/skill names via `World.ItemName`/`World.SkillName`, add Market Report, Pending Trades, and Ship Report sections, plus ASCII maps (map.c) and lore sheets (lore.c).
+1. Complete turn reports (report.c, display.c, summary.c): resolve inventory/skill names via `World.ItemName`/`World.SkillName`, add Market Report, Pending Trades, Garrison Report (`garr.c:garrison_summary`), and Ship Report sections, plus ASCII maps (map.c) and lore sheets (lore.c).
 2. Olympia Times (times.c).
 3. Full player onboarding (add.c, expanding the minimal `add-player` added in Phase 4) and GM utilities (gm.c).
 4. Deferred work review: audit all `// SIMPLIFIED:` markers and issue #1 to check whether any deferred work remains to be completed.
