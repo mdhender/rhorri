@@ -103,6 +103,7 @@ func New(w *world.World, cat *catalog.Catalog) (*Engine, error) {
 	e.registerProduceSubsystem()
 	e.registerMakeSubsystem()
 	e.registerMiningSubsystem()
+	e.registerBuildSubsystem()
 	return e, nil
 }
 
