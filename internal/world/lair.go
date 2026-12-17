@@ -1,0 +1,406 @@
+// Copyright (c) 2026 Michael D Henderson.
+// SPDX-License-Identifier: MIT
+
+package world
+
+import (
+	"fmt"
+
+	"rhorri/internal/id"
+	"rhorri/internal/model"
+)
+
+// Lair monsters and their treasure (olympia/quest.c).
+
+// ProgSublocMonster is the NPC program of a monster guarding a
+// sublocation (PROG_subloc_monster in olympia/oly.h).
+const ProgSublocMonster = 2
+
+// Items lair treasure uses (olympia/oly.h).
+const (
+	itemPeasant      id.EntityID = 10
+	itemPirate       id.EntityID = 24
+	itemElf          id.EntityID = 25
+	itemSpirit       id.EntityID = 26
+	itemCorpse       id.EntityID = 31
+	itemSkeleton     id.EntityID = 33
+	itemWildHorse    id.EntityID = 51
+	itemRidingHorse  id.EntityID = 52
+	itemWarmount     id.EntityID = 53
+	itemPegasus      id.EntityID = 54
+	itemSpider       id.EntityID = 278
+	itemDragon       id.EntityID = 286
+	itemOrc          id.EntityID = 287
+	itemCyclops      id.EntityID = 291
+	itemFaery        id.EntityID = 293
+	itemBalrog       id.EntityID = 310
+	itemGoldTreasure id.EntityID = 1
+)
+
+// StackMonsterMark grades the strength of a stack: the monster marks of the
+// fighting beasts it carries plus its leader's own attack and defense
+// (olympia/quest.c:monstermark).
+func (w *World) StackMonsterMark(unit id.EntityID) int {
+	e, ok := w.Get(unit)
+	if !ok || e.Char == nil {
+		return 0
+	}
+	val := 0
+	for _, it := range e.Items {
+		if def := w.ItemDef(it.Item); def != nil && def.Attack != 0 && def.Defense != 0 {
+			val += it.Qty * w.MonsterMark(it.Item)
+		}
+	}
+	return val + e.Char.Attack + e.Char.Defense
+}
+
+// RandomTradeGood picks a trade good, weighted by its trade quantity
+// (olympia/trading.c:random_trade_good).
+func (w *World) RandomTradeGood() id.EntityID {
+	selected, sofar := id.Zero, 0
+	for _, e := range w.catalogItems() {
+		if e.Subkind != model.SubTradeGood || e.Item.TradeGood <= 0 {
+			continue
+		}
+		sofar += e.Item.TradeGood
+		if w.rnd(1, sofar) <= e.Item.TradeGood {
+			selected = e.ID
+		}
+	}
+	return selected
+}
+
+// GenerateTreasure gives a monster stack treasure in proportion to its
+// strength divided by divisor: about one treasure per 25 orcs' worth, with
+// a chance of far more, and dragons and balrogs carry their own treasures
+// (olympia/quest.c:generate_treasure). It returns the number of treasures.
+func (w *World) GenerateTreasure(unit id.EntityID, divisor int, usable func(id.EntityID) bool) (int, error) {
+	unitMM := w.StackMonsterMark(unit) / max(divisor, 1)
+	oneTreasure := 25 * w.MonsterMark(itemOrc)
+	unitMM = max(unitMM, oneTreasure*80/100)
+	unitMM = unitMM * (80 + w.rnd(1, 40)) / 100
+	if w.rnd(1, 100) < 10 {
+		unitMM *= w.rnd(5, 20)
+	}
+	count := 0
+	for unitMM > 0 {
+		if w.rnd(1, oneTreasure) < unitMM {
+			if err := w.generateOneTreasure(unit, usable); err != nil {
+				return count, err
+			}
+			count++
+		}
+		unitMM -= oneTreasure
+		oneTreasure += oneTreasure
+	}
+	switch w.unitItem(unit) {
+	case itemDragon:
+		// INTENT: olympia/quest.c:generate_treasure says "Dragons always
+		// have 1-6 power jewels" but loops "for (i=1; i<rnd(1,6); i++)",
+		// rolling again each pass and giving none when the first roll is 1.
+		for range w.rnd(1, 6) {
+			if _, err := w.CreateSpecificArtifact(unit, model.ArtPower, usable); err != nil {
+				return count, err
+			}
+			count++
+		}
+	case itemBalrog:
+		if _, err := w.CreateSpecificArtifact(unit, model.ArtCombat, usable); err != nil {
+			return count, err
+		}
+		count++
+	}
+	return count, nil
+}
+
+// EnsureIndepPlayer returns the independent player that owns monsters and
+// freed prisoners, adding it to a world built without one.
+func (w *World) EnsureIndepPlayer() id.EntityID {
+	ip := w.System.IndepPlayer
+	if ip == id.Zero {
+		ip = 100
+		w.System.IndepPlayer = ip
+	}
+	if _, ok := w.Get(ip); !ok {
+		_ = w.Add(&model.Entity{ID: ip, Kind: model.KindPlayer, Subkind: model.SubPlayerNPC,
+			Name: "Independent", Player: &model.Player{FullName: "Independent"}})
+	}
+	return ip
+}
+
+func (w *World) unitItem(unit id.EntityID) id.EntityID {
+	if e, ok := w.Get(unit); ok && e.Char != nil {
+		return e.Char.UnitItem
+	}
+	return id.Zero
+}
+
+// generateOneTreasure gives a monster one treasure: 45% gold, 25% an
+// artifact, 10% rare trade goods, 10% horses, 5% a prisoner, and 5% a book
+// (olympia/quest.c:generate_one_treasure).
+//
+// INTENT: the C tests rnd(1,100) with "<" against 45, 70, 80, 90, and 95,
+// giving 44% gold and 6% books; its comment gives the shares above.
+func (w *World) generateOneTreasure(monster id.EntityID, usable func(id.EntityID) bool) error {
+	choice := w.rnd(1, 100)
+	switch {
+	case choice <= 45:
+		return w.AddItem(monster, itemGoldTreasure, w.rnd(100, 500))
+	case choice <= 70:
+		_, err := w.CreateRandomArtifact(monster, usable)
+		return err
+	case choice <= 80:
+		item := w.RandomTradeGood()
+		def := w.ItemDef(item)
+		if def == nil {
+			return nil
+		}
+		return w.AddItem(monster, item, w.rnd(def.TradeGood/2, def.TradeGood*2))
+	case choice <= 90:
+		horses := [...]id.EntityID{itemPegasus, itemWildHorse, itemRidingHorse, itemWarmount}
+		return w.AddItem(monster, horses[w.rnd(1, 4)-1], w.rnd(3, 10))
+	case choice <= 95:
+		names := [...]string{"Old man", "Old man", "Knight", "Princess", "King's daughter",
+			"Nobleman", "Merchant", "Distressed Lady"}
+		pris, err := w.NewChar(model.SubNone, id.Zero, monster, 100, w.EnsureIndepPlayer(),
+			model.LoyUnsworn, 0, names[w.rnd(1, 8)-1])
+		if err != nil {
+			return err
+		}
+		pris.Char.Prisoner = true
+		w.EnsureMagic(pris.ID).SwearOnRelease = true
+		return nil
+	default:
+		_, err := w.MakeTeachBook(monster, false, false, model.SubBook)
+		return err
+	}
+}
+
+// CreateMonsterStack makes an independent stack of total beasts of kind
+// item at where (olympia/npc.c:create_monster_stack).
+//
+// SIMPLIFIED: create_monster_stack also queues the stack's first NPC
+// orders (do_npc_orders); NPC orders wait for Phase 7.
+func (w *World) CreateMonsterStack(item id.EntityID, total int, where id.EntityID) (*model.Entity, error) {
+	if total < 1 {
+		return nil, fmt.Errorf("world: create monster stack: total %d", total)
+	}
+	name := "Stack of monsters"
+	if def := w.ItemDef(item); def != nil {
+		plural := def.PluralName
+		if total == 1 || plural == "" {
+			plural = w.entityName(item)
+		}
+		name = "Stack of " + plural
+	}
+	stack, err := w.NewChar(model.SubNI, item, where, -1, w.EnsureIndepPlayer(), model.LoyNPC, 0, name)
+	if err != nil {
+		return nil, err
+	}
+	stack.Char.BreakPoint = 0
+	if def := w.ItemDef(item); def != nil {
+		stack.Char.NPCProg = def.Wild // item_prog
+	}
+	if total > 1 {
+		if err := w.AddItem(stack.ID, item, total-1); err != nil {
+			return nil, err
+		}
+	}
+	return stack, nil
+}
+
+func (w *World) entityName(eid id.EntityID) string {
+	if e, ok := w.Get(eid); ok {
+		return e.Name
+	}
+	if cat := w.catalog(); cat != nil {
+		if e := cat.Item(eid); e != nil {
+			return e.Name
+		}
+	}
+	return ""
+}
+
+// newLairMonster makes the monster stack that guards where: undead in
+// graveyards and battlefields, elves or faeries in enchanted forests,
+// often pirates, spiders, or cyclopes on islands, and a random beast
+// elsewhere (olympia/quest.c:new_monster).
+//
+// INTENT: new_monster says "Base this on the split size" but sizes the
+// stack with rnd(2, item_split(item) ? 10 : item_split(item)/2), which has
+// its branches swapped (item_split is never 0, so every stack is 2-10); the
+// stack is 2 to half the beast's split size.
+func (w *World) newLairMonster(where id.EntityID) (*model.Entity, error) {
+	var item id.EntityID
+	e, _ := w.Get(where)
+	switch e.Subkind {
+	case model.SubGraveyard, model.SubBattlefield:
+		item = [...]id.EntityID{itemCorpse, itemSkeleton, itemSpirit}[w.rnd(1, 3)-1]
+	case model.SubEnchForest:
+		item = [...]id.EntityID{itemElf, itemFaery}[w.rnd(1, 2)-1]
+	case model.SubIsland:
+		if w.rnd(1, 2) == 1 {
+			item = [...]id.EntityID{itemPirate, itemSpider, itemCyclops}[w.rnd(1, 3)-1]
+		}
+	}
+	if item == id.Zero {
+		item = w.RandomBeast(model.SubNone)
+	}
+	split := 50
+	if def := w.ItemDef(item); def != nil && def.NPCSplit > 0 {
+		split = def.NPCSplit
+	}
+	stack, err := w.CreateMonsterStack(item, w.rnd(2, max(split/2, 2)), where)
+	if err != nil {
+		return nil, err
+	}
+	stack.Char.NPCProg = ProgSublocMonster
+	return stack, nil
+}
+
+// SeedSublocWithMonster puts a treasure-bearing monster in where and closes
+// its border; when limit is set, a third of the time it also narrows the
+// entrance to 2-8 (olympia/quest.c:seed_subloc_with_monster).
+//
+// SIMPLIFIED: seed_subloc_with_monster, one time in six, makes the monster
+// vulnerable only to an artifact held by another lair monster, but
+// free_artifact looks only for old-style artifacts (sub_artifact), which
+// TAG never makes, and combat does not check only_vulnerable; left out
+// until #51 is answered.
+func (w *World) SeedSublocWithMonster(where id.EntityID, limit bool, usable func(id.EntityID) bool) (*model.Entity, error) {
+	monster, err := w.newLairMonster(where)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := w.GenerateTreasure(monster.ID, 1, usable); err != nil {
+		return nil, err
+	}
+	loc, _ := w.Get(where)
+	if loc.Subloc == nil {
+		loc.Subloc = &model.Sublocation{}
+	}
+	if loc.Subloc.Control == nil {
+		loc.Subloc.Control = &model.LocControl{}
+	}
+	loc.Subloc.Control.Closed = true
+	if limit && w.rnd(1, 6) < 3 {
+		loc.Subloc.EntranceSize = w.rnd(1, 4) + w.rnd(1, 4)
+	}
+	return monster, nil
+}
+
+// lairSite reports whether where is a sublocation that can hold a lair
+// monster: outside Faery and Hades, not a city, and in a province without
+// sworn nobles; for reseeding, also with at most 100 peasants.
+func (w *World) lairSite(where *model.Entity, reseed bool) bool {
+	if w.LocDepth(where.ID) != model.DepthSubloc || where.Subkind == model.SubCity {
+		return false
+	}
+	reg := w.Region(where.ID)
+	if reg != id.Zero && (reg == w.System.FaeryRegion || reg == w.System.HadesRegion) {
+		return false
+	}
+	prov := w.Province(where.ID)
+	if w.ControlledHumansHere(prov) != id.Zero {
+		return false
+	}
+	return !reseed || w.HasItem(prov, itemPeasant) <= 100
+}
+
+// ControlledHumansHere returns a sworn noble anywhere inside where, or
+// id.Zero (olympia/npc.c:controlled_humans_here).
+func (w *World) ControlledHumansHere(where id.EntityID) id.EntityID {
+	for _, who := range w.AllHere(where) {
+		if e, ok := w.Get(who); ok && e.Kind == model.KindChar && e.Subkind == model.SubNone &&
+			e.Char != nil && e.Char.LoyaltyKind != model.LoyUnsworn {
+			return who
+		}
+	}
+	return id.Zero
+}
+
+// firstCharacter returns the first character directly in where
+// (olympia/u.c:first_character).
+func (w *World) firstCharacter(where id.EntityID) id.EntityID {
+	e, ok := w.Get(where)
+	if !ok {
+		return id.Zero
+	}
+	for _, who := range e.Here {
+		if c, ok := w.Get(who); ok && c.Kind == model.KindChar {
+			return who
+		}
+	}
+	return id.Zero
+}
+
+// SeedMonsterSublocs puts a monster in every sublocation that can hold one,
+// when a new game starts (olympia/quest.c:seed_monster_sublocs). It returns
+// the monsters made.
+func (w *World) SeedMonsterSublocs(usable func(id.EntityID) bool) ([]id.EntityID, error) {
+	var out []id.EntityID
+	for _, where := range w.ByKind(model.KindLoc) {
+		if !w.lairSite(where, false) {
+			continue
+		}
+		m, err := w.SeedSublocWithMonster(where.ID, true, usable)
+		if err != nil {
+			return out, err
+		}
+		out = append(out, m.ID)
+	}
+	return out, nil
+}
+
+// ReseedMonsterSublocs adds lair monsters until a third of the wild
+// sublocations have one (olympia/quest.c:reseed_monster_sublocs). It
+// returns the monsters made.
+func (w *World) ReseedMonsterSublocs(usable func(id.EntityID) bool) ([]id.EntityID, error) {
+	sites, laired := 0, 0
+	for _, where := range w.ByKind(model.KindLoc) {
+		if !w.lairSite(where, true) {
+			continue
+		}
+		sites++
+		if owner := w.firstCharacter(where.ID); owner != id.Zero && w.IsNPC(owner) {
+			if e, _ := w.Get(owner); e.Char != nil && e.Char.NPCProg == ProgSublocMonster {
+				laired++
+			}
+		}
+	}
+	var out []id.EntityID
+	for range sites*33/100 - laired {
+		m, err := w.AddLairMonster(usable)
+		if err != nil || m == nil {
+			return out, err
+		}
+		out = append(out, m.ID)
+	}
+	return out, nil
+}
+
+// AddLairMonster puts a monster in a random wild sublocation that no NPC
+// holds (olympia/quest.c:add_lair_monster), or returns nil if there is none.
+//
+// INTENT: add_lair_monster picks a sublocation into choice but then seeds
+// where, the loop variable, which is past the last location when the loop
+// ends; choice is meant.
+func (w *World) AddLairMonster(usable func(id.EntityID) bool) (*model.Entity, error) {
+	choice, sum := id.Zero, 0
+	for _, where := range w.ByKind(model.KindLoc) {
+		if !w.lairSite(where, true) {
+			continue
+		}
+		if owner := w.firstCharacter(where.ID); owner != id.Zero && w.IsRealNPC(owner) {
+			continue
+		}
+		sum++
+		if w.rnd(1, sum) == 1 {
+			choice = where.ID
+		}
+	}
+	if choice == id.Zero {
+		return nil, nil
+	}
+	return w.SeedSublocWithMonster(choice, false, usable)
+}

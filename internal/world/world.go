@@ -39,10 +39,13 @@ type SystemConfig struct {
 	CloudRegion    id.EntityID    `json:"cloud_region,omitempty"`
 	PostHasRun     bool           `json:"post_has_run,omitempty"`
 	SeedHasRun     bool           `json:"seed_has_run,omitempty"`
-	AllowResearch  bool           `json:"allow_research,omitempty"`
-	AllowExhume    bool           `json:"allow_exhume,omitempty"`
-	MPAntipathy    bool           `json:"mp_antipathy,omitempty"`
-	AllowUnbless   bool           `json:"allow_unbless,omitempty"`
+	// MonsterSublocInit is set once the wild sublocations have been seeded
+	// with lair monsters ("ms" in olympia/io.c).
+	MonsterSublocInit bool `json:"monster_subloc_init,omitempty"`
+	AllowResearch     bool `json:"allow_research,omitempty"`
+	AllowExhume       bool `json:"allow_exhume,omitempty"`
+	MPAntipathy       bool `json:"mp_antipathy,omitempty"`
+	AllowUnbless      bool `json:"allow_unbless,omitempty"`
 	// OpenEnded games have no winner, so nation win conditions are not
 	// checked (options.open_ended in olympia/oly.h).
 	OpenEnded bool `json:"open_ended,omitempty"`
