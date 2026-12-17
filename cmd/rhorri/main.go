@@ -15,6 +15,7 @@ import (
 	"github.com/peterbourgon/ff/v4/ffhelp"
 
 	"rhorri"
+	"rhorri/internal/game"
 	"rhorri/internal/id"
 	"rhorri/internal/mapgen"
 	"rhorri/internal/model"
@@ -185,7 +186,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			if err != nil {
 				return err
 			}
-			eng, err := sim.New(w, nil)
+			eng, err := game.NewEngine(w, nil)
 			if err != nil {
 				return err
 			}

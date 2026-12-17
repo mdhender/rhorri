@@ -745,7 +745,8 @@ func (e *Engine) chargeMaintenance() {
 	}
 }
 
-func (e *Engine) itemDef(itemID id.EntityID) *model.Item {
+// ItemDef looks up item metadata from the world entity table or static catalog.
+func (e *Engine) ItemDef(itemID id.EntityID) *model.Item {
 	if ent, ok := e.World.Get(itemID); ok && ent.Item != nil {
 		return ent.Item
 	}
@@ -757,7 +758,12 @@ func (e *Engine) itemDef(itemID id.EntityID) *model.Item {
 	return e.World.ItemDef(itemID)
 }
 
-func (e *Engine) itemName(itemID id.EntityID) string {
+func (e *Engine) itemDef(itemID id.EntityID) *model.Item {
+	return e.ItemDef(itemID)
+}
+
+// ItemName returns the display name of itemID from the world or static catalog.
+func (e *Engine) ItemName(itemID id.EntityID) string {
 	if ent, ok := e.World.Get(itemID); ok && ent.Name != "" {
 		return ent.Name
 	}
@@ -769,7 +775,12 @@ func (e *Engine) itemName(itemID id.EntityID) string {
 	return e.World.ItemName(itemID)
 }
 
-func (e *Engine) skillDef(skillID id.EntityID) *model.Skill {
+func (e *Engine) itemName(itemID id.EntityID) string {
+	return e.ItemName(itemID)
+}
+
+// SkillDef looks up skill metadata from the world entity table or static catalog.
+func (e *Engine) SkillDef(skillID id.EntityID) *model.Skill {
 	if ent, ok := e.World.Get(skillID); ok && ent.Skill != nil {
 		return ent.Skill
 	}
@@ -781,7 +792,19 @@ func (e *Engine) skillDef(skillID id.EntityID) *model.Skill {
 	return e.World.SkillDef(skillID)
 }
 
-func (e *Engine) emit(actor id.EntityID, cat model.EventCategory, code, msg string, data map[string]any) {
+func (e *Engine) skillDef(skillID id.EntityID) *model.Skill {
+	return e.SkillDef(skillID)
+}
+
+// HasCommand reports whether a command with the given name is registered.
+func (e *Engine) HasCommand(name string) bool {
+	_, ok := e.commands[name]
+	return ok
+}
+
+// Emit records a structured turn event attributed to actor and visible to
+// actor's controlling player.
+func (e *Engine) Emit(actor id.EntityID, cat model.EventCategory, code, msg string, data map[string]any) {
 	loc := e.World.Subloc(actor)
 	var aud []id.EntityID
 	if pl := e.World.Player(actor); pl != id.Zero {
@@ -798,7 +821,13 @@ func (e *Engine) emit(actor id.EntityID, cat model.EventCategory, code, msg stri
 	})
 }
 
-func (e *Engine) emitTarget(actor, target id.EntityID, cat model.EventCategory, code, msg string, data map[string]any) {
+func (e *Engine) emit(actor id.EntityID, cat model.EventCategory, code, msg string, data map[string]any) {
+	e.Emit(actor, cat, code, msg, data)
+}
+
+// EmitTarget records a structured turn event involving both actor and target,
+// visible to both controlling players.
+func (e *Engine) EmitTarget(actor, target id.EntityID, cat model.EventCategory, code, msg string, data map[string]any) {
 	loc := e.World.Subloc(actor)
 	var aud []id.EntityID
 	if pl := e.World.Player(actor); pl != id.Zero {
@@ -813,6 +842,42 @@ func (e *Engine) emitTarget(actor, target id.EntityID, cat model.EventCategory, 
 		Actor:    actor,
 		Target:   target,
 		Location: loc,
+		Audience: aud,
+		Message:  msg,
+		Data:     data,
+	})
+}
+
+func (e *Engine) emitTarget(actor, target id.EntityID, cat model.EventCategory, code, msg string, data map[string]any) {
+	e.EmitTarget(actor, target, cat, code, msg, data)
+}
+
+// EmitLocation records a structured turn event at locID visible to all players
+// with units present in locID (plus any extraPlayers).
+func (e *Engine) EmitLocation(locID, actor id.EntityID, cat model.EventCategory, code, msg string, data map[string]any, extraPlayers ...id.EntityID) {
+	var aud []id.EntityID
+	addAud := func(pl id.EntityID) {
+		if pl != id.Zero && !slices.Contains(aud, pl) {
+			aud = append(aud, pl)
+		}
+	}
+	addAud(e.World.Player(actor))
+	for _, pl := range extraPlayers {
+		addAud(pl)
+	}
+	if loc, ok := e.World.Get(locID); ok {
+		for _, child := range loc.Here {
+			if ce, ok := e.World.Get(child); ok && ce.Kind == model.KindChar {
+				addAud(e.World.Player(child))
+			}
+		}
+	}
+	slices.Sort(aud)
+	e.World.Emit(model.Event{
+		Category: cat,
+		Code:     code,
+		Actor:    actor,
+		Location: locID,
 		Audience: aud,
 		Message:  msg,
 		Data:     data,

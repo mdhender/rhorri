@@ -13,6 +13,7 @@ import (
 	"rhorri/internal/model"
 	"rhorri/internal/report"
 	"rhorri/internal/sim"
+	"rhorri/internal/sim/simtest"
 	"rhorri/internal/store"
 	"rhorri/internal/world"
 )
@@ -134,11 +135,7 @@ end
 	if err != nil {
 		t.Fatalf("load mid: %v", err)
 	}
-	engB, err := sim.New(reloaded, nil)
-	if err != nil {
-		t.Fatalf("sim.New reloaded: %v", err)
-	}
-	scB2 := &Scenario{t: t, World: reloaded, Engine: engB}
+	scB2 := simtest.FromWorld(t, reloaded)
 	scB2.SubmitOrders(turn2Orders(plB, traderB, minerB, wrightB))
 	scB2.RunTurn()
 
