@@ -74,6 +74,9 @@ type Engine struct {
 	dailyEndHooks   []HookFunc
 	postMonthHooks  []HookFunc
 
+	// Cross-package subsystem callbacks wired by external packages (e.g. internal/combat).
+	AttackTarget func(attacker, target id.EntityID, seizeSlot bool) bool
+
 	mineCollapseDay int
 }
 

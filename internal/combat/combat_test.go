@@ -122,7 +122,7 @@ func TestCombatFortificationDefenseAndMoatRegression(t *testing.T) {
 }
 
 func TestCombatBreakPointAndPersonalBreakPoint(t *testing.T) {
-	// High break point (80%) causes early rout; 0% fights to the bitter end.
+	// High break point (80%) causes early rout with fewer battle casualties than 0%.
 	runWithBreak := func(bp int) int {
 		sc := simtest.New(t, 303, 404, combat.Register)
 		prov := sc.AddProvince(10000, model.SubPlain, "Plain")
@@ -139,13 +139,21 @@ func TestCombatBreakPointAndPersonalBreakPoint(t *testing.T) {
 		sc.SubmitOrders(fmt.Sprintf("begin %s\nunit %s\nbreak %d\nend\n", p2.ID, def.ID, bp))
 		sc.SubmitOrders(fmt.Sprintf("begin %s\nunit %s\nattack %s\nend\n", p1.ID, att.ID, def.ID))
 		sc.RunTurn()
-		return sc.World.HasItem(def.ID, combat.ItemSoldier)
+		lost := 0
+		for _, ev := range sc.World.Events {
+			if ev.Code == "combat_casualties" && ev.Actor == def.ID {
+				if v, ok := ev.Data["lost"].(int); ok {
+					lost += v
+				}
+			}
+		}
+		return lost
 	}
 
-	highBP := runWithBreak(80)
-	zeroBP := runWithBreak(0)
-	if highBP <= zeroBP {
-		t.Fatalf("expected 80%% break point to rout with more surviving soldiers than 0%%: high=%d, zero=%d", highBP, zeroBP)
+	highBPLost := runWithBreak(80)
+	zeroBPLost := runWithBreak(0)
+	if highBPLost >= zeroBPLost {
+		t.Fatalf("expected 80%% break point to lose fewer soldiers than 0%%: highLost=%d, zeroLost=%d", highBPLost, zeroBPLost)
 	}
 
 	// Verify pbreak command sets PersonalBreakPoint.

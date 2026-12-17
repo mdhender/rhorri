@@ -156,6 +156,22 @@ func Register(e *sim.Engine) {
 		Priority: 0,
 		Start:    cmdPersonalBreak,
 	})
+	e.Register(sim.CommandSpec{
+		Name:     "execute",
+		Priority: 0,
+		Start:    cmdExecute,
+	})
+	e.Register(sim.CommandSpec{
+		Name:     "pillage",
+		Priority: 3,
+		Poll:     true,
+		Start:    cmdPillageStart,
+		Finish:   cmdPillageFinish,
+	})
+	e.OnAutoAttack(checkAllAutoAttacks)
+	e.AttackTarget = func(attacker, target id.EntityID, seizeSlot bool) bool {
+		return RegularCombat(e, attacker, target, seizeSlot, attacker) == OutcomeAttackerWon
+	}
 }
 
 func cmdBreak(ctx *sim.Context) (int, bool) {
@@ -1440,8 +1456,15 @@ func (bc *BattleContext) reconcile(outcome Outcome, rounds int, sideA, sideB []*
 		},
 		collectSidePlayers(w, sideA, sideB)...)
 
-	bc.deductDead(sideA)
-	bc.deductDead(sideB)
+	switch outcome {
+	case OutcomeAttackerWon:
+		bc.reconcileVictory(sideA, sideB)
+	case OutcomeDefenderWon:
+		bc.reconcileVictory(sideB, sideA)
+	default:
+		bc.deductDead(sideA)
+		bc.deductDead(sideB)
+	}
 	bc.applyStructureDamage(sideA)
 	bc.applyStructureDamage(sideB)
 }

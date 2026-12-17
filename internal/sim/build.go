@@ -828,8 +828,25 @@ func cmdRazeStart(ctx *Context) (int, bool) {
 		}
 	} else if w.Subloc(targetID) == where {
 		if len(w.AllCharHere(targetID)) > 0 {
-			ctx.Engine.emit(ctx.Who, model.EventOrder, "raze_error", "Cannot raze an occupied structure from outside.", nil)
-			return 0, false
+			owner := w.BuildingOwner(targetID)
+			if owner != id.Zero && w.Player(ctx.Who) != id.Zero && w.Player(ctx.Who) == w.Player(owner) {
+				ctx.Engine.emit(ctx.Who, model.EventOrder, "raze_error", "Cannot raze a structure occupied by your own faction from outside.", nil)
+				return 0, false
+			}
+			if ctx.Engine.AttackTarget == nil {
+				ctx.Engine.emit(ctx.Who, model.EventOrder, "raze_error", "Cannot raze an occupied structure from outside.", nil)
+				return 0, false
+			}
+			if w.StackLeader(ctx.Who) != ctx.Who {
+				ctx.Engine.emit(ctx.Who, model.EventOrder, "raze_error", "Only the stack leader may assault an occupied structure to raze it.", nil)
+				return 0, false
+			}
+			if !ctx.Engine.AttackTarget(ctx.Who, targetID, true) {
+				ctx.Engine.emit(ctx.Who, model.EventCombat, "raze_repelled",
+					fmt.Sprintf("Assault on %s failed; cannot raze structure.", target.Name),
+					map[string]any{"target": targetID.Code()})
+				return 0, false
+			}
 		}
 	} else {
 		ctx.Engine.emit(ctx.Who, model.EventOrder, "raze_error", "Must be inside or adjacent to a structure to raze it.", nil)
