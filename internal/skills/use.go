@@ -175,9 +175,23 @@ var useTable = map[id.EntityID]useEntry{
 	3331: {start: startTeleportItem, finish: finishTeleportItem},
 	3332: {start: startUseCombatSpell},
 	3333: {start: startCreateIronGolem, finish: finishCreateIronGolem},
-	// Basic religion [3500]
+	// Church of Ham [2400]
+	2434: {start: startRevealVision, finish: finishRevealVision},
+	// Basic religion [3500] (olympia/use.c:287-301)
+	3501: {start: startHeal, finish: finishHeal},
+	3502: {start: startLastRites, finish: finishLastRites},
+	3503: {start: startCreateHolySymbol, finish: finishCreateHolySymbol},
+	3504: {start: startDedicateTemple, finish: finishDedicateTemple},
+	3505: {start: startPray, finish: finishPray},
+	3506: {start: startBless},
+	3507: {start: startGatherHolyPlant, finish: finishGatherHolyPlant},
 	3508: {start: startWriteSpell, finish: finishWriteSpell},
-	3510: {defaultWait: 7, start: startBanishUndead, finish: finishBanishUndead},
+	3509: bridge("collect", strconv.Itoa(int(sim.ItemPostulant))),
+	3510: {start: startBanishUndeadB, finish: finishBanishUndeadB},
+	3530: {start: startResurrect, finish: finishResurrect},
+	3531: {start: useImplicit}, // protection from aura blast
+	3532: {start: startHinderMedB, finish: finishHinderMedB},
+	3533: {start: startScryB, finish: finishScryB},
 }
 
 // useImplicit answers USE for skills that work automatically (v_implicit).
@@ -201,9 +215,8 @@ const (
 
 // cmdUseStart implements USE <skill|item> [args...] (olympia/use.c:v_use).
 //
-// SIMPLIFIED: v_use also checks religion prayers (priest of the right god,
-// piety, holy symbol and plant; #38) and runs other item use keys such as
-// alchemy potions, orbs and artifacts (#39, #45).
+// SIMPLIFIED: v_use also runs other item use keys such as alchemy potions,
+// orbs and artifacts (#39, #45).
 func cmdUseStart(ctx *sim.Context) (int, bool) {
 	e, w, who := ctx.Engine, ctx.World, ctx.Who
 	fail := func(code, msg string) (int, bool) {
@@ -255,6 +268,9 @@ func cmdUseStart(ctx *sim.Context) (int, bool) {
 		if def.Piety > 0 && curAura(e, who) < def.Piety {
 			return fail("use_no_aura", "You don't have the aura required to use that spell.")
 		}
+	}
+	if isReligionSkill(e, sk) && !checkReligionUse(e, who, sk, def) {
+		return 0, false
 	}
 	if entry.command == "" && !meetsRequirements(e, who, sk) {
 		return 0, false
@@ -335,6 +351,11 @@ func cmdUseFinish(ctx *sim.Context) (bool, bool) {
 	if !ctx.Cmd.Poll && entry.command == "" && !meetsRequirements(e, who, sk) {
 		return true, false
 	}
+	// A bridged prayer (Proselytise runs COLLECT) has paid its own piety and
+	// runs as that command from here on, as after oly_parse in C.
+	if entry.command == "" && isReligionSkill(e, sk) && !checkReligionUse(e, who, sk, def) {
+		return true, false
+	}
 
 	done, succeeded := true, true
 	switch {
@@ -361,6 +382,9 @@ func cmdUseFinish(ctx *sim.Context) (bool, bool) {
 func completeUse(ctx *sim.Context, entry useEntry, def *model.Skill, done bool) {
 	e, who, sk := ctx.Engine, ctx.Who, ctx.Cmd.UseSkill
 	if entry.command == "" {
+		if done && isReligionSkill(e, sk) {
+			spendReligionUse(e, who, def)
+		}
 		consumeRequirements(e, who, sk)
 		if def.Produced != id.Zero {
 			_ = ctx.World.AddItem(who, def.Produced, 1)

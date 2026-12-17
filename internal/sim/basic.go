@@ -227,6 +227,11 @@ func cmdRecruitStart(ctx *Context) (int, bool) {
 		ctx.Engine.emit(ctx.Who, model.EventOrder, "recruit_error", "Cannot recruit here.", nil)
 		return 0, false
 	}
+	if !priestMayRecruit(ctx.World, ctx.Who) {
+		ctx.Engine.emit(ctx.Who, model.EventSkill, "recruit_needs_temple",
+			"Priest may only recruit in a province with a temple of the priest's religion.", nil)
+		return 0, false
+	}
 	want := 10
 	if len(ctx.Args) >= 1 {
 		q, err := strconv.Atoi(ctx.Args[0])
@@ -543,8 +548,11 @@ func cmdStack(ctx *Context) (int, bool) {
 			fmt.Sprintf("%s refuses to let us stack.", targ), nil)
 		return 0, false
 	}
-	if (ctx.World.StackContainsPriest(ctx.Who) && ctx.World.StackContainsMUUndead(targ)) ||
-		(ctx.World.StackContainsPriest(targ) && ctx.World.StackContainsMUUndead(ctx.Who)) {
+	// Antipathy is a game option (olympia/stack.c:734, doc/r.texi
+	// "Mage/Priest Antipathy": "Priests and magicians may stack together").
+	if ctx.World.System.MPAntipathy &&
+		((ctx.World.StackContainsPriest(ctx.Who) && ctx.World.StackContainsMUUndead(targ)) ||
+			(ctx.World.StackContainsPriest(targ) && ctx.World.StackContainsMUUndead(ctx.Who))) {
 		ctx.Engine.emit(ctx.Who, model.EventGeneral, "stack_antipathy",
 			"Priests cannot stack with magicians or undead.", nil)
 		return 0, false

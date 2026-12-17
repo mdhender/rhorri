@@ -79,6 +79,9 @@ func TestCastleFortifyMoatRepairAndUpkeepIncome(t *testing.T) {
 	lord := sc.AddNoble(5000, pl.ID, castle.ID, "Castellan")
 	innkeeper := sc.AddNoble(5001, pl.ID, inn.ID, "Innkeeper")
 	priest := sc.AddNoble(5002, pl.ID, temple.ID, "Priest")
+	// Only a priest of the temple's god collects offerings (olympia/day.c:temple_income).
+	temple.Subloc.Guild = 2200 // Church of Dol
+	sc.Teach(priest.ID, 2200)
 
 	sc.Teach(lord.ID, sim.SkillConstruction)
 	sc.Give(lord.ID, sim.ItemWorker, 30)

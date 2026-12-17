@@ -108,16 +108,31 @@ const (
 	SkillIronGolem      id.EntityID = 3333
 	SkillPersonalFTTD   id.EntityID = 3403
 	SkillSurviveFatal   id.EntityID = 3483
+	SkillReceiveVision  id.EntityID = 2434
+	SkillDomingo        id.EntityID = 2700
 	SkillBasicReligion  id.EntityID = 3500
+	SkillHealB          id.EntityID = 3501
+	SkillLastRitesB     id.EntityID = 3502
+	SkillCreateHolyB    id.EntityID = 3503
+	SkillDedicateTemple id.EntityID = 3504
+	SkillPrayB          id.EntityID = 3505
+	SkillBlessB         id.EntityID = 3506
+	SkillGatherHolyB    id.EntityID = 3507
+	SkillProselytiseB   id.EntityID = 3509
 	SkillWriteReligionB id.EntityID = 3508
 	SkillBanishUndeadB  id.EntityID = 3510
+	SkillResurrectB     id.EntityID = 3530
 	SkillProtBlastB     id.EntityID = 3531
+	SkillHinderMedB     id.EntityID = 3532
+	SkillScryB          id.EntityID = 3533
 )
 
 // Item ids referred to by name (olympia/oly.h).
 const (
 	ItemGold           id.EntityID = 1
 	ItemPeasant        id.EntityID = 10
+	ItemSoldier        id.EntityID = 12
+	ItemBlessedSoldier id.EntityID = 17
 	ItemGhostWarrior   id.EntityID = 18
 	ItemAngryPeasant   id.EntityID = 23
 	ItemNinja          id.EntityID = 29
@@ -175,9 +190,15 @@ func Register(e *sim.Engine) {
 	// Necromancy optional EXHUME command (disabled under #if 0 in olympia/necro.c:395,
 	// enabled via World.System.AllowExhume).
 	e.Register(sim.CommandSpec{Name: "exhume", Priority: 3, Start: cmdExhumeStart, Finish: cmdExhumeFinish})
+	// Religion: a noble dedicates himself to a priest (olympia/glob.c:101, c2.c).
+	e.Register(sim.CommandSpec{Name: "dedicate", Priority: 3, Start: cmdDedicateStart, Finish: cmdDedicateFinish})
+	// Optional UNBLESS (olympia/relig.c:v_remove_bless, unreachable in C;
+	// enabled via World.System.AllowUnbless).
+	e.Register(sim.CommandSpec{Name: "unbless", Priority: 3, Start: cmdUnblessStart})
 	e.OnDailyEnd(dailyMagicHook)
 	e.OnPostMonth(resetMonthlyStudy)
 	e.OnPostMonth(monthlyMagicHook)
+	e.OnPostMonth(monthlyPiety)
 	registerEffectTickers(e)
 }
 
@@ -353,10 +374,7 @@ func hasSubskill(e *sim.Engine, who id.EntityID, sub model.Subkind) id.EntityID 
 // priestOf returns the religion school who is a priest of, or id.Zero
 // (is_priest in olympia/oly.h).
 func priestOf(e *sim.Engine, who id.EntityID) id.EntityID {
-	if sk := hasSubskill(e, who, model.SubReligion); sk != id.Zero {
-		return skillSchool(e, sk)
-	}
-	return id.Zero
+	return e.World.PriestOf(who)
 }
 
 // isWizard reports whether who knows a magic school (is_wizard in olympia/oly.h).

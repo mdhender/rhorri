@@ -387,10 +387,8 @@ func endStudy(ctx *sim.Context, sk id.EntityID) bool {
 
 // learnSkill grants sk to who with its side effects: archery's missile
 // attack, magic's aura and break from any god, and a new priest's strength
-// skill and Basic Religion (olympia/use.c:learn_skill).
-//
-// SIMPLIFIED: a new priest's grant of piety for dedicating a temple arrives
-// with piety in #38.
+// skill and Basic Religion, and piety enough to dedicate a temple
+// (olympia/use.c:learn_skill).
 func learnSkill(e *sim.Engine, who, sk id.EntityID) bool {
 	w := e.World
 	ch, ok := w.Get(who)
@@ -444,6 +442,16 @@ func learnSkill(e *sim.Engine, who, sk id.EntityID) bool {
 		}
 		_ = w.SetSkill(who, sk, model.SkillKnown, 0)
 		learnSkill(e, who, SkillBasicReligion)
+		if def := skillDef(e, SkillDedicateTemple); def != nil && def.Piety > 0 {
+			addPiety(e, who, def.Piety, false)
+			god := w.SkillName(sk)
+			if rel := religionDef(e, sk); rel != nil {
+				god = rel.GodName
+			}
+			e.Emit(who, model.EventReligion, "priest_piety_grant",
+				fmt.Sprintf("%s grants you %d piety for your new devotion as priest.", god, def.Piety),
+				map[string]any{"piety": def.Piety})
+		}
 	}
 
 	_ = w.SetSkill(who, sk, model.SkillKnown, 0)

@@ -172,4 +172,9 @@ func TestLearnFirstReligionSkill(t *testing.T) {
 	if priestOf(sc.Engine, n.ID) != 2000 {
 		t.Errorf("priestOf = %s, want 2000", priestOf(sc.Engine, n.ID))
 	}
+	// A new priest receives enough piety to dedicate a temple
+	// (olympia/use.c:learn_skill, doc/r.texi "Piety").
+	if n.Char.Religion.Piety != 5 {
+		t.Errorf("new priest piety = %d, want 5", n.Char.Religion.Piety)
+	}
 }

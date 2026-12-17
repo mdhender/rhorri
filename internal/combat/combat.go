@@ -1568,6 +1568,11 @@ func (bc *BattleContext) resolveHit(sideA []*Fighter, f *Fighter, sideB []*Fight
 	defense *= 100
 
 	// Attack bonuses.
+	// A priest in the attacking stack gives +10 attack against a side with a
+	// magician or undead when antipathy is on (olympia/combat.c:1924).
+	if w.System.MPAntipathy && containsPriest(w, sideA) && containsMUOrUndead(w, sideB) {
+		attack += 10 * 100
+	}
 	if w.GetEffect(f.Unit, model.EffectEdgeOfKireus, 0) != 0 && phase == PhaseMelee &&
 		(f.Item == ItemSwordsman || f.Item == ItemHvyFoot || f.Item == ItemKnight ||
 			f.Item == ItemEliteGuard || f.Item == ItemCavalier || f.Item == ItemPirate) {
@@ -1608,7 +1613,10 @@ func (bc *BattleContext) resolveHit(sideA []*Fighter, f *Fighter, sideB []*Fight
 		}
 	}
 
-	if effDef := w.GetEffect(g.Unit, model.EffectDefense, 0); effDef != 0 {
+	// A blessing does not protect a magician or a noble with undead when
+	// antipathy is on (olympia/combat.c:2059).
+	if effDef := w.GetEffect(g.Unit, model.EffectDefense, 0); effDef != 0 &&
+		(!w.System.MPAntipathy || !w.ContainsMUUndead(g.Unit)) {
 		defense += effDef * 100
 	}
 	if se := w.GetSkillEntry(g.Unit, SkillDefenseTactics); se != nil && se.Know == model.SkillKnown {

@@ -80,6 +80,7 @@ type Engine struct {
 	AttackTarget      func(attacker, target id.EntityID, seizeSlot bool) bool
 	MayRuleHere       func(who, where id.EntityID) bool
 	KillChar          func(who, killer id.EntityID)
+	RestoreDeadBody   func(owner, body id.EntityID) bool
 	SinkShip          func(shipID id.EntityID)
 	BuildingCollapses func(bldgID id.EntityID)
 

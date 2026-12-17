@@ -317,10 +317,12 @@ func (w *World) IsMagician(who id.EntityID) bool {
 	return ok && e.Kind == model.KindChar && e.Char != nil && e.Char.Magic != nil && e.Char.Magic.Magician
 }
 
-// IsPriest reports whether who is a priest (olympia/relig.c:is_priest).
+// IsPriest reports whether who is a priest (is_priest in olympia/oly.h).
+// Religion.Priest names the priest a follower is dedicated to, so it says
+// nothing about whether who is a priest himself.
 func (w *World) IsPriest(who id.EntityID) bool {
 	e, ok := w.Get(who)
-	return ok && e.Kind == model.KindChar && e.Char != nil && e.Char.Religion != nil && e.Char.Religion.Priest != id.Zero
+	return ok && e.Kind == model.KindChar && w.PriestOf(who) != id.Zero
 }
 
 // StackContainsPriest reports whether any non-prisoner in who's stack is a priest.
@@ -340,14 +342,17 @@ func (w *World) StackContainsMUUndead(who id.EntityID) bool {
 		if w.IsPrisoner(m) {
 			continue
 		}
-		if w.containsMUUndead(m) {
+		if w.ContainsMUUndead(m) {
 			return true
 		}
 	}
 	return false
 }
 
-func (w *World) containsMUUndead(who id.EntityID) bool {
+// ContainsMUUndead reports whether who is an unhidden magician, is undead
+// or a demon lord, or carries undead or demon lords
+// (olympia/stack.c:contains_mu_undead).
+func (w *World) ContainsMUUndead(who id.EntityID) bool {
 	e, ok := w.Get(who)
 	if !ok || e.Kind != model.KindChar || e.Char == nil {
 		return false

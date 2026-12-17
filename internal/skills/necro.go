@@ -211,7 +211,7 @@ func finishRenewUndead(ctx *sim.Context) (bool, bool) {
 }
 
 // ---------------------------------------------------------------------------
-// Banish demon lord [3233] & [3510] (olympia/necro.c:v_banish_undead, d_banish_undead)
+// Banish demon lord [3233] (olympia/necro.c:v_banish_undead, d_banish_undead)
 // ---------------------------------------------------------------------------
 
 func startBanishUndead(ctx *sim.Context) (int, bool) {

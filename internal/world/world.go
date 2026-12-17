@@ -42,7 +42,14 @@ type SystemConfig struct {
 	AllowResearch  bool           `json:"allow_research,omitempty"`
 	AllowExhume    bool           `json:"allow_exhume,omitempty"`
 	MPAntipathy    bool           `json:"mp_antipathy,omitempty"`
-	RNG            *rng.RNG       `json:"rng"`
+	AllowUnbless   bool           `json:"allow_unbless,omitempty"`
+	// PietyLimit and HeadPriestPietyLimit cap the monthly piety award at
+	// that many points per follower; 0 leaves piety uncapped
+	// (options.piety_limit, head_priest_piety_limit in olympia/oly.h).
+	PietyLimit           int      `json:"piety_limit,omitempty"`
+	HeadPriestPietyLimit int      `json:"head_priest_piety_limit,omitempty"`
+	Clergy               []Clergy `json:"clergy,omitempty"`
+	RNG                  *rng.RNG `json:"rng"`
 }
 
 // World is the complete, explicit state of an Olympia: TAG game.

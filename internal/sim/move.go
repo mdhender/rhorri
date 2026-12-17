@@ -132,6 +132,11 @@ func checkEntryAdmission(w *world.World, who, dest id.EntityID) (bool, string) {
 	if !ok {
 		return false, "Destination does not exist."
 	}
+	// Only a priest of a temple's god may enter it; others enter stacked
+	// beneath him (olympia/move.c:check_guilds).
+	if religion := w.TempleReligion(dest); religion != id.Zero && w.PriestOf(who) != religion {
+		return false, fmt.Sprintf("Only a priest of %s may enter %s.", w.SkillName(religion), dest)
+	}
 	if de.Subloc != nil && de.Subloc.Control != nil && de.Subloc.Control.Closed {
 		owner := w.BuildingOwner(dest)
 		if owner != id.Zero && !w.WillAdmit(owner, who, dest) {

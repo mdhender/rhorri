@@ -57,7 +57,12 @@ const (
 	SkillTrainWarmount  id.EntityID = 1932
 	SkillSummonGhost    id.EntityID = 3201
 	SkillRaiseCorpses   id.EntityID = 3202
+	SkillProselytise    id.EntityID = 3509
 )
+
+// proselytisePiety is the piety Proselytise [3509] spends when it starts,
+// whether or not any postulants are raised (harv_tbl in olympia/produce.c).
+const proselytisePiety = 3
 
 type terrProdRule struct {
 	terrain model.Subkind
@@ -124,6 +129,24 @@ var harvestTable = []harvestRule{
 	// harv_tbl, letting anyone raise undead without knowing 3202. Require
 	// SkillRaiseCorpses here.
 	{ItemCorpse, SkillRaiseCorpses, id.Zero, 0, "raised", "No more corpses here.", "Corpses are found in graveyards."},
+	{ItemPostulant, SkillProselytise, id.Zero, 0, "recruited", "There are no more postulants here to recruit.", "Postulants must be recruited near a temple."},
+}
+
+// priestMayRecruit reports whether who may recruit peasants or postulants
+// here: a priest needs a temple of his religion in the province
+// (olympia/produce.c:v_collect, doc/r.texi "Miscellaneous Notes").
+func priestMayRecruit(w *world.World, who id.EntityID) bool {
+	religion := w.PriestOf(who)
+	if religion == id.Zero {
+		return true
+	}
+	prov := w.Province(w.Subloc(who))
+	for _, sub := range w.AllHere(prov) {
+		if w.TempleReligion(sub) == religion {
+			return true
+		}
+	}
+	return false
 }
 
 var harvestNameAliases = map[string]id.EntityID{
@@ -379,6 +402,20 @@ func startHarvest(ctx *Context, itemID id.EntityID, rest []string) (int, bool) {
 			fmt.Sprintf("Requires %s (%s).", ctx.World.SkillName(rule.skill), rule.skill),
 			map[string]any{"skill": rule.skill.Code()})
 		return 0, false
+	}
+
+	if itemID == ItemPostulant {
+		if !priestMayRecruit(ctx.World, ctx.Who) {
+			ctx.Engine.emit(ctx.Who, model.EventSkill, "recruit_needs_temple",
+				"Priest may only recruit in a province with a temple of the priest's religion.", nil)
+			return 0, false
+		}
+		ch, ok := ctx.World.Get(ctx.Who)
+		if !ok || ctx.World.PriestOf(ctx.Who) == id.Zero || ch.Char.Religion == nil || ch.Char.Religion.Piety < proselytisePiety {
+			ctx.Engine.emit(ctx.Who, model.EventSkill, "harvest_no_piety", "You do not have the piety for that prayer.", nil)
+			return 0, false
+		}
+		ch.Char.Religion.Piety -= proselytisePiety
 	}
 
 	if rule.worker != id.Zero && ctx.World.HasItem(ctx.Who, rule.worker) < 1 {

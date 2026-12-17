@@ -966,13 +966,30 @@ func (e *Engine) monthlyBuildingUpkeep() {
 		}
 	}
 
-	// 2. Temple income (olympia/day.c:temple_income).
+	// 2. Temple income (olympia/day.c:temple_income). Only a priest of the
+	// temple's god collects offerings.
 	for _, temple := range w.BySubkind(model.SubTemple) {
 		owner := w.BuildingOwner(temple.ID)
 		if owner == id.Zero {
 			continue
 		}
+		religion := w.TempleReligion(temple.ID)
+		if religion == id.Zero || w.PriestOf(owner) != religion {
+			e.emit(owner, model.EventGeneral, "temple_income_refused",
+				fmt.Sprintf("Only a priest of the %s may collect offerings in %s.", w.SkillName(religion), temple.Name),
+				map[string]any{"temple": temple.ID.Code()})
+			continue
+		}
 		provID := w.Province(temple.ID)
+		// INTENT: olympia/day.c:temple_income looks for a magician or undead
+		// only among the characters inside the temple, where antipathy and
+		// the entry rule keep them out anyway; doc/r.texi "Temples" says a
+		// magician anywhere in the province stops the offerings.
+		if w.System.MPAntipathy && slices.ContainsFunc(w.AllCharsIn(provID), w.ContainsMUUndead) {
+			e.emit(owner, model.EventGeneral, "temple_income_fear", "No peasants make offerings this month.",
+				map[string]any{"temple": temple.ID.Code()})
+			continue
+		}
 		peasants := 0
 		if provID != id.Zero {
 			peasants = w.HasItem(provID, ItemPeasant)

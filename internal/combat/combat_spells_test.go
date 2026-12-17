@@ -129,7 +129,8 @@ func TestCombatSpellsDrainManaRaiseSoldiersAndForeseeDefense(t *testing.T) {
 	sc.Give(frontB.ID, combat.ItemSoldier, 25)
 	enemyMage := addBattleMage(sc, 5003, p2.ID, prov.ID, "EnemyMage", 15, 20)
 	enemyPriest := sc.AddNoble(5004, p2.ID, prov.ID, "EnemyPriest")
-	enemyPriest.Char.Religion = &model.CharReligion{Priest: skills.SkillBasicReligion, Piety: 12}
+	sc.Teach(enemyPriest.ID, id.EntityID(2000)).Teach(enemyPriest.ID, skills.SkillBasicReligion)
+	enemyPriest.Char.Religion = &model.CharReligion{Piety: 12}
 
 	sc.SubmitOrders(fmt.Sprintf("begin %s\nunit %s\nbehind 2\nstack %s\nunit %s\nbehind 2\nstack %s\nend\n",
 		p2.ID, enemyMage.ID, frontB.ID, enemyPriest.ID, frontB.ID))
@@ -151,8 +152,10 @@ func TestCombatSpellsDrainManaRaiseSoldiersAndForeseeDefense(t *testing.T) {
 	if drains[0].Data["drained"] != 20 || drains[0].Data["siphoned"] != 2 {
 		t.Fatalf("drain_mana data = %v, want drained=20 siphoned=2", drains[0].Data)
 	}
-	if enemyPriest.Char.Religion.Piety != 2 {
-		t.Fatalf("enemyPriest piety = %d, want 2 (12 - 10 drained)", enemyPriest.Char.Religion.Piety)
+	// 12 - 10 drained, then 12 at month end as his religion's only priest
+	// (olympia/day.c:increment_current_piety).
+	if enemyPriest.Char.Religion.Piety != 14 {
+		t.Fatalf("enemyPriest piety = %d, want 14 (12 - 10 drained + 12 High Priest award)", enemyPriest.Char.Religion.Piety)
 	}
 	// enemyMage: 15 - 10 = 5, +2 monthly regen = 7 (if survived).
 	if enemyMage.Char.Health > 0 && enemyMage.Char.Magic.CurAura != 7 {
