@@ -258,3 +258,51 @@ func TestStopInterruptsRunningOrder(t *testing.T) {
 		t.Fatalf("u1.Name = %q, want Unblocked after STOP", e1.Name)
 	}
 }
+
+func TestClaimDiscardDefaultContactEmote(t *testing.T) {
+	w, cat, pl, u1, u2 := setupSimWorld(t)
+	_ = w.AddItem(pl, ItemGold, 250)
+
+	eng, err := New(w, cat)
+	if err != nil {
+		t.Fatalf("sim.New: %v", err)
+	}
+
+	sub := strings.Join([]string{
+		"begin " + pl.Code(),
+		"unit " + u1.Code(),
+		"  claim 1 100",
+		"  discard 1 25",
+		"  hostile " + u2.Code(),
+		"  default " + u2.Code(),
+		"  contact " + u2.Code(),
+		`  emote "raises a banner"`,
+		"end",
+	}, "\n")
+	if _, err := orders.EatOrders(w, strings.NewReader(sub)); err != nil {
+		t.Fatalf("EatOrders: %v", err)
+	}
+	if err := eng.RunTurn(); err != nil {
+		t.Fatalf("RunTurn: %v", err)
+	}
+
+	if got := w.HasItem(pl, ItemGold); got != 150 {
+		t.Fatalf("player reserve gold = %d, want 150", got)
+	}
+	if got := w.HasItem(u1, ItemGold); got != 575 {
+		t.Fatalf("u1 gold = %d, want 575 (500 + 100 claimed - 25 discarded)", got)
+	}
+	if got := w.HasItem(10000, ItemGold); got != 25 {
+		t.Fatalf("ground gold = %d, want 25", got)
+	}
+	if w.IsHostile(u1, u2) {
+		t.Fatalf("expected u1 attitude toward u2 reset to default")
+	}
+	e1, _ := w.Get(u1)
+	if len(e1.Char.Contact) != 1 || e1.Char.Contact[0] != u2 {
+		t.Fatalf("u1 Contact = %v, want [%s]", e1.Char.Contact, u2)
+	}
+	if diags := world.Check(w); len(diags) > 0 {
+		t.Fatalf("world.Check failed: %v", diags)
+	}
+}

@@ -18,15 +18,20 @@ func (e *Engine) registerCoreCommands() {
 	// Priority 0: Immediate / administrative / inventory / diplomatic / stacking
 	e.Register(CommandSpec{Name: "give", Priority: 0, Start: cmdGive})
 	e.Register(CommandSpec{Name: "drop", Priority: 0, Start: cmdDrop})
+	e.Register(CommandSpec{Name: "discard", Priority: 0, Start: cmdDrop})
 	e.Register(CommandSpec{Name: "get", Priority: 0, Start: cmdGet})
+	e.Register(CommandSpec{Name: "claim", Priority: 0, Start: cmdClaim})
 	e.Register(CommandSpec{Name: "name", Priority: 0, PlayerOK: true, Start: cmdName})
 	e.Register(CommandSpec{Name: "banner", Priority: 0, PlayerOK: true, Start: cmdBanner})
 	e.Register(CommandSpec{Name: "admit", Priority: 0, PlayerOK: true, Start: cmdAdmit})
 	e.Register(CommandSpec{Name: "hostile", Priority: 0, PlayerOK: true, Start: cmdAttitude(model.AttHostile)})
 	e.Register(CommandSpec{Name: "defend", Priority: 0, PlayerOK: true, Start: cmdAttitude(model.AttDefend)})
 	e.Register(CommandSpec{Name: "neutral", Priority: 0, PlayerOK: true, Start: cmdAttitude(model.AttNeutral)})
+	e.Register(CommandSpec{Name: "default", Priority: 0, PlayerOK: true, Start: cmdDefault})
+	e.Register(CommandSpec{Name: "contact", Priority: 0, Start: cmdContact})
 	e.Register(CommandSpec{Name: "message", Priority: 0, PlayerOK: true, Start: cmdMessage})
 	e.Register(CommandSpec{Name: "post", Priority: 0, Start: cmdPost})
+	e.Register(CommandSpec{Name: "emote", Priority: 0, Start: cmdEmote})
 	e.Register(CommandSpec{Name: "stack", Priority: 0, Start: cmdStack})
 	e.Register(CommandSpec{Name: "unstack", Priority: 0, Start: cmdUnstack})
 	e.Register(CommandSpec{Name: "promote", Priority: 0, Start: cmdPromote})
@@ -780,5 +785,135 @@ func cmdGuard(ctx *Context) (int, bool) {
 	}
 	ctx.Engine.emit(ctx.Who, model.EventGeneral, "guard",
 		fmt.Sprintf("Guard set to %v.", flag), map[string]any{"guard": flag})
+	return 0, true
+}
+
+// cmdClaim implements CLAIM <item> [qty] to draw items from the faction's
+// unclaimed reserve (Player.Items) into the unit (olympia/c1.c:v_claim).
+func cmdClaim(ctx *Context) (int, bool) {
+	if len(ctx.Args) < 1 {
+		ctx.Engine.emit(ctx.Who, model.EventOrder, "claim_error", "CLAIM requires an item id.", nil)
+		return 0, false
+	}
+	itemID, err := id.ParseBracketed(ctx.Args[0])
+	if err != nil {
+		ctx.Engine.emit(ctx.Who, model.EventOrder, "claim_error", fmt.Sprintf("Invalid item %q.", ctx.Args[0]), nil)
+		return 0, false
+	}
+	pl := ctx.World.Player(ctx.Who)
+	if pl == id.Zero {
+		return 0, false
+	}
+	have := ctx.World.HasItem(pl, itemID)
+	if have <= 0 {
+		ctx.Engine.emit(ctx.Who, model.EventOrder, "claim_none", fmt.Sprintf("No unclaimed %s in faction reserve.", ctx.Engine.itemName(itemID)), nil)
+		return 0, false
+	}
+	qty := have
+	if len(ctx.Args) >= 2 {
+		q, err := strconv.Atoi(ctx.Args[1])
+		if err != nil || q < 0 {
+			ctx.Engine.emit(ctx.Who, model.EventOrder, "claim_error", fmt.Sprintf("Invalid quantity %q.", ctx.Args[1]), nil)
+			return 0, false
+		}
+		if q > 0 && q < qty {
+			qty = q
+		}
+	}
+	taken := ctx.World.SubItem(pl, itemID, qty)
+	_ = ctx.World.AddItem(ctx.Who, itemID, taken)
+	ctx.Engine.emit(ctx.Who, model.EventGeneral, "claim",
+		fmt.Sprintf("Claimed %d %s.", taken, ctx.Engine.itemName(itemID)),
+		map[string]any{"item": itemID.Code(), "qty": taken})
+	return 0, true
+}
+
+// cmdDefault implements DEFAULT <target...> to clear explicit attitudes toward
+// targets (reverting to default stance) (olympia/perm.c:v_default).
+func cmdDefault(ctx *Context) (int, bool) {
+	if len(ctx.Args) == 0 {
+		ctx.World.ClearAllAttitudes(ctx.Who)
+		ctx.Engine.emit(ctx.Who, model.EventGeneral, "attitude_default", "Cleared all explicit attitudes.", nil)
+		return 0, true
+	}
+	for _, arg := range ctx.Args {
+		if strings.EqualFold(arg, "monster") || strings.EqualFold(arg, "monsters") {
+			_ = ctx.World.SetAttitude(ctx.Who, world.MonsterAttID, model.AttNone)
+			continue
+		}
+		if nat := ctx.World.FindNation(arg); nat != id.Zero {
+			_ = ctx.World.SetAttitude(ctx.Who, nat, model.AttNone)
+			continue
+		}
+		if eid, err := id.ParseBracketed(arg); err == nil {
+			_ = ctx.World.SetAttitude(ctx.Who, eid, model.AttNone)
+			continue
+		}
+		ctx.Engine.emit(ctx.Who, model.EventOrder, "attitude_warn", fmt.Sprintf("Unknown target %q for default.", arg), nil)
+	}
+	ctx.Engine.emit(ctx.Who, model.EventGeneral, "attitude_default", "Reset attitudes to default.", nil)
+	return 0, true
+}
+
+// cmdContact implements CONTACT <target...> to add entities to Char.Contact
+// (olympia/c1.c:v_contact).
+func cmdContact(ctx *Context) (int, bool) {
+	we, ok := ctx.World.Get(ctx.Who)
+	if !ok || we.Char == nil {
+		return 0, false
+	}
+	if len(ctx.Args) == 0 {
+		we.Char.Contact = nil
+		ctx.Engine.emit(ctx.Who, model.EventGeneral, "contact_clear", "Cleared contact list.", nil)
+		return 0, true
+	}
+	for _, arg := range ctx.Args {
+		eid, err := id.ParseBracketed(arg)
+		if err != nil {
+			ctx.Engine.emit(ctx.Who, model.EventOrder, "contact_warn", fmt.Sprintf("Invalid contact %q.", arg), nil)
+			continue
+		}
+		if _, ok := ctx.World.Get(eid); !ok {
+			ctx.Engine.emit(ctx.Who, model.EventOrder, "contact_warn", fmt.Sprintf("Contact %s not found.", eid), nil)
+			continue
+		}
+		if !slices.Contains(we.Char.Contact, eid) {
+			we.Char.Contact = append(we.Char.Contact, eid)
+		}
+	}
+	id.Sort(we.Char.Contact)
+	ctx.Engine.emit(ctx.Who, model.EventGeneral, "contact", "Updated contact list.", nil)
+	return 0, true
+}
+
+// cmdEmote implements EMOTE <text...> emitting a location-scoped event to all
+// players with units in the same location.
+func cmdEmote(ctx *Context) (int, bool) {
+	if len(ctx.Args) == 0 {
+		ctx.Engine.emit(ctx.Who, model.EventOrder, "emote_error", "EMOTE requires text.", nil)
+		return 0, false
+	}
+	text := strings.Join(ctx.Args, " ")
+	locID := ctx.World.Subloc(ctx.Who)
+	var aud []id.EntityID
+	if pl := ctx.World.Player(ctx.Who); pl != id.Zero {
+		aud = append(aud, pl)
+	}
+	if locID != id.Zero {
+		for _, ch := range ctx.World.AllCharHere(locID) {
+			if pl := ctx.World.Player(ch); pl != id.Zero && !slices.Contains(aud, pl) {
+				aud = append(aud, pl)
+			}
+		}
+	}
+	id.Sort(aud)
+	ctx.World.Emit(model.Event{
+		Category: model.EventGeneral,
+		Code:     "emote",
+		Actor:    ctx.Who,
+		Location: locID,
+		Audience: aud,
+		Message:  text,
+	})
 	return 0, true
 }
