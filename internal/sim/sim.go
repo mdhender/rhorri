@@ -75,8 +75,11 @@ type Engine struct {
 	postMonthHooks  []HookFunc
 
 	// Cross-package subsystem callbacks wired by external packages (e.g. internal/combat).
-	AttackTarget func(attacker, target id.EntityID, seizeSlot bool) bool
-	MayRuleHere  func(who, where id.EntityID) bool
+	AttackTarget      func(attacker, target id.EntityID, seizeSlot bool) bool
+	MayRuleHere       func(who, where id.EntityID) bool
+	KillChar          func(who, killer id.EntityID)
+	SinkShip          func(shipID id.EntityID)
+	BuildingCollapses func(bldgID id.EntityID)
 
 	mineCollapseDay int
 }
@@ -616,6 +619,9 @@ func (e *Engine) applyShipCoastalHit(ship *model.Entity, dmg int, cause string) 
 	e.emit(ship.ID, model.EventMove, "ship_coastal_damage",
 		fmt.Sprintf("%s %s (damage +%d, total %d%%).", ship.Name, cause, dmg, ship.Subloc.Damage),
 		map[string]any{"damage": dmg, "total_damage": ship.Subloc.Damage})
+	if ship.Subloc.Damage >= 100 && e.SinkShip != nil {
+		e.SinkShip(ship.ID)
+	}
 }
 
 func (e *Engine) healCharacters() {

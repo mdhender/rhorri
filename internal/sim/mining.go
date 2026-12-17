@@ -712,11 +712,6 @@ func (e *Engine) evacuateShaft(shaftID, exitID id.EntityID, evacLevels int) {
 						dmg += d
 					}
 				}
-				// SIMPLIFIED: Full character death/body/Hades is Phase 5; clamp health to 1.
-				me.Char.Health -= dmg
-				if me.Char.Health < 1 {
-					me.Char.Health = 1
-				}
 				// Lose 10% per evacuated level of non-gold items.
 				pct := min(90, 10*evacLevels)
 				for _, entry := range slices.Clone(me.Items) {
@@ -728,12 +723,22 @@ func (e *Engine) evacuateShaft(shaftID, exitID id.EntityID, evacLevels int) {
 						w.SubItem(m, entry.Item, loss)
 					}
 				}
+				me.Char.Health -= dmg
 				e.emit(m, model.EventGeneral, "mine_collapse",
 					fmt.Sprintf("Mine shaft %s collapsed! Evacuated to %s (took %d damage).", shaftID, exitID, dmg),
 					map[string]any{"shaft": shaftID.Code(), "exit": exitID.Code(), "damage": dmg, "levels": evacLevels})
+				if me.Char.Health <= 0 {
+					me.Char.Health = 0
+					if e.KillChar != nil {
+						e.KillChar(m, id.Zero)
+					}
+				}
 			}
-			_ = w.SetWhere(childID, exitID)
-			w.TouchLoc(childID)
+			// Only move surviving stack leader to exitID.
+			if ce, ok := w.Get(childID); ok && ce.Kind == model.KindChar {
+				_ = w.SetWhere(childID, exitID)
+				w.TouchLoc(childID)
+			}
 		} else if child.Kind == model.KindLoc {
 			e.evacuateShaft(childID, exitID, evacLevels)
 			_ = w.SetWhere(childID, id.Zero)

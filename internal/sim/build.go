@@ -895,6 +895,12 @@ func cmdRazeFinish(ctx *Context) (bool, bool) {
 	return false, true
 }
 
+// DestroyStructure removes a structure entity, evacuating occupants and
+// loose items to its parent location and cleaning up mine links.
+func (e *Engine) DestroyStructure(targetID id.EntityID) {
+	e.destroyStructure(targetID)
+}
+
 func (e *Engine) destroyStructure(targetID id.EntityID) {
 	w := e.World
 	target, ok := w.Get(targetID)
@@ -997,7 +1003,11 @@ func (e *Engine) monthlyBuildingUpkeep() {
 		if w.LocDepth(loc.ID) == model.DepthBuild && loc.Subloc != nil && loc.Subloc.Damage > 0 && len(w.AllCharHere(loc.ID)) == 0 {
 			loc.Subloc.Damage += 5
 			if loc.Subloc.Damage >= 100 {
-				e.destroyStructure(loc.ID)
+				if e.BuildingCollapses != nil {
+					e.BuildingCollapses(loc.ID)
+				} else {
+					e.destroyStructure(loc.ID)
+				}
 			}
 		}
 	}

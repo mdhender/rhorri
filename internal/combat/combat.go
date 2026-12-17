@@ -173,6 +173,7 @@ func Register(e *sim.Engine) {
 		return RegularCombat(e, attacker, target, seizeSlot, attacker) == OutcomeAttackerWon
 	}
 	registerGarrisonSubsystem(e)
+	registerDeathSubsystem(e)
 }
 
 func cmdBreak(ctx *sim.Context) (int, bool) {
@@ -1493,14 +1494,16 @@ func (bc *BattleContext) deductDead(side []*Fighter) {
 		}
 		if f.NewHealth < ent.Char.Health {
 			ent.Char.Health = f.NewHealth
-			code := "combat_wounded"
-			msg := fmt.Sprintf("%s was wounded (health %d).", entityName(w, f.Unit), f.NewHealth)
 			if f.NewHealth == 0 {
-				code = "combat_slain"
-				msg = fmt.Sprintf("%s was slain in battle!", entityName(w, f.Unit))
+				bc.Engine.Emit(f.Unit, model.EventCombat, "combat_slain",
+					fmt.Sprintf("%s was slain in battle!", entityName(w, f.Unit)),
+					map[string]any{"health": 0})
+				KillChar(bc.Engine, f.Unit, id.Zero, DeathBody)
+			} else {
+				bc.Engine.Emit(f.Unit, model.EventCombat, "combat_wounded",
+					fmt.Sprintf("%s was wounded (health %d).", entityName(w, f.Unit), f.NewHealth),
+					map[string]any{"health": f.NewHealth})
 			}
-			bc.Engine.Emit(f.Unit, model.EventCombat, code, msg,
-				map[string]any{"health": f.NewHealth})
 		}
 	}
 }
@@ -1528,6 +1531,13 @@ func (bc *BattleContext) applyStructureDamage(side []*Fighter) {
 	bc.Engine.EmitLocation(w.ViewLoc(ent.ID), ent.ID, model.EventCombat, "combat_structure_damage",
 		fmt.Sprintf("%s took %d damage (total %d%%).", entityName(w, ent.ID), dmg, ent.Subloc.Damage),
 		map[string]any{"structure": ent.ID.Code(), "damage": dmg, "total_damage": ent.Subloc.Damage})
+	if ent.Subloc.Damage >= 100 {
+		if w.IsShip(ent.ID) {
+			SinkShip(bc.Engine, ent.ID)
+		} else {
+			BuildingCollapses(bc.Engine, ent.ID)
+		}
+	}
 }
 
 func entityName(w *world.World, eid id.EntityID) string {

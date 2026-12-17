@@ -393,11 +393,7 @@ func executePrisoner(e *sim.Engine, who, pris id.EntityID) {
 	e.EmitTarget(who, pris, model.EventCombat, "prisoner_executed",
 		fmt.Sprintf("%s executes %s!", entityName(w, who), entityName(w, pris)),
 		map[string]any{"executioner": who.Code(), "prisoner": pris.Code()})
-	if pe, ok := w.Get(pris); ok && pe.Char != nil {
-		pe.Char.Health = 0
-		pe.Char.Prisoner = false
-	}
-	_ = w.Unstack(pris)
+	KillChar(e, pris, who, DeathBody)
 }
 
 func countFighters(e *sim.Engine, who id.EntityID, minAttack int) int {
