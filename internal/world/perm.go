@@ -125,6 +125,27 @@ func (w *World) FindNation(name string) id.EntityID {
 			prefixMatch = n.ID
 		}
 	}
+	if prefixMatch != id.Zero {
+		return prefixMatch
+	}
+	if cat := w.catalog(); cat != nil {
+		for _, nid := range cat.NationIDs() {
+			n := cat.Nation(nid)
+			if n == nil {
+				continue
+			}
+			nName := strings.ToLower(n.Name)
+			if n.Nation != nil && n.Nation.Name != "" {
+				nName = strings.ToLower(n.Nation.Name)
+			}
+			if nName == q {
+				return n.ID
+			}
+			if prefixMatch == id.Zero && strings.HasPrefix(nName, q) {
+				prefixMatch = n.ID
+			}
+		}
+	}
 	return prefixMatch
 }
 

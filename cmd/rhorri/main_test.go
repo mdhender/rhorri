@@ -31,6 +31,82 @@ func TestCLIVersion(t *testing.T) {
 	}
 }
 
+func TestCLIAddPlayerAndPlaythrough(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "world")
+	var out, errBuf bytes.Buffer
+
+	if code := run(context.Background(), []string{
+		"mapgen", "--store", dir, "--seed", "77",
+		"--width", "12", "--height", "12", "--islands", "2", "--island-size", "15", "--border", "1", "--shelf", "1",
+	}, &out, &errBuf); code != 0 {
+		t.Fatalf("mapgen failed (%d): %s", code, errBuf.String())
+	}
+
+	out.Reset()
+	errBuf.Reset()
+	if code := run(context.Background(), []string{
+		"add-player", "--store", dir, "--name", "House Atreides", "--nation", "Imperial Empire",
+	}, &out, &errBuf); code != 0 {
+		t.Fatalf("add-player failed (%d): %s", code, errBuf.String())
+	}
+	if !strings.Contains(out.String(), "added player ") {
+		t.Fatalf("unexpected add-player output: %q", out.String())
+	}
+
+	// Verify rhorri check passes.
+	out.Reset()
+	errBuf.Reset()
+	if code := run(context.Background(), []string{"check", "--store", dir}, &out, &errBuf); code != 0 {
+		t.Fatalf("check failed (%d): %s", code, errBuf.String())
+	}
+
+	// Load store to get the newly added regular player and noble IDs.
+	w, err := store.Load(dir)
+	if err != nil {
+		t.Fatalf("store.Load: %v", err)
+	}
+	var playerID, nobleID id.EntityID
+	for _, pl := range w.ByKind(model.KindPlayer) {
+		if pl.Subkind == model.SubPlayerRegular && pl.Name == "House Atreides" {
+			playerID = pl.ID
+			if pl.Player != nil && len(pl.Player.Units) > 0 {
+				nobleID = pl.Player.Units[0]
+			}
+		}
+	}
+	if playerID == id.Zero || nobleID == id.Zero {
+		t.Fatalf("expected created player and noble, got player=%s noble=%s", playerID, nobleID)
+	}
+
+	// Submit orders, run a turn, and render the report.
+	orderPath := filepath.Join(t.TempDir(), "orders.txt")
+	orderText := "begin " + playerID.Code() + "\nunit " + nobleID.Code() + "\nrecruit 2\nend\n"
+	if err := os.WriteFile(orderPath, []byte(orderText), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out.Reset()
+	errBuf.Reset()
+	if code := run(context.Background(), []string{"eat-orders", "--store", dir, "--orders", orderPath}, &out, &errBuf); code != 0 {
+		t.Fatalf("eat-orders failed (%d): %s", code, errBuf.String())
+	}
+
+	out.Reset()
+	errBuf.Reset()
+	if code := run(context.Background(), []string{"run-turn", "--store", dir}, &out, &errBuf); code != 0 {
+		t.Fatalf("run-turn failed (%d): %s", code, errBuf.String())
+	}
+
+	out.Reset()
+	errBuf.Reset()
+	if code := run(context.Background(), []string{"report", "--store", dir, "--player", playerID.Code()}, &out, &errBuf); code != 0 {
+		t.Fatalf("report failed (%d): %s", code, errBuf.String())
+	}
+	if !strings.Contains(out.String(), "House Atreides") {
+		t.Fatalf("report missing faction name:\n%s", out.String())
+	}
+}
+
 func TestCLICheckValidAndInvalid(t *testing.T) {
 	dir := t.TempDir()
 	w := world.New(1, 2)

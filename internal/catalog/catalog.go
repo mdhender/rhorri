@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"sync"
 
 	"rhorri/internal/id"
 	"rhorri/internal/model"
@@ -41,6 +42,13 @@ type Catalog struct {
 	itemIDs   []id.EntityID
 	skillIDs  []id.EntityID
 	nationIDs []id.EntityID
+}
+
+var defaultCatalog = sync.OnceValues(Load)
+
+// Default returns a shared, read-only instance of the embedded TAG catalog.
+func Default() (*Catalog, error) {
+	return defaultCatalog()
 }
 
 // Load decodes and validates the embedded TAG catalog data.

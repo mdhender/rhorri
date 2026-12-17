@@ -8,6 +8,7 @@ package world
 import (
 	"fmt"
 
+	"rhorri/internal/catalog"
 	"rhorri/internal/id"
 	"rhorri/internal/model"
 	"rhorri/internal/rng"
@@ -44,8 +45,87 @@ type SystemConfig struct {
 // World is the complete, explicit state of an Olympia: TAG game.
 type World struct {
 	System   SystemConfig
+	Catalog  *catalog.Catalog
 	entities map[id.EntityID]*model.Entity
 	Events   []model.Event
+}
+
+// catalog returns the active read-only catalog for static item/skill lookup,
+// falling back to catalog.Default() when w.Catalog is nil.
+func (w *World) catalog() *catalog.Catalog {
+	if w.Catalog != nil {
+		return w.Catalog
+	}
+	if cat, err := catalog.Default(); err == nil {
+		return cat
+	}
+	return nil
+}
+
+// ItemDef returns the model.Item definition for itemID, checking live world
+// entities first (for dynamic/unique items) and falling back to the static catalog.
+func (w *World) ItemDef(itemID id.EntityID) *model.Item {
+	if ent, ok := w.Get(itemID); ok && ent.Item != nil {
+		return ent.Item
+	}
+	if cat := w.catalog(); cat != nil {
+		if ent := cat.Item(itemID); ent != nil {
+			return ent.Item
+		}
+	}
+	return nil
+}
+
+// ItemName returns the display name for itemID from the world or static catalog.
+func (w *World) ItemName(itemID id.EntityID) string {
+	if ent, ok := w.Get(itemID); ok && ent.Name != "" {
+		return ent.Name
+	}
+	if cat := w.catalog(); cat != nil {
+		if ent := cat.Item(itemID); ent != nil && ent.Name != "" {
+			return ent.Name
+		}
+	}
+	return itemID.Code()
+}
+
+// SkillDef returns the model.Skill definition for skillID from the world or static catalog.
+func (w *World) SkillDef(skillID id.EntityID) *model.Skill {
+	if ent, ok := w.Get(skillID); ok && ent.Skill != nil {
+		return ent.Skill
+	}
+	if cat := w.catalog(); cat != nil {
+		if ent := cat.Skill(skillID); ent != nil {
+			return ent.Skill
+		}
+	}
+	return nil
+}
+
+// SkillName returns the display name for skillID from the world or static catalog.
+func (w *World) SkillName(skillID id.EntityID) string {
+	if ent, ok := w.Get(skillID); ok && ent.Name != "" {
+		return ent.Name
+	}
+	if cat := w.catalog(); cat != nil {
+		if ent := cat.Skill(skillID); ent != nil && ent.Name != "" {
+			return ent.Name
+		}
+	}
+	return skillID.Code()
+}
+
+// NationDef returns the model.Nation definition for nationID from the world or static catalog.
+func (w *World) NationDef(nationID id.EntityID) *model.Nation {
+	if ent, ok := w.Get(nationID); ok && ent.Nation != nil {
+		return ent.Nation
+	}
+	if cat := w.catalog(); cat != nil {
+		if ent := cat.Nation(nationID); ent != nil {
+			return ent.Nation
+		}
+	}
+	return nil
 }
 
 // New constructs an empty World with a fresh deterministic RNG and default TAG

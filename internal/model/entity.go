@@ -385,14 +385,16 @@ type Misc struct {
 
 // Command holds an in-progress order on a unit (struct command).
 type Command struct {
-	State         string      `json:"state,omitempty"`
-	Line          string      `json:"line,omitempty"`
-	Wait          int         `json:"wait,omitempty"`
-	DaysExecuting int         `json:"days_executing,omitempty"`
-	UseSkill      id.EntityID `json:"use_skill,omitempty"`
-	Args          []string    `json:"args,omitempty"`
-	Poll          bool        `json:"poll,omitempty"`
-	Priority      int         `json:"priority,omitempty"`
-	Conditional   int         `json:"conditional,omitempty"`
-	SecondWait    bool        `json:"second_wait,omitempty"`
+	State         string         `json:"state,omitempty"`
+	Line          string         `json:"line,omitempty"`
+	Wait          int            `json:"wait,omitempty"`
+	DaysExecuting int            `json:"days_executing,omitempty"`
+	UseSkill      id.EntityID    `json:"use_skill,omitempty"`
+	Target        id.EntityID    `json:"target,omitempty"`
+	Data          map[string]int `json:"data,omitempty"`
+	Args          []string       `json:"args,omitempty"`
+	Poll          bool           `json:"poll,omitempty"`
+	Priority      int            `json:"priority,omitempty"`
+	Conditional   int            `json:"conditional,omitempty"`
+	SecondWait    bool           `json:"second_wait,omitempty"`
 }

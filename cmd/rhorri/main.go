@@ -17,6 +17,7 @@ import (
 	"rhorri"
 	"rhorri/internal/id"
 	"rhorri/internal/mapgen"
+	"rhorri/internal/model"
 	"rhorri/internal/orders"
 	"rhorri/internal/report"
 	"rhorri/internal/sim"
@@ -244,12 +245,134 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		},
 	}
 
+	addPlayerFlags := ff.NewFlagSet("add-player")
+	apStore := addPlayerFlags.StringLong("store", "", "path to the JSON world store directory")
+	apName := addPlayerFlags.StringLong("name", "", "player and starting noble name")
+	apNation := addPlayerFlags.StringLong("nation", "", "optional nation name or entity ID")
+	apLoc := addPlayerFlags.StringLong("loc", "", "optional starting location entity ID")
+	addPlayerCmd := &ff.Command{
+		Name:      "add-player",
+		Usage:     "rhorri add-player --store <dir> --name <name> [--nation <name>] [--loc <id>]",
+		ShortHelp: "Add a playable faction with a starting noble and gold",
+		Flags:     addPlayerFlags,
+		Exec: func(_ context.Context, _ []string) error {
+			if *apStore == "" {
+				return fmt.Errorf("missing required flag --store")
+			}
+			if *apName == "" {
+				return fmt.Errorf("missing required flag --name")
+			}
+			w, err := store.Load(*apStore)
+			if err != nil {
+				return err
+			}
+			var nationID id.EntityID
+			startNPs := 10
+			startGold := 500
+			jumpStart := 14
+			if *apNation != "" {
+				nationID = w.FindNation(*apNation)
+				if nationID == id.Zero {
+					if nid, err := id.ParseBracketed(*apNation); err == nil {
+						if w.NationDef(nid) != nil {
+							nationID = nid
+						}
+					}
+				}
+				if nationID == id.Zero {
+					return fmt.Errorf("unknown nation %q", *apNation)
+				}
+				if nd := w.NationDef(nationID); nd != nil {
+					if nd.NPs > 0 {
+						startNPs = nd.NPs
+					}
+					if nd.Gold > 0 {
+						startGold = nd.Gold
+					}
+					if nd.JumpStart > 0 {
+						jumpStart = nd.JumpStart
+					}
+				}
+			}
+
+			var startLoc id.EntityID
+			if *apLoc != "" {
+				lid, err := id.ParseBracketed(*apLoc)
+				if err != nil {
+					return fmt.Errorf("invalid --loc %q: %w", *apLoc, err)
+				}
+				if le, ok := w.Get(lid); !ok || le.Kind != model.KindLoc {
+					return fmt.Errorf("location %s does not exist", lid)
+				}
+				startLoc = lid
+			} else {
+				if nationID != id.Zero {
+					if nd := w.NationDef(nationID); nd != nil && nd.Capital != id.Zero {
+						if le, ok := w.Get(nd.Capital); ok && le.Kind == model.KindLoc {
+							startLoc = nd.Capital
+						}
+					}
+				}
+				if startLoc == id.Zero {
+					if cities := w.BySubkind(model.SubCity); len(cities) > 0 {
+						startLoc = cities[0].ID
+					}
+				}
+				if startLoc == id.Zero {
+					for _, loc := range w.ByKind(model.KindLoc) {
+						if loc.Subkind.IsProvinceTerrain() && loc.Subkind != model.SubOcean {
+							startLoc = loc.ID
+							break
+						}
+					}
+				}
+				if startLoc == id.Zero {
+					return fmt.Errorf("no valid starting location found in world")
+				}
+			}
+
+			pl, err := w.Alloc(model.KindPlayer, model.SubPlayerRegular, false)
+			if err != nil {
+				return err
+			}
+			pl.Name = *apName
+			pl.Player = &model.Player{
+				FullName:    *apName,
+				FirstTurn:   w.System.Clock.Turn,
+				Nation:      nationID,
+				NoblePoints: startNPs,
+				JumpStart:   jumpStart,
+			}
+
+			noble, err := w.NewChar(model.SubNone, id.Zero, startLoc, 100, pl.ID, model.LoyOath, 2, *apName)
+			if err != nil {
+				return err
+			}
+			if err := w.AddItem(noble.ID, sim.ItemGold, startGold); err != nil {
+				return err
+			}
+
+			if diags := world.Check(w); len(diags) > 0 {
+				for _, d := range diags {
+					_, _ = fmt.Fprintln(stderr, d.String())
+				}
+				return fmt.Errorf("world check failed after add-player with %d diagnostic(s)", len(diags))
+			}
+			if err := store.Save(*apStore, w); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(stdout, "added player %s (noble %s at %s, %d gold)\n",
+				pl.ID, noble.ID, startLoc, startGold)
+			return err
+		},
+	}
+
 	rootCmd := &ff.Command{
 		Name:        "rhorri",
 		Usage:       "rhorri <subcommand> [flags]",
 		ShortHelp:   "Olympia: The Age of Gods (TAG) engine",
 		Flags:       rootFlags,
-		Subcommands: []*ff.Command{versionCmd, checkCmd, mapgenCmd, eatCmd, turnCmd, reportCmd},
+		Subcommands: []*ff.Command{versionCmd, checkCmd, mapgenCmd, addPlayerCmd, eatCmd, turnCmd, reportCmd},
 	}
 
 	err := rootCmd.ParseAndRun(ctx, args)

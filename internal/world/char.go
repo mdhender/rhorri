@@ -47,9 +47,9 @@ func (w *World) NewChar(sk model.Subkind, unitItem, where id.EntityID, health in
 		LoyaltyRate: loyRate,
 	}
 	if unitItem != id.Zero {
-		if ui, ok := w.Get(unitItem); ok && ui.Item != nil && (ui.Item.Attack != 0 || ui.Item.Defense != 0) {
-			ch.Attack = ui.Item.Attack
-			ch.Defense = ui.Item.Defense
+		if ui := w.ItemDef(unitItem); ui != nil && (ui.Attack != 0 || ui.Defense != 0) {
+			ch.Attack = ui.Attack
+			ch.Defense = ui.Defense
 		}
 	}
 	if ch.Attack == 0 && ch.Defense == 0 && sk != model.SubGarrison {
@@ -244,11 +244,11 @@ func (w *World) UnitWeights(who id.EntityID) Weights {
 	baseWeight := NobleBaseWeight
 	baseLand := NobleBaseLandCap
 	if e.Char != nil && e.Char.UnitItem != id.Zero {
-		if ui, ok := w.Get(e.Char.UnitItem); ok && ui.Item != nil {
-			baseWeight = ui.Item.Weight
-			baseLand = ui.Item.LandCap
-			wt.RideCap += ui.Item.RideCap
-			wt.FlyCap += ui.Item.FlyCap
+		if ui := w.ItemDef(e.Char.UnitItem); ui != nil {
+			baseWeight = ui.Weight
+			baseLand = ui.LandCap
+			wt.RideCap += ui.RideCap
+			wt.FlyCap += ui.FlyCap
 		}
 	}
 	wt.TotalWeight += baseWeight
@@ -257,11 +257,13 @@ func (w *World) UnitWeights(who id.EntityID) Weights {
 	wt.FlyWeight += baseWeight
 
 	for _, entry := range e.Items {
-		ie, ok := w.Get(entry.Item)
-		if !ok || ie.Item == nil || entry.Qty <= 0 {
+		if entry.Qty <= 0 {
 			continue
 		}
-		it := ie.Item
+		it := w.ItemDef(entry.Item)
+		if it == nil {
+			continue
+		}
 		itemWeight := it.Weight * entry.Qty
 		wt.TotalWeight += itemWeight
 		wt.LandCap += it.LandCap * entry.Qty
@@ -338,7 +340,7 @@ func (w *World) CountManItems(who id.EntityID) int {
 	}
 	sum := 0
 	for _, entry := range e.Items {
-		if ie, ok := w.Get(entry.Item); ok && ie.Item != nil && ie.Item.IsManItem {
+		if it := w.ItemDef(entry.Item); it != nil && it.IsManItem {
 			sum += entry.Qty
 		}
 	}

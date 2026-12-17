@@ -58,12 +58,21 @@ type CommandSpec struct {
 	Interrupt func(ctx *Context)
 }
 
+// HookFunc is a turn-lifecycle callback registered on an Engine.
+type HookFunc func(e *Engine)
+
 // Engine executes turns against a World with an explicit command table and
 // read-only Catalog.
 type Engine struct {
 	World    *world.World
 	Catalog  *catalog.Catalog
 	commands map[string]CommandSpec
+
+	preMonthHooks   []HookFunc
+	dailyStartHooks []HookFunc
+	autoAttackHooks []HookFunc
+	dailyEndHooks   []HookFunc
+	postMonthHooks  []HookFunc
 }
 
 // New creates a new simulation Engine bound to w and cat (if cat is nil, the
@@ -74,10 +83,13 @@ func New(w *world.World, cat *catalog.Catalog) (*Engine, error) {
 	}
 	if cat == nil {
 		var err error
-		cat, err = catalog.Load()
+		cat, err = catalog.Default()
 		if err != nil {
 			return nil, fmt.Errorf("sim: load catalog: %w", err)
 		}
+	}
+	if w.Catalog == nil {
+		w.Catalog = cat
 	}
 	e := &Engine{
 		World:    w,
@@ -86,6 +98,43 @@ func New(w *world.World, cat *catalog.Catalog) (*Engine, error) {
 	}
 	e.registerCoreCommands()
 	return e, nil
+}
+
+// OnPreMonth registers a hook executed during preMonth before day 1.
+func (e *Engine) OnPreMonth(fn HookFunc) {
+	if fn != nil {
+		e.preMonthHooks = append(e.preMonthHooks, fn)
+	}
+}
+
+// OnDailyStart registers a hook executed at the start of each day (days 1..30)
+// before commands start.
+func (e *Engine) OnDailyStart(fn HookFunc) {
+	if fn != nil {
+		e.dailyStartHooks = append(e.dailyStartHooks, fn)
+	}
+}
+
+// OnAutoAttack registers a hook executed at priority 3 during startPhase
+// (after priorities 0..2 and before priority 4 wait orders).
+func (e *Engine) OnAutoAttack(fn HookFunc) {
+	if fn != nil {
+		e.autoAttackHooks = append(e.autoAttackHooks, fn)
+	}
+}
+
+// OnDailyEnd registers a hook executed at the end of each day during dailyEvents.
+func (e *Engine) OnDailyEnd(fn HookFunc) {
+	if fn != nil {
+		e.dailyEndHooks = append(e.dailyEndHooks, fn)
+	}
+}
+
+// OnPostMonth registers a hook executed during postMonth after day 30.
+func (e *Engine) OnPostMonth(fn HookFunc) {
+	if fn != nil {
+		e.postMonthHooks = append(e.postMonthHooks, fn)
+	}
 }
 
 // Register adds or replaces a command specification in the engine.
@@ -110,6 +159,9 @@ func (e *Engine) RunTurn() error {
 		w.System.Clock.Day = day
 		w.System.Clock.DaysSinceEpoch++
 
+		for _, fn := range e.dailyStartHooks {
+			fn(e)
+		}
 		e.startPhase()
 		e.eveningPhase()
 		e.clearSecondWaits()
@@ -131,6 +183,9 @@ func (e *Engine) preMonth() {
 		if !w.IsPrisoner(ch.ID) {
 			w.TouchLoc(ch.ID)
 		}
+	}
+	for _, fn := range e.preMonthHooks {
+		fn(e)
 	}
 }
 
@@ -215,6 +270,9 @@ func (e *Engine) loadNextCommand(ent *model.Entity) {
 				ent.Command.State = StateDone
 				ent.Command.Line = ""
 				ent.Command.Args = nil
+				ent.Command.UseSkill = id.Zero
+				ent.Command.Target = id.Zero
+				ent.Command.Data = nil
 				ent.Command.Wait = 0
 				ent.Command.DaysExecuting = 0
 				ent.Command.Poll = false
@@ -265,12 +323,26 @@ func (e *Engine) processPlayerOrders() {
 }
 
 func (e *Engine) startPhase() {
-	const maxPri = 5
+	const (
+		autoAttackPri = 3
+		maxPri        = 5
+	)
+	autoAttackRan := false
 	for {
 		minPri := 99
 		for _, ch := range e.World.ByKind(model.KindChar) {
 			if e.isReadyToStart(ch) && ch.Command.Priority < minPri {
 				minPri = ch.Command.Priority
+			}
+		}
+		if !autoAttackRan && minPri > autoAttackPri {
+			autoAttackRan = true
+			if len(e.autoAttackHooks) > 0 {
+				for _, fn := range e.autoAttackHooks {
+					fn(e)
+				}
+				e.checkAllWaits()
+				continue
 			}
 		}
 		if minPri >= maxPri {
@@ -431,6 +503,9 @@ func (e *Engine) finishAndReset(ent *model.Entity, succeeded bool) {
 	ent.Command.State = StateDone
 	ent.Command.Line = ""
 	ent.Command.Args = nil
+	ent.Command.UseSkill = id.Zero
+	ent.Command.Target = id.Zero
+	ent.Command.Data = nil
 	ent.Command.Wait = 0
 	ent.Command.DaysExecuting = 0
 	ent.Command.Poll = false
@@ -451,6 +526,9 @@ func (e *Engine) dailyEvents() {
 	}
 
 	w.TickEffects()
+	for _, fn := range e.dailyEndHooks {
+		fn(e)
+	}
 }
 
 // NearRockyCoast classifies ocean proximity to coasts (olympia/day.c:near_rocky_coast):
@@ -596,6 +674,9 @@ func (e *Engine) postMonth() {
 	}
 
 	e.chargeMaintenance()
+	for _, fn := range e.postMonthHooks {
+		fn(e)
+	}
 	w.System.PostHasRun = true
 }
 
@@ -665,7 +746,7 @@ func (e *Engine) itemDef(itemID id.EntityID) *model.Item {
 			return ent.Item
 		}
 	}
-	return nil
+	return e.World.ItemDef(itemID)
 }
 
 func (e *Engine) itemName(itemID id.EntityID) string {
@@ -677,7 +758,7 @@ func (e *Engine) itemName(itemID id.EntityID) string {
 			return ent.Name
 		}
 	}
-	return itemID.Code()
+	return e.World.ItemName(itemID)
 }
 
 func (e *Engine) skillDef(skillID id.EntityID) *model.Skill {
@@ -689,7 +770,7 @@ func (e *Engine) skillDef(skillID id.EntityID) *model.Skill {
 			return ent.Skill
 		}
 	}
-	return nil
+	return e.World.SkillDef(skillID)
 }
 
 func (e *Engine) emit(actor id.EntityID, cat model.EventCategory, code, msg string, data map[string]any) {

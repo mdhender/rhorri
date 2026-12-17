@@ -304,12 +304,12 @@ func cmdTrainStart(ctx *Context) (int, bool) {
 			want = q
 		}
 	}
-	ctx.Cmd.UseSkill = itemID
+	ctx.Cmd.Target = itemID
 	return want, true
 }
 
 func cmdTrainFinish(ctx *Context) (bool, bool) {
-	itemID := ctx.Cmd.UseSkill
+	itemID := ctx.Cmd.Target
 	if ctx.World.HasItem(ctx.Who, ItemPeasant) <= 0 {
 		return true, true
 	}

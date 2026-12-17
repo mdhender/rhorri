@@ -174,7 +174,7 @@ func startCharMove(ctx *Context, flying bool) (int, bool) {
 	}
 
 	days := travelDays(w, ctx.Who, ex, flying)
-	ctx.Cmd.UseSkill = ex.Destination
+	ctx.Cmd.Target = ex.Destination
 
 	// Store road ID if moving via road so arrival can mark both ends known.
 	if ex.Road != id.Zero {
@@ -231,7 +231,7 @@ func travelDays(w *world.World, who id.EntityID, ex *world.ExitView, flying bool
 
 func cmdMoveFinish(ctx *Context) (bool, bool) {
 	where := ctx.World.Subloc(ctx.Who)
-	dest := ctx.Cmd.UseSkill
+	dest := ctx.Cmd.Target
 	flying := ctx.Cmd.Line == "fly"
 	completeCharMove(ctx, where, dest, flying)
 	queueRemainingHops(ctx, flying)
@@ -367,7 +367,7 @@ func cmdSailStart(ctx *Context) (int, bool) {
 		}
 	}
 
-	ctx.Cmd.UseSkill = ex.Destination
+	ctx.Cmd.Target = ex.Destination
 	if ship.Subloc == nil {
 		ship.Subloc = &model.Sublocation{}
 	}
@@ -392,7 +392,7 @@ func cmdSailFinish(ctx *Context) (bool, bool) {
 		return true, false
 	}
 	from := w.Subloc(shipID)
-	dest := ctx.Cmd.UseSkill
+	dest := ctx.Cmd.Target
 	if err := w.SetWhere(shipID, dest); err != nil {
 		ctx.Engine.emit(ctx.Who, model.EventMove, "sail_error", err.Error(), nil)
 		return true, false
