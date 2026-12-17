@@ -355,11 +355,16 @@ func (w *World) UnitWeights(who id.EntityID) Weights {
 		}
 	}
 
+	// INTENT: olympia/u.c:item_weight() subtracts 500 from the noble's own
+	// weight, which misses LandWeight because a noble's LandCap is non-zero;
+	// doc/r.texi "Make potion of weightlessness [1590]" says total weight
+	// (noble plus inventory) is reduced by 500 units so a noble can carry 5
+	// stone without being overburdened.
 	if w.GetEffect(who, model.EffectWeightlessness, 0) > 0 {
-		wt.LandWeight = 0
-		wt.RideWeight = 0
-		wt.FlyWeight = 0
-		wt.TotalWeight = 0
+		wt.LandWeight = max(wt.LandWeight-500, 0)
+		wt.RideWeight = max(wt.RideWeight-500, 0)
+		wt.FlyWeight = max(wt.FlyWeight-500, 0)
+		wt.TotalWeight = max(wt.TotalWeight-500, 0)
 	}
 	return wt
 }
@@ -479,6 +484,20 @@ func (w *World) CharAloneStealth(who id.EntityID) bool {
 		return false
 	}
 	return w.CountStackAny(who) == 1
+}
+
+// CharReallyAlone reports whether who is completely alone: unstacked, leading
+// no one, and carrying no men or fighting beasts (including ninjas, angels,
+// and golems) (olympia/oly.h:char_really_alone).
+func (w *World) CharReallyAlone(who id.EntityID) bool {
+	if w.StackParent(who) != id.Zero {
+		return false
+	}
+	members := w.StackMembers(who)
+	if len(members) != 1 {
+		return false
+	}
+	return w.CountAnyReal(who, false, false) == 1
 }
 
 // CharReallyHidden reports whether who is currently concealed from view

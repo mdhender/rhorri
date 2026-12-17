@@ -430,8 +430,15 @@ func startCharMove(ctx *Context, flying bool) (int, bool) {
 		return 0, false
 	}
 
-	days := travelDays(w, ctx.Who, ex, flying)
+	days, forcedMode := travelDays(w, ctx.Who, ex, flying)
 	ctx.Cmd.Target = ex.Destination
+	if forcedMode != 0 {
+		if ctx.Cmd.Data == nil {
+			ctx.Cmd.Data = make(map[string]int)
+		}
+		ctx.Cmd.Data["forced_mode"] = forcedMode
+		ctx.Cmd.Data["forced_days"] = days
+	}
 
 	// Store road ID if moving via road so arrival can mark both ends known.
 	if ex.Road != id.Zero {
@@ -454,6 +461,10 @@ func startCharMove(ctx *Context, flying bool) (int, bool) {
 	mode := "walk"
 	if flying {
 		mode = "fly"
+	} else if forcedMode == forcedRide {
+		mode = "forced_ride"
+	} else if forcedMode == forcedMarch {
+		mode = "forced_march"
 	} else if w.CanRide(ctx.Who) {
 		mode = "ride"
 	}
@@ -463,11 +474,18 @@ func startCharMove(ctx *Context, flying bool) (int, bool) {
 	return days, true
 }
 
-func travelDays(w *world.World, who id.EntityID, ex *world.ExitView, flying bool) int {
+const (
+	forcedMarch = 1
+	forcedRide  = 2
+)
+
+func travelDays(w *world.World, who id.EntityID, ex *world.ExitView, flying bool) (int, int) {
 	days := ex.Distance
 	if days <= 0 {
-		return 0
+		return 0, 0
 	}
+	forcedMode := 0
+	riding := false
 	if flying {
 		if w.LocDepth(ex.Destination) == model.DepthProvince {
 			days = 3
@@ -476,9 +494,20 @@ func travelDays(w *world.World, who id.EntityID, ex *world.ExitView, flying bool
 		}
 	} else if w.CanRide(who) && days > 1 {
 		days = (days + 1) / 2
+		riding = true
 	}
 	if flying {
-		return days
+		return days, 0
+	}
+	// Forced March [3484] halves land travel time (riding or walking) when the
+	// hero is completely alone (olympia/move.c:move_exit_land).
+	if w.GetEffect(who, model.EffectForcedMarch, 0) > 0 && w.CharReallyAlone(who) {
+		days -= days / 2
+		if riding {
+			forcedMode = forcedRide
+		} else {
+			forcedMode = forcedMarch
+		}
 	}
 	// Find Mountain/Forest Trail halves the trip into the priest's holy
 	// terrain and is used up; Obscure Mountain/Forest Trails doubles the trip
@@ -491,7 +520,7 @@ func travelDays(w *world.World, who id.EntityID, ex *world.ExitView, flying bool
 	if w.GetEffect(ex.Destination, model.EffectSlowMove, 0) > 0 && !w.IsHolyTerrain(who, ex.Destination) {
 		days += days
 	}
-	return days
+	return days, forcedMode
 }
 
 func cmdMoveFinish(ctx *Context) (bool, bool) {
@@ -499,8 +528,57 @@ func cmdMoveFinish(ctx *Context) (bool, bool) {
 	dest := ctx.Cmd.Target
 	flying := ctx.Cmd.Line == "fly"
 	completeCharMove(ctx, where, dest, flying)
+	if !flying && ctx.Cmd.DaysExecuting > 0 {
+		applyForcedMarchCost(ctx)
+	}
 	queueRemainingHops(ctx, flying)
 	return true, true
+}
+
+// applyForcedMarchCost applies health or mount loss after a forced march or
+// forced ride and clears EffectForcedMarch after any non-zero-day land move
+// (olympia/move.c:3120-3135, doc/r.texi "Forced March [3484]").
+func applyForcedMarchCost(ctx *Context) {
+	w := ctx.World
+	mode := ctx.Cmd.Data["forced_mode"]
+	days := ctx.Cmd.Data["forced_days"]
+	if days <= 0 {
+		days = ctx.Cmd.DaysExecuting
+	}
+	w.DeleteAllEffects(ctx.Who, model.EffectForcedMarch, 0)
+	switch mode {
+	case forcedMarch:
+		ctx.Engine.emit(ctx.Who, model.EventMove, "forced_march_cost",
+			fmt.Sprintf("Forced march costs %d health point(s).", days),
+			map[string]any{"damage": days})
+		ctx.Engine.AddCharDamage(ctx.Who, days, id.Zero)
+	case forcedRide:
+		// INTENT: olympia/move.c:3126 kills a mount on rnd(1,100) < c->f*20;
+		// doc/r.texi "Forced March [3484]" gives a 20% chance per day (<=).
+		if roll, err := w.System.RNG.Range(1, 100); err == nil && roll <= days*20 {
+			killRandomMount(ctx)
+		}
+	}
+}
+
+func killRandomMount(ctx *Context) {
+	w := ctx.World
+	ent, ok := w.Get(ctx.Who)
+	if !ok {
+		return
+	}
+	for _, entry := range ent.Items {
+		if entry.Qty <= 0 {
+			continue
+		}
+		if it := ctx.Engine.itemDef(entry.Item); it != nil && it.RideCap >= 100 {
+			w.SubItem(ctx.Who, entry.Item, 1)
+			ctx.Engine.emit(ctx.Who, model.EventMove, "forced_ride_mount_died",
+				fmt.Sprintf("The forced ride kills one %s.", ctx.Engine.ItemName(entry.Item)),
+				map[string]any{"item": entry.Item.Code()})
+			return
+		}
+	}
 }
 
 func cmdMoveInterrupt(ctx *Context) {

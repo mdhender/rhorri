@@ -20,6 +20,12 @@ import (
 const (
 	SkillShipcraft      id.EntityID = 1000
 	SkillCombat         id.EntityID = 1100
+	SkillFightToDeath   id.EntityID = 1102
+	SkillDefense        id.EntityID = 1104
+	SkillSwordplay      id.EntityID = 1105
+	SkillAttackTactics  id.EntityID = 1131
+	SkillDefenseTactics id.EntityID = 1132
+	SkillUseBeasts      id.EntityID = 1195
 	SkillStealth        id.EntityID = 1200
 	SkillPettyThief     id.EntityID = 1201
 	SkillSpyInv         id.EntityID = 1202
@@ -41,7 +47,14 @@ const (
 	SkillInciteMob      id.EntityID = 1331
 	SkillGrowPop        id.EntityID = 1390
 	SkillConstruction   id.EntityID = 1400
+	SkillAlchemy        id.EntityID = 1500
+	SkillBrewHeal       id.EntityID = 1501
+	SkillBrewDeath      id.EntityID = 1502
+	SkillBrewSlave      id.EntityID = 1531
 	SkillRecordSkill    id.EntityID = 1532
+	SkillLeadToGold     id.EntityID = 1533
+	SkillBrewWeightless id.EntityID = 1590
+	SkillBrewFiery      id.EntityID = 1591
 	SkillForestry       id.EntityID = 1600
 	SkillImproveOpium   id.EntityID = 1631
 	SkillMining         id.EntityID = 1700
@@ -57,9 +70,14 @@ const (
 	SkillRanger         id.EntityID = 1900
 	SkillSpotHidden     id.EntityID = 1901
 	SkillArchery        id.EntityID = 1902
+	SkillFindFood       id.EntityID = 1903
 	SkillProtectNoble   id.EntityID = 1990
 	SkillWriteWeather   id.EntityID = 2041
 	SkillWriteAnteus    id.EntityID = 2138
+	SkillDol            id.EntityID = 2200
+	SkillBirdSpy        id.EntityID = 2231
+	SkillCaptureBeasts  id.EntityID = 2232
+	SkillBreedBeasts    id.EntityID = 2233
 	SkillWriteDol       id.EntityID = 2236
 	SkillWriteTimeid    id.EntityID = 2337
 	SkillWriteHam       id.EntityID = 2435
@@ -106,8 +124,21 @@ const (
 	SkillTeleportItem   id.EntityID = 3331
 	SkillFireball       id.EntityID = 3332
 	SkillIronGolem      id.EntityID = 3333
+	SkillHeroism        id.EntityID = 3400
+	SkillSwordplay2     id.EntityID = 3401
+	SkillDefense2       id.EntityID = 3402
 	SkillPersonalFTTD   id.EntityID = 3403
+	SkillAvoidWounds    id.EntityID = 3480
+	SkillAvoidIllness   id.EntityID = 3481
+	SkillImprvRecovery  id.EntityID = 3482
 	SkillSurviveFatal   id.EntityID = 3483
+	SkillForcedMarch    id.EntityID = 3484
+	SkillExtraAttacks   id.EntityID = 3485
+	SkillExtraMissiles  id.EntityID = 3486
+	SkillAcuteSenses    id.EntityID = 3487
+	SkillImprvExplore   id.EntityID = 3488
+	SkillUncannyAcc     id.EntityID = 3489
+	SkillBlindingSpeed  id.EntityID = 3490
 	SkillReceiveVision  id.EntityID = 2434
 	SkillDomingo        id.EntityID = 2700
 	SkillBasicReligion  id.EntityID = 3500
@@ -150,7 +181,12 @@ const (
 
 // Item magic use keys (use_* in olympia/oly.h).
 const (
-	UseKeyQuickCast = 6
+	UseKeyDeathPotion          = 1
+	UseKeyHealPotion           = 2
+	UseKeySlavePotion          = 3
+	UseKeyQuickCast            = 6
+	UseKeyWeightlessnessPotion = 16
+	UseKeyFieryPotion          = 17
 )
 
 // Experience levels returned by SkillLevel (exp_novice .. exp_grand in olympia/oly.h).
@@ -197,6 +233,8 @@ func Register(e *sim.Engine) {
 	// Optional UNBLESS (olympia/relig.c:v_remove_bless, unreachable in C;
 	// enabled via World.System.AllowUnbless).
 	e.Register(sim.CommandSpec{Name: "unbless", Priority: 3, Start: cmdUnblessStart})
+	// Beastmastery standalone BREED command (olympia/glob.c:81, beast.c).
+	e.Register(sim.CommandSpec{Name: "breed", Priority: 3, Start: cmdBreedStart, Finish: cmdBreedFinish})
 	e.OnDailyEnd(dailyMagicHook)
 	e.OnPostMonth(resetMonthlyStudy)
 	e.OnPostMonth(monthlyMagicHook)

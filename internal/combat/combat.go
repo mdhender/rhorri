@@ -36,22 +36,30 @@ const (
 	ItemHvyFoot        id.EntityID = 37
 	ItemHorseArcher    id.EntityID = 41
 	ItemCavalier       id.EntityID = 43
+	ItemWarmount       id.EntityID = 53
 	ItemBatteringRam   id.EntityID = 60
 	ItemCatapult       id.EntityID = 61
 	ItemSiegeTower     id.EntityID = 62
 	ItemCentaur        id.EntityID = 271
 
-	SkillControlBattle  id.EntityID = 1107
-	SkillAttackTactics  id.EntityID = 1131
-	SkillDefenseTactics id.EntityID = 1132
-	SkillUseBeasts      id.EntityID = 1195
-	SkillLightningBolt  id.EntityID = 2840
-	SkillForeseeDefense id.EntityID = 2940
-	SkillDrainMana      id.EntityID = 3039
-	SkillRaiseSoldiers  id.EntityID = 3236
-	SkillFireball       id.EntityID = 3332
-	SkillPersonalFTTD   id.EntityID = 3403
-	SkillAvoidWounds    id.EntityID = 3480
+	SkillControlBattle       id.EntityID = 1107
+	SkillAttackTactics       id.EntityID = 1131
+	SkillDefenseTactics      id.EntityID = 1132
+	SkillUseBeasts           id.EntityID = 1195
+	SkillBrewFiery           id.EntityID = 1591
+	SkillLightningBolt       id.EntityID = 2840
+	SkillForeseeDefense      id.EntityID = 2940
+	SkillDrainMana           id.EntityID = 3039
+	SkillRaiseSoldiers       id.EntityID = 3236
+	SkillFireball            id.EntityID = 3332
+	SkillPersonalFTTD        id.EntityID = 3403
+	SkillAvoidWounds         id.EntityID = 3480
+	SkillExtraAttacks        id.EntityID = 3485
+	SkillExtraMissileAttacks id.EntityID = 3486
+	SkillUncannyAccuracy     id.EntityID = 3489
+	SkillBlindingSpeed       id.EntityID = 3490
+
+	useKeyFieryPotion = 17
 )
 
 // TAG combat constants (olympia/oly3.h).
@@ -77,6 +85,7 @@ const (
 	PhaseSpecial Phase = 1
 	PhaseMissile Phase = 2
 	PhaseMelee   Phase = 3
+	PhaseUncanny Phase = 4
 )
 
 // Outcome is the result of a battle.
@@ -984,7 +993,12 @@ func numDefenders(f *Fighter, enemy []*Fighter, phase Phase) int {
 	if f.NProt > 0 {
 		return 0
 	}
-	if phase != PhaseSpecial && f.Behind > 0 {
+	if phase != PhaseSpecial && phase != PhaseUncanny && f.Behind > 0 {
+		return 0
+	}
+	// Uncanny Accuracy targets only non-noble missile troops in the back row
+	// (olympia/combat.c:1438).
+	if phase == PhaseUncanny && (f.IsNoble || f.Behind == 0 || f.Missile <= 0) {
 		return 0
 	}
 	if f.IsFort && f.Num > 0 {
@@ -1001,7 +1015,7 @@ func totalDefenders(side, enemy []*Fighter, phase Phase) int {
 	for _, f := range side {
 		sum += numDefenders(f, enemy, phase)
 	}
-	for phase != PhaseSpecial && sum == 0 && advanceBehind(side) {
+	for phase != PhaseSpecial && phase != PhaseUncanny && sum == 0 && advanceBehind(side) {
 		for _, f := range side {
 			sum += numDefenders(f, enemy, phase)
 		}
@@ -1127,9 +1141,10 @@ func (bc *BattleContext) runCombat(sideAPtr, sideBPtr *[]*Fighter) (Outcome, int
 		}
 
 		// Special attacks phase (olympia/combat.c:3821, doc/r.texi "Combat Spells").
-		// Combat spells cannot be cast until round 2.
+		// Combat spells and Fiery Death potions wait until round 2; hero Blinding
+		// Speed [3490] fires in every round including round 1.
 		var specA, specB int
-		if bc.Round > 1 && (bc.sideHasSpecialAttacks(sideA) || bc.sideHasSpecialAttacks(sideB)) {
+		if bc.sideHasSpecialAttacks(sideA) || bc.sideHasSpecialAttacks(sideB) {
 			first, err := w.System.RNG.Range(1, 2)
 			if err != nil || first == 1 {
 				specA = bc.specialAttacks(sideA, sideB)
@@ -1235,9 +1250,46 @@ func (bc *BattleContext) hasMagicCombatAttack(who id.EntityID) bool {
 	return false
 }
 
+func (bc *BattleContext) hasFieryPotion(who id.EntityID) id.EntityID {
+	ent, ok := bc.World.Get(who)
+	if !ok {
+		return id.Zero
+	}
+	for _, entry := range ent.Items {
+		if entry.Qty <= 0 {
+			continue
+		}
+		ie, ok := bc.World.Get(entry.Item)
+		if ok && ie.Kind == model.KindItem && ie.Item != nil && ie.Item.Magic != nil &&
+			ie.Item.Magic.UseKey == useKeyFieryPotion {
+			return entry.Item
+		}
+	}
+	return id.Zero
+}
+
+func (bc *BattleContext) hasBlindingSpeed(f *Fighter) bool {
+	w := bc.World
+	return f.IsNoble && f.Num > 0 && f.Behind == 0 && f.Attack > 0 &&
+		w.CountAnyReal(f.Unit, false, false) <= 1 &&
+		w.HasSkill(f.Unit, SkillBlindingSpeed) == model.SkillKnown &&
+		w.HasItem(f.Unit, ItemWarmount) > 0
+}
+
 func (bc *BattleContext) sideHasSpecialAttacks(side []*Fighter) bool {
 	for _, f := range side {
-		if f.IsNoble && f.Num > 0 && f.Behind > 0 && bc.hasMagicCombatAttack(f.Unit) {
+		if !f.IsNoble || f.Num <= 0 {
+			continue
+		}
+		if bc.Round > 1 && f.Behind > 0 {
+			if bc.hasMagicCombatAttack(f.Unit) {
+				return true
+			}
+			if bc.World.HasSkill(f.Unit, SkillBrewFiery) == model.SkillKnown && bc.hasFieryPotion(f.Unit) != id.Zero {
+				return true
+			}
+		}
+		if bc.hasBlindingSpeed(f) {
 			return true
 		}
 	}
@@ -1245,13 +1297,96 @@ func (bc *BattleContext) sideHasSpecialAttacks(side []*Fighter) bool {
 }
 
 func (bc *BattleContext) specialAttacks(sideA, sideB []*Fighter) int {
+	w := bc.World
 	total := 0
 	for _, f := range sideA {
-		if f.IsNoble && f.Num > 0 && f.Behind > 0 && bc.hasMagicCombatAttack(f.Unit) {
+		if !f.IsNoble || f.Num <= 0 {
+			continue
+		}
+		if bc.Round > 1 && f.Behind > 0 && bc.hasMagicCombatAttack(f.Unit) {
 			total += bc.doMagicCombatAttacks(sideA, f, sideB)
+			continue
+		}
+		if bc.Round > 1 && f.Behind > 0 && w.HasSkill(f.Unit, SkillBrewFiery) == model.SkillKnown {
+			if pot := bc.hasFieryPotion(f.Unit); pot != id.Zero {
+				total += bc.doFieryAttack(sideA, f, sideB, pot)
+				continue
+			}
+		}
+		if bc.hasBlindingSpeed(f) {
+			total += bc.doBlindingSpeedAttack(sideA, f, sideB)
 		}
 	}
 	return total
+}
+
+// doFieryAttack throws a Potion of Fiery Death during the special attacks phase
+// (olympia/combat.c:do_fiery_attack, doc/r.texi "Make potion of fiery death [1591]").
+func (bc *BattleContext) doFieryAttack(sideA []*Fighter, f *Fighter, sideB []*Fighter, potion id.EntityID) int {
+	w := bc.World
+	// INTENT: olympia/combat.c:do_fiery_attack never consumes the thrown potion;
+	// doc/r.texi "Make potion of fiery death [1591]" says the alchemist hurls
+	// one potion per round until he has exhausted his supply.
+	w.SubItem(f.Unit, potion, 1)
+	if pe, ok := w.Get(potion); ok && pe.Item != nil && pe.Item.WhoHas == f.Unit {
+		pe.Item.WhoHas = id.Zero
+		_ = w.Remove(potion)
+	}
+
+	loc := w.ViewLoc(w.Subloc(leadChar(sideB)))
+	players := collectSidePlayers(w, sideA, sideB)
+	if roll, err := w.System.RNG.Range(1, 100); err == nil && roll <= 5 {
+		bc.Engine.EmitLocation(loc, f.Unit, model.EventCombat, "combat_fiery_potion",
+			fmt.Sprintf("%s throws a potion of Fiery Death, but it lands harmlessly.", entityName(w, f.Unit)),
+			map[string]any{"dud": true, "hits": 0, "round": bc.Round}, players...)
+		return 0
+	}
+
+	sum := 0
+	for range 5 {
+		numDef := totalDefenders(sideB, sideA, PhaseMelee)
+		if numDef < 1 {
+			break
+		}
+		man, err := w.System.RNG.Range(1, numDef)
+		if err != nil {
+			man = 1
+		}
+		g := findDefender(sideB, man, sideA, PhaseMelee)
+		if g == nil {
+			break
+		}
+		sum += bc.resolveHit(sideA, f, sideB, g, man, PhaseSpecial, 30, g.Defense)
+	}
+	bc.Engine.EmitLocation(loc, f.Unit, model.EventCombat, "combat_fiery_potion",
+		fmt.Sprintf("%s throws a potion of Fiery Death, hitting %d.", entityName(w, f.Unit), sum),
+		map[string]any{"dud": false, "hits": sum, "round": bc.Round}, players...)
+	return sum
+}
+
+// doBlindingSpeedAttack performs the solo warmount melee strike during the
+// special attacks phase for Blinding Speed [3490] (olympia/combat.c:2511).
+func (bc *BattleContext) doBlindingSpeedAttack(sideA []*Fighter, f *Fighter, sideB []*Fighter) int {
+	w := bc.World
+	numDef := totalDefenders(sideB, sideA, PhaseMelee)
+	if numDef < 1 {
+		return 0
+	}
+	man, err := w.System.RNG.Range(1, numDef)
+	if err != nil {
+		man = 1
+	}
+	g := findDefender(sideB, man, sideA, PhaseMelee)
+	if g == nil {
+		return 0
+	}
+	hits := bc.resolveHit(sideA, f, sideB, g, man, PhaseMelee, f.Attack, g.Defense)
+	loc := w.ViewLoc(w.Subloc(leadChar(sideB)))
+	players := collectSidePlayers(w, sideA, sideB)
+	bc.Engine.EmitLocation(loc, f.Unit, model.EventCombat, "combat_blinding_speed",
+		fmt.Sprintf("%s dashes out and attacks!", entityName(w, f.Unit)),
+		map[string]any{"hits": hits, "round": bc.Round}, players...)
+	return hits
 }
 
 func (bc *BattleContext) doMagicCombatAttacks(sideA []*Fighter, f *Fighter, sideB []*Fighter) int {
@@ -1534,37 +1669,90 @@ func (bc *BattleContext) attackRound(sideA, sideB []*Fighter, phase Phase) int {
 	return hits
 }
 
+// numAttacks returns how many attacks f makes when selected in phase: 1 by
+// default, plus 1 per 8 weeks of Extra Melee Attacks [3485] or Extra Missile
+// Attacks [3486] for a solo hero (olympia/combat.c:num_attacks).
+func (bc *BattleContext) numAttacks(f *Fighter, phase Phase) int {
+	w := bc.World
+	if !f.IsNoble || w.CountAnyReal(f.Unit, false, false) > 1 {
+		return 1
+	}
+	var sk id.EntityID
+	switch phase {
+	case PhaseMelee:
+		sk = SkillExtraAttacks
+	case PhaseMissile:
+		sk = SkillExtraMissileAttacks
+	default:
+		return 1
+	}
+	se := w.GetSkillEntry(f.Unit, sk)
+	if se == nil || se.Know != model.SkillKnown {
+		return 1
+	}
+	// INTENT: olympia/combat.c:num_attacks returns max(1, p->experience/8),
+	// giving 1 attack at 8 weeks and 3 at 27 weeks; doc/r.texi "Extra Melee
+	// Attacks [3485]" and "Extra Missile Attacks [3486]" state one extra
+	// attack per 8 weeks (2 attacks at 8 weeks, 4 at 27 weeks).
+	return 1 + se.Experience/8
+}
+
 func (bc *BattleContext) doAttack(attackerNum int, sideA, sideB []*Fighter, phase Phase) int {
 	f := findAttacker(sideA, attackerNum, sideB, phase)
 	if f == nil {
 		return 0
 	}
 
-	var g *Fighter
-	man := -1
-	if isSiegeEngine(f.Item) && siegeEngineUseful(sideB) {
-		g = sideB[0]
-	} else {
-		numDef := totalDefenders(sideB, sideA, phase)
-		if numDef < 1 {
-			return 0
+	w := bc.World
+	attacks := bc.numAttacks(f, phase)
+	kills := 0
+	uncanny := 0
+	for range attacks {
+		var g *Fighter
+		man := -1
+		if isSiegeEngine(f.Item) && siegeEngineUseful(sideB) {
+			g = sideB[0]
+		} else {
+			defPhase := phase
+			// INTENT: olympia/combat.c:do_attack overwrites type = UNCANNY,
+			// causing resolve_hit() to fall through to MELEE attack and skip
+			// missile bonuses; doc/r.texi "Uncanny Accuracy [3489]" says the
+			// hero fires his missile attack at back-row non-noble missile troops.
+			if phase == PhaseMissile && f.IsNoble &&
+				w.HasSkill(f.Unit, SkillUncannyAccuracy) == model.SkillKnown &&
+				totalDefenders(sideB, sideA, PhaseUncanny) > 0 {
+				defPhase = PhaseUncanny
+				uncanny++
+			}
+			numDef := totalDefenders(sideB, sideA, defPhase)
+			if numDef < 1 {
+				break
+			}
+			var err error
+			man, err = w.System.RNG.Range(1, numDef)
+			if err != nil {
+				man = 1
+			}
+			g = findDefender(sideB, man, sideA, defPhase)
 		}
-		var err error
-		man, err = bc.World.System.RNG.Range(1, numDef)
-		if err != nil {
-			man = 1
+		if g == nil {
+			break
 		}
-		g = findDefender(sideB, man, sideA, phase)
-	}
-	if g == nil {
-		return 0
-	}
 
-	att := f.Attack
-	if phase == PhaseMissile {
-		att = f.Missile
+		att := f.Attack
+		if phase == PhaseMissile {
+			att = f.Missile
+		}
+		kills += bc.resolveHit(sideA, f, sideB, g, man, phase, att, g.Defense)
 	}
-	return bc.resolveHit(sideA, f, sideB, g, man, phase, att, g.Defense)
+	if uncanny > 0 {
+		loc := w.ViewLoc(w.Subloc(leadChar(sideB)))
+		players := collectSidePlayers(w, sideA, sideB)
+		bc.Engine.EmitLocation(loc, f.Unit, model.EventCombat, "combat_uncanny_accuracy",
+			fmt.Sprintf("With uncanny accuracy, %s fires into the back row %d time(s)!", entityName(w, f.Unit), uncanny),
+			map[string]any{"shots": uncanny, "round": bc.Round}, players...)
+	}
+	return kills
 }
 
 // artifactPart returns the combat artifact part (world.CA*) that improves a
@@ -1761,7 +1949,7 @@ func (bc *BattleContext) resolveDead(side []*Fighter) {
 			if err != nil {
 				dmg = 50
 			}
-			if se := w.GetSkillEntry(g.Unit, SkillAvoidWounds); se != nil && se.Know == model.SkillKnown && w.CountManItems(g.Unit) == 0 {
+			if se := w.GetSkillEntry(g.Unit, SkillAvoidWounds); se != nil && se.Know == model.SkillKnown && w.CountAnyReal(g.Unit, true, true) <= 1 {
 				red := min(2*se.Experience, 80)
 				dmg -= (dmg * red) / 100
 			}
@@ -1774,7 +1962,7 @@ func (bc *BattleContext) resolveDead(side []*Fighter) {
 				pbreak = ent.Char.PersonalBreakPoint
 			}
 			staysInFight := w.HasSkill(g.Unit, SkillPersonalFTTD) == model.SkillKnown &&
-				w.CountManItems(g.Unit) == 0 &&
+				w.CountAnyReal(g.Unit, true, true) <= 1 &&
 				g.NewHealth > pbreak
 			if !staysInFight {
 				g.Num -= g.TmpNum

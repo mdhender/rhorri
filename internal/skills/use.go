@@ -23,7 +23,8 @@ import (
 type useEntry struct {
 	command     string
 	prefix      []string
-	defaultWait int // fallback wait days when catalog Skill.TimeToUse is 0
+	defaultWait int  // fallback wait days when catalog Skill.TimeToUse is 0
+	noUseExp    bool // skip addSkillExperience when finish handles experience (e.g. practice)
 
 	start     func(ctx *sim.Context) (int, bool)
 	finish    func(ctx *sim.Context) (bool, bool)
@@ -62,8 +63,14 @@ var useTable = map[id.EntityID]useEntry{
 	1097: bridge("remove-ports"),
 	1098: bridge("remove-ram"),
 	// Combat [1100]
+	1102: {start: startFightToDeath},
+	1104: {defaultWait: 7, start: startTrainStat, finish: finishDefense},
+	1105: {defaultWait: 7, start: startTrainStat, finish: finishSwordplay},
 	1106: {start: useImplicit}, // weaponsmith
-	1194: {},                   // construct catapult
+	1131: {noUseExp: true, start: startAttackTactics, finish: finishPracticeViaUse},
+	1132: {noUseExp: true, start: startDefenseTactics, finish: finishPracticeViaUse},
+	1194: {}, // construct catapult
+	1195: {noUseExp: true, start: startUseBeasts, finish: finishPracticeViaUse},
 	// Stealth [1200]
 	1201: {start: startPettyThief, finish: finishPettyThief},
 	1202: {start: startSpyInv, finish: finishSpyInv},
@@ -91,9 +98,15 @@ var useTable = map[id.EntityID]useEntry{
 	1492: bridge("strengthen"),
 	1493: bridge("moat"),
 	// Alchemy [1500]
+	1501: {defaultWait: 7, start: startBrew, finish: finishBrew(UseKeyHealPotion)},
+	1502: {defaultWait: 10, start: startBrew, finish: finishBrew(UseKeyDeathPotion)},
 	1503: {start: useImplicit}, // collect rare elements
 	1530: {},                   // extract venom
+	1531: {defaultWait: 7, start: startBrew, finish: finishBrew(UseKeySlavePotion)},
 	1532: {start: startWriteSpell, finish: finishWriteSpell},
+	1533: {defaultWait: 7, start: startLeadToGold, finish: finishLeadToGold},
+	1590: {defaultWait: 7, start: startBrew, finish: finishBrew(UseKeyWeightlessnessPotion)},
+	1591: {defaultWait: 14, start: startBrew, finish: finishBrew(UseKeyFieryPotion)},
 	// Forestry [1600]
 	1601: {}, // construct battering ram
 	1602: bridge("wood"),
@@ -120,6 +133,8 @@ var useTable = map[id.EntityID]useEntry{
 	1890: {start: startHideMoney, finish: finishHideMoney},
 	1891: {start: startHideItem, finish: finishHideItem},
 	// Ranger [1900]
+	1902: {defaultWait: 7, start: startTrainStat, finish: finishArchery},
+	1903: {defaultWait: 7, start: startFindFood, finish: finishFindFood},
 	1930: bridge("catch"),
 	1931: bridge("make", strconv.Itoa(int(sim.ItemRidingHorse))),
 	1932: bridge("make", strconv.Itoa(int(sim.ItemWarmount))),
@@ -188,6 +203,21 @@ var useTable = map[id.EntityID]useEntry{
 	3331: {start: startTeleportItem, finish: finishTeleportItem},
 	3332: {start: startUseCombatSpell},
 	3333: {start: startCreateIronGolem, finish: finishCreateIronGolem},
+	// Heroism [3400] (olympia/hero.c, olympia/c2.c)
+	3401: {defaultWait: 3, start: startTrainStat, finish: finishSwordplay},
+	3402: {defaultWait: 3, start: startTrainStat, finish: finishDefense},
+	3403: {start: startPersonalFightToDeath},
+	3480: {start: useImplicit},
+	3481: {start: useImplicit},
+	3482: {start: useImplicit},
+	3483: {start: useImplicit},
+	3484: {defaultWait: 1, start: startForcedMarch},
+	3485: {start: useImplicit},
+	3486: {start: useImplicit},
+	3487: {start: useImplicit},
+	3488: {start: useImplicit},
+	3489: {start: useImplicit},
+	3490: {start: useImplicit},
 	// Deity prayers (olympia/use.c:192-242, relig.c)
 	2040: {start: startTrap, finish: finishTrap},
 	2130: {start: startFindTrail},
@@ -198,6 +228,10 @@ var useTable = map[id.EntityID]useEntry{
 	2135: {start: startBuildingEffect("bless"), finish: finishBuildingEffect(model.EffectBlessFort, 1, "bless", "blessed")},
 	2136: {start: startWeakenFort, finish: finishWeakenFort},
 	2137: {start: startTrap, finish: finishTrap},
+	// Church of Dol [2200] beastmastery prayers (olympia/beast.c)
+	2231: {defaultWait: 3, start: startBirdSpy, finish: finishBirdSpy},
+	2232: {defaultWait: 7, start: startCaptureBeasts, finish: finishCaptureBeasts},
+	2233: bridge("breed"),
 	2234: {start: startPrayer, finish: finishDetectBeasts},
 	2235: {start: startTrap, finish: finishTrap},
 	2330: {start: startFindTrail},
@@ -265,9 +299,6 @@ const (
 )
 
 // cmdUseStart implements USE <skill|item> [args...] (olympia/use.c:v_use).
-//
-// SIMPLIFIED: v_use also runs other item use keys such as alchemy potions
-// and the old orbs (#45).
 func cmdUseStart(ctx *sim.Context) (int, bool) {
 	e, w, who := ctx.Engine, ctx.World, ctx.Who
 	fail := func(code, msg string) (int, bool) {
@@ -320,7 +351,7 @@ func cmdUseStart(ctx *sim.Context) (int, bool) {
 			return fail("use_no_aura", "You don't have the aura required to use that spell.")
 		}
 	}
-	if isReligionSkill(e, sk) && !checkReligionUse(e, who, sk, def) {
+	if isReligionSkill(e, sk) && sk != SkillBreedBeasts && !checkReligionUse(e, who, sk, def) {
 		return 0, false
 	}
 	if entry.command == "" && !meetsRequirements(e, who, sk) {
@@ -447,7 +478,7 @@ func completeUse(ctx *sim.Context, entry useEntry, def *model.Skill, done bool) 
 	if !done {
 		return
 	}
-	if ctx.Cmd.Data[dataUseExp] > 0 {
+	if !entry.noUseExp && ctx.Cmd.Data[dataUseExp] > 0 {
 		addSkillExperience(ctx, sk)
 	}
 	// INTENT: olympia/use.c:d_use calls consume_scroll(who, basis, c->wait)
@@ -593,6 +624,16 @@ func useItem(ctx *sim.Context, item id.EntityID) (int, bool) {
 		return useArtifact(ctx, item, a)
 	}
 	switch key {
+	case UseKeyHealPotion:
+		return useHealPotion(ctx, item)
+	case UseKeyDeathPotion:
+		return useDeathPotion(ctx, item)
+	case UseKeySlavePotion:
+		return useSlavePotion(ctx, item)
+	case UseKeyWeightlessnessPotion:
+		return useWeightlessnessPotion(ctx, item)
+	case UseKeyFieryPotion:
+		return useFieryPotion(ctx, item)
 	case UseKeyQuickCast:
 		if inSafeNow(ctx.World, ctx.Who) {
 			e.Emit(ctx.Who, model.EventSkill, "use_safe_haven", "Magic may not be used in safe havens.", nil)

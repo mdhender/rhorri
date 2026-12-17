@@ -853,13 +853,16 @@ func (e *Engine) unitMaintCost(ch *model.Entity) int {
 			num += entry.Qty
 		}
 	}
-	if food := e.World.GetEffect(ch.ID, model.EffectFoodFound, 0); food > 0 && num > 0 {
-		if food > num {
-			food = num
-		}
-		cost -= food
-		if cost < 0 {
-			cost = 0
+	if food := e.World.GetEffect(ch.ID, model.EffectFoodFound, 0); food > 0 {
+		e.World.DeleteAllEffects(ch.ID, model.EffectFoodFound, 0)
+		if num > 0 {
+			if food > num {
+				food = num
+			}
+			cost -= food
+			if cost < 0 {
+				cost = 0
+			}
 		}
 	}
 	// A Reduced Maintenance artifact cuts the rest by its percentage

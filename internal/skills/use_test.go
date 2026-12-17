@@ -235,9 +235,9 @@ func TestUseRefusals(t *testing.T) {
 	prov := sc.AddProvince(10000, model.SubPlain, "Plain")
 	pl := sc.AddPlayer(500, "Testers", 10)
 	n := sc.AddNoble(5000, pl.ID, prov.ID, "Tester")
-	sc.Teach(n.ID, skills.SkillCombat).Teach(n.ID, 1105)
+	sc.Teach(n.ID, skills.SkillCombat).Teach(n.ID, 1108)
 
-	submit(sc, pl.ID, n.ID, "use 1100", "use 1194", "use 1105", "use 1")
+	submit(sc, pl.ID, n.ID, "use 1100", "use 1194", "use 1108", "use 1")
 	sc.RunTurn()
 	for _, code := range []string{"use_school", "use_unknown", "use_none", "use_item_missing"} {
 		if len(events(sc, n.ID, code)) != 1 {
