@@ -184,6 +184,8 @@ type MineLevel struct {
 // Location holds province/region-level geography state (struct entity_loc).
 type Location struct {
 	Exits         [4]id.EntityID `json:"exits,omitempty"` // N, E, S, W
+	Up            id.EntityID    `json:"up,omitempty"`
+	Down          id.EntityID    `json:"down,omitempty"`
 	NearGrave     id.EntityID    `json:"near_grave,omitempty"`
 	Shroud        int            `json:"shroud,omitempty"`
 	Barrier       int            `json:"barrier,omitempty"`

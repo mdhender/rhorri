@@ -59,12 +59,18 @@ func (w *World) LOSProvinceDistance(a, b id.EntityID) int {
 	return d1 + d2
 }
 
-// LocationDirection returns the adjacent province ID in cardinal direction dir
-// (N, E, S, W), or id.Zero if none exists (olympia/dir.c:location_direction).
+// LocationDirection returns the adjacent province ID in direction dir
+// (N, E, S, W, Up, Down), or id.Zero if none exists (olympia/dir.c:location_direction).
 func (w *World) LocationDirection(where id.EntityID, dir model.Direction) id.EntityID {
 	e, ok := w.Get(where)
 	if !ok || e.Loc == nil {
 		return id.Zero
+	}
+	if dir == model.DirUp {
+		return e.Loc.Up
+	}
+	if dir == model.DirDown {
+		return e.Loc.Down
 	}
 	idx := cardinalIndex(dir)
 	if idx < 0 {
@@ -73,7 +79,7 @@ func (w *World) LocationDirection(where id.EntityID, dir model.Direction) id.Ent
 	return e.Loc.Exits[idx]
 }
 
-// SetExit sets a cardinal exit (N, E, S, W) on location where.
+// SetExit sets a directional exit (N, E, S, W, Up, Down) on location where.
 func (w *World) SetExit(where id.EntityID, dir model.Direction, dest id.EntityID) error {
 	e, ok := w.Get(where)
 	if !ok {
@@ -83,8 +89,8 @@ func (w *World) SetExit(where id.EntityID, dir model.Direction, dest id.EntityID
 		return fmt.Errorf("world: set_exit: %s has kind %s, want loc", where, e.Kind)
 	}
 	idx := cardinalIndex(dir)
-	if idx < 0 {
-		return fmt.Errorf("world: set_exit: %s is not a cardinal direction", dir)
+	if idx < 0 && dir != model.DirUp && dir != model.DirDown {
+		return fmt.Errorf("world: set_exit: %s is not a province exit direction", dir)
 	}
 	if dest != id.Zero {
 		d, ok := w.Get(dest)
@@ -98,7 +104,14 @@ func (w *World) SetExit(where id.EntityID, dir model.Direction, dest id.EntityID
 	if e.Loc == nil {
 		e.Loc = &model.Location{}
 	}
-	e.Loc.Exits[idx] = dest
+	switch dir {
+	case model.DirUp:
+		e.Loc.Up = dest
+	case model.DirDown:
+		e.Loc.Down = dest
+	default:
+		e.Loc.Exits[idx] = dest
+	}
 	return nil
 }
 
@@ -260,7 +273,7 @@ func (w *World) ExitsFromLoc(who, where id.EntityID) []ExitView {
 	var out []ExitView
 	switch LocDepthOf(e.Kind, e.Subkind) {
 	case model.DepthProvince:
-		for _, dir := range []model.Direction{model.DirNorth, model.DirEast, model.DirSouth, model.DirWest} {
+		for _, dir := range []model.Direction{model.DirNorth, model.DirEast, model.DirSouth, model.DirWest, model.DirUp, model.DirDown} {
 			if dest := w.LocationDirection(where, dir); dest != id.Zero {
 				w.appendProvinceExit(who, where, dest, dir, &out)
 			}

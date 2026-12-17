@@ -160,6 +160,20 @@ func Check(w *World) []Diagnostic {
 						add(eid, "loc.exit_not_loc", fmt.Sprintf("exit %d points to %s of kind %s", dirIdx, destID, dest.Kind))
 					}
 				}
+				for _, pair := range []struct {
+					name string
+					dest id.EntityID
+				}{{"up", e.Loc.Up}, {"down", e.Loc.Down}} {
+					if pair.dest == id.Zero {
+						continue
+					}
+					dest, ok := w.Get(pair.dest)
+					if !ok {
+						add(eid, "loc.dangling_exit", fmt.Sprintf("%s exit points to missing entity %s", pair.name, pair.dest))
+					} else if dest.Kind != model.KindLoc {
+						add(eid, "loc.exit_not_loc", fmt.Sprintf("%s exit points to %s of kind %s", pair.name, pair.dest, dest.Kind))
+					}
+				}
 			}
 
 		case model.KindGate, model.KindRoad:
