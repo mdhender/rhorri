@@ -1,0 +1,11 @@
+*~
+.DS_Store
+/.amp/portals/*
+*.db
+*.db-*
+.env.local
+.env.*.local
+/.idea
+*-prompt.md
+*.swp
+/.vite
