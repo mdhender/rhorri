@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Prepares an Amp orb for rhorri: installs the Go toolchain pinned in go.mod
+# and downloads the module dependencies. Safe to run again on a warm orb.
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+step() { printf '==> %s\n' "$*"; }
+timed() {
+	local start=$SECONDS
+	"$@"
+	printf '    (%ss)\n' "$((SECONDS - start))"
+}
+
+go_version="$(awk '$1 == "go" { print $2; exit }' go.mod)"
+go_root="$HOME/.local/go"
+go_bin="$go_root/bin"
+
+install_go() {
+	if [ -x "$go_bin/go" ] && [ "$("$go_bin/go" env GOVERSION)" = "go$go_version" ]; then
+		echo "    go$go_version already installed"
+		return
+	fi
+	local tarball="go$go_version.linux-amd64.tar.gz"
+	local tmp
+	tmp="$(mktemp -d)"
+	curl -fsSL --compressed -o "$tmp/$tarball" "https://go.dev/dl/$tarball"
+	local want
+	want="$(curl -fsSL --compressed 'https://go.dev/dl/?mode=json&include=all' |
+		jq -r --arg f "$tarball" '.[].files[] | select(.filename == $f) | .sha256')"
+	echo "$want  $tmp/$tarball" | sha256sum -c --quiet -
+	rm -rf -- "${go_root:?}"
+	mkdir -p -- "$HOME/.local"
+	tar -C "$HOME/.local" -xzf "$tmp/$tarball"
+	rm -rf -- "${tmp:?}"
+}
+
+persist_path() {
+	# Amp keeps PATH directories that profile scripts add to later shells.
+	local line='export PATH="$HOME/.local/go/bin:$HOME/go/bin:$PATH"'
+	grep -Fqx "$line" "$HOME/.bash_profile" 2>/dev/null || printf '\n%s\n' "$line" >>"$HOME/.bash_profile"
+}
+
+step "Installing Go $go_version"
+timed install_go
+persist_path
+export PATH="$go_bin:$HOME/go/bin:$PATH"
+
+step "Downloading Go modules"
+timed go mod download
+
+step "Building packages and tests"
+timed go vet ./...
