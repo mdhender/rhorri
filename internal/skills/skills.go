@@ -88,32 +88,49 @@ const (
 	SkillWriteGate      id.EntityID = 3037
 	SkillDrainMana      id.EntityID = 3039
 	SkillWriteArt       id.EntityID = 3138
+	SkillNecromancy     id.EntityID = 3200
+	SkillSummonGhost    id.EntityID = 3201
+	SkillRaiseCorpses   id.EntityID = 3202
+	SkillAuraBlast      id.EntityID = 3203
 	SkillWriteNecro     id.EntityID = 3230
+	SkillUndeadLord     id.EntityID = 3231
+	SkillRenewUndead    id.EntityID = 3232
+	SkillBanishUndead   id.EntityID = 3233
+	SkillEatDead        id.EntityID = 3234
+	SkillAbsorbBlast    id.EntityID = 3235
 	SkillRaiseSoldiers  id.EntityID = 3236
+	SkillFleshGolem     id.EntityID = 3237
+	SkillTranscendDeath id.EntityID = 3238
 	SkillAdvSorcery     id.EntityID = 3300
 	SkillTrance         id.EntityID = 3330
 	SkillTeleportItem   id.EntityID = 3331
 	SkillFireball       id.EntityID = 3332
 	SkillIronGolem      id.EntityID = 3333
 	SkillPersonalFTTD   id.EntityID = 3403
+	SkillSurviveFatal   id.EntityID = 3483
 	SkillBasicReligion  id.EntityID = 3500
 	SkillWriteReligionB id.EntityID = 3508
+	SkillBanishUndeadB  id.EntityID = 3510
+	SkillProtBlastB     id.EntityID = 3531
 )
 
 // Item ids referred to by name (olympia/oly.h).
 const (
-	ItemGold         id.EntityID = 1
-	ItemPeasant      id.EntityID = 10
-	ItemGhostWarrior id.EntityID = 18
-	ItemAngryPeasant id.EntityID = 23
-	ItemNinja        id.EntityID = 29
-	ItemAngel        id.EntityID = 30
-	ItemBlankScroll  id.EntityID = 84
-	ItemMobCookie    id.EntityID = 101
-	ItemPettyThief   id.EntityID = 294
-	ItemDirtGolem    id.EntityID = 311
-	ItemFleshGolem   id.EntityID = 312
-	ItemIronGolem    id.EntityID = 313
+	ItemGold           id.EntityID = 1
+	ItemPeasant        id.EntityID = 10
+	ItemGhostWarrior   id.EntityID = 18
+	ItemAngryPeasant   id.EntityID = 23
+	ItemNinja          id.EntityID = 29
+	ItemAngel          id.EntityID = 30
+	ItemCorpse         id.EntityID = 31
+	ItemRatspiderVenom id.EntityID = 63
+	ItemBlankScroll    id.EntityID = 84
+	ItemMobCookie      id.EntityID = 101
+	ItemUndeadCookie   id.EntityID = 273
+	ItemPettyThief     id.EntityID = 294
+	ItemDirtGolem      id.EntityID = 311
+	ItemFleshGolem     id.EntityID = 312
+	ItemIronGolem      id.EntityID = 313
 )
 
 // Item magic use keys (use_* in olympia/oly.h).
@@ -155,6 +172,9 @@ func Register(e *sim.Engine) {
 	e.Register(sim.CommandSpec{Name: "incite", Priority: 3, Start: cmdInciteMobStart, Finish: cmdInciteMobFinish})
 	// Advanced sorcery standalone command (olympia/glob.c:255).
 	e.Register(sim.CommandSpec{Name: "trance", Priority: 3, Start: cmdTranceStart, Finish: finishTrance})
+	// Necromancy optional EXHUME command (disabled under #if 0 in olympia/necro.c:395,
+	// enabled via World.System.AllowExhume).
+	e.Register(sim.CommandSpec{Name: "exhume", Priority: 3, Start: cmdExhumeStart, Finish: cmdExhumeFinish})
 	e.OnDailyEnd(dailyMagicHook)
 	e.OnPostMonth(resetMonthlyStudy)
 	e.OnPostMonth(monthlyMagicHook)

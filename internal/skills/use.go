@@ -159,8 +159,16 @@ var useTable = map[id.EntityID]useEntry{
 	3138: {start: startWriteSpell, finish: finishWriteSpell},
 	// Necromancy [3200]
 	3201: {start: useImplicit}, // summon ghost warriors
+	3202: bridge("collect", "31"),
+	3203: {defaultWait: 1, start: startAuraBlast, finish: finishAuraBlast},
 	3230: {start: startWriteSpell, finish: finishWriteSpell},
+	3231: {defaultWait: 7, start: startUndeadLord, finish: finishUndeadLord},
+	3232: {defaultWait: 7, start: startRenewUndead, finish: finishRenewUndead},
+	3233: {defaultWait: 7, start: startBanishUndead, finish: finishBanishUndead},
+	3234: {defaultWait: 14, start: startEatDead, finish: finishEatDead},
+	3235: {start: startAbsorbBlast},
 	3236: {start: startUseCombatSpell},
+	3237: {defaultWait: 14, start: startCreateFleshGolem, finish: finishCreateFleshGolem},
 	3238: {start: useImplicit}, // transcend death
 	// Advanced sorcery [3300]
 	3330: {start: startTrance, finish: finishTrance},
@@ -169,6 +177,7 @@ var useTable = map[id.EntityID]useEntry{
 	3333: {start: startCreateIronGolem, finish: finishCreateIronGolem},
 	// Basic religion [3500]
 	3508: {start: startWriteSpell, finish: finishWriteSpell},
+	3510: {defaultWait: 7, start: startBanishUndead, finish: finishBanishUndead},
 }
 
 // useImplicit answers USE for skills that work automatically (v_implicit).

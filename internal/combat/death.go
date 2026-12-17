@@ -23,6 +23,12 @@ const (
 	DeathNothing
 )
 
+// Death-survival skill IDs (olympia/oly.h).
+const (
+	SkillTranscendDeath id.EntityID = 3238
+	SkillSurviveFatal   id.EntityID = 3483
+)
+
 func registerDeathSubsystem(e *sim.Engine) {
 	e.Register(sim.CommandSpec{Name: "die", Priority: 0, Start: cmdDie})
 	e.Register(sim.CommandSpec{Name: "reclaim", Priority: 0, Start: cmdReclaim})
@@ -70,6 +76,25 @@ func KillChar(e *sim.Engine, who, inherit id.EntityID, status DeathStatus) {
 		return
 	}
 
+	// Survive fatal wound [3483] saves a living noble once by forgetting the
+	// skill and restoring health to 100 (olympia/kill.c:372, u.c:survive_fatal).
+	if ent.Kind == model.KindChar && ent.Subkind == model.SubNone && status != DeathNothing &&
+		w.HasSkill(who, SkillSurviveFatal) == model.SkillKnown {
+		_ = w.SetSkill(who, SkillSurviveFatal, model.SkillDont, 0)
+		if ent.Char != nil {
+			ent.Char.Health = 100
+			ent.Char.Sick = false
+		}
+		e.Emit(who, model.EventCombat, "survive_fatal",
+			fmt.Sprintf("%s would have died, but survived a fatal wound! Forgot %s. Health is now 100.",
+				entityName(w, who), SkillSurviveFatal),
+			map[string]any{"skill": SkillSurviveFatal.Code(), "health": 100})
+		return
+	}
+
+	willTranscend := ent.Kind == model.KindChar && ent.Subkind == model.SubNone &&
+		status != DeathNothing && w.HasSkill(who, SkillTranscendDeath) == model.SkillKnown
+
 	// Non-standard characters (garrisons, NPCs with subkinds, dead bodies)
 	// transition directly to nothing unless explicitly converted to a soul.
 	if ent.Kind == model.KindChar && ent.Subkind != model.SubNone && status == DeathBody {
@@ -98,7 +123,13 @@ func KillChar(e *sim.Engine, who, inherit id.EntityID, status DeathStatus) {
 			}
 		}
 
-		// Transfer or drop giveable inventory.
+		// Transfer or drop giveable inventory. When transcending death, the
+		// mage's auraculum travels with them to Hades (doc/r.texi "Transcend
+		// death [3238]").
+		keepAuraculum := id.Zero
+		if willTranscend {
+			keepAuraculum = w.HasAuraculum(who)
+		}
 		dropDest := inherit
 		if dropDest != id.Zero {
 			if ie, ok := w.Get(dropDest); !ok || ie.Kind != model.KindChar || dropDest == who {
@@ -110,6 +141,9 @@ func KillChar(e *sim.Engine, who, inherit id.EntityID, status DeathStatus) {
 		}
 		for _, entry := range slices.Clone(ent.Items) {
 			if entry.Qty <= 0 {
+				continue
+			}
+			if keepAuraculum != id.Zero && entry.Item == keepAuraculum {
 				continue
 			}
 			it := e.ItemDef(entry.Item)
@@ -141,6 +175,25 @@ func KillChar(e *sim.Engine, who, inherit id.EntityID, status DeathStatus) {
 			if ent.Char.Magic != nil {
 				ent.Char.Magic.CurAura = 0
 			}
+		}
+
+		// Transcend death [3238] recreates the living necromancer in Hades
+		// (olympia/kill.c:488, doc/r.texi "Transcend death [3238]").
+		if willTranscend {
+			if ent.Char != nil {
+				ent.Char.Prisoner = false
+				ent.Char.Sick = false
+				ent.Char.Health = 100
+			}
+			dest := pickHadesDest(w)
+			if dest != id.Zero {
+				_ = w.SetWhere(who, dest)
+			}
+			w.TouchLoc(who)
+			e.Emit(who, model.EventCombat, "transcend_death",
+				fmt.Sprintf("%s transcends death and appears at %s.", entityName(w, who), entityName(w, dest)),
+				map[string]any{"unit": who.Code(), "dest": dest.Code()})
+			return
 		}
 
 		e.EmitLocation(w.ViewLoc(where), who, model.EventCombat, "char_died",

@@ -40,6 +40,8 @@ type SystemConfig struct {
 	PostHasRun     bool           `json:"post_has_run,omitempty"`
 	SeedHasRun     bool           `json:"seed_has_run,omitempty"`
 	AllowResearch  bool           `json:"allow_research,omitempty"`
+	AllowExhume    bool           `json:"allow_exhume,omitempty"`
+	MPAntipathy    bool           `json:"mp_antipathy,omitempty"`
 	RNG            *rng.RNG       `json:"rng"`
 }
 

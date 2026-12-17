@@ -100,6 +100,17 @@ var cookieTable = map[id.EntityID]cookieSpec{
 		notHere:    "Mobs can only be raised in provinces and cities.",
 		noCookies:  "A mob has already been raised from this place.",
 	},
+	ItemUndeadCookie: {
+		kind:      model.KindChar,
+		subkind:   model.SubDemonLord,
+		terrain:   model.SubGraveyard,
+		manKind:   ItemCorpse,
+		low:       15,
+		high:      25,
+		name:      "Demon lord",
+		notHere:   "Demon lords may only be summoned in graveyards.",
+		noCookies: "A demon lord may not be summoned here.",
+	},
 }
 
 func mayCookieNPC(ctx *sim.Context, where, cookie id.EntityID) bool {

@@ -66,6 +66,7 @@ func monthlyMagicHook(e *sim.Engine) {
 	decrementAbilityShroud(e.World)
 	decrementMeditationHinder(e.World)
 	hideMageDecay(e.World)
+	ghostWarriorDecay(e)
 }
 
 // incrementCurrentAura regenerates each magician's current aura at the end of

@@ -22,27 +22,30 @@ type makeRecipe struct {
 	reqSkill id.EntityID
 	worker   id.EntityID
 	days     int
+	aura     int
+	factor   int
 	verb     string
 }
 
 var makeRecipes = []makeRecipe{
-	{ItemBlankScroll, []makeInput{{ItemLanaBark, 1}}, SkillAlchemy, id.Zero, 1, "made"},
-	{ItemBasket, nil, id.Zero, id.Zero, 1, "made"},
-	{ItemClayPot, nil, id.Zero, id.Zero, 1, "made"},
-	{ItemCrossbow, []makeInput{{ItemWood, 1}}, SkillWeaponsmith, id.Zero, 1, "made"},
-	{ItemHvyCrossbow, []makeInput{{ItemWood, 1}, {ItemIron, 1}}, SkillWeaponsmith, id.Zero, 1, "made"},
-	{ItemPike, []makeInput{{ItemWood, 1}}, SkillWeaponsmith, id.Zero, 1, "made"},
-	{ItemLongsword, []makeInput{{ItemIron, 1}}, SkillWeaponsmith, id.Zero, 1, "made"},
-	{ItemPlateArmor, []makeInput{{ItemIron, 1}}, SkillWeaponsmith, id.Zero, 1, "made"},
-	{ItemLongbow, []makeInput{{ItemYew, 1}}, SkillWeaponsmith, id.Zero, 1, "made"},
-	{ItemDrum, []makeInput{{ItemMallornWood, 1}}, SkillForestry, id.Zero, 1, "made"},
-	{ItemLeather, []makeInput{{ItemOx, 1}}, id.Zero, id.Zero, 1, "made"},
-	{ItemRidingHorse, []makeInput{{ItemWildHorse, 1}}, SkillTrainWildHorse, id.Zero, 5, "trained"},
-	{ItemWarmount, []makeInput{{ItemWildHorse, 1}}, SkillTrainWarmount, id.Zero, 10, "trained"},
-	{ItemWagon, []makeInput{{ItemRidingHorse, 2}, {ItemWood, 5}}, SkillBuildWagons, id.Zero, 7, "built"},
-	{ItemWagonAlt, []makeInput{{ItemRidingHorse, 2}, {ItemWood, 5}}, SkillBuildWagons, id.Zero, 7, "built"},
-	{ItemHvyWagon, []makeInput{{ItemRidingHorse, 4}, {ItemWood, 10}, {ItemIron, 1}}, SkillBuildWagons, id.Zero, 10, "built"},
-	{ItemWarWagon, []makeInput{{ItemRidingHorse, 4}, {ItemWood, 10}, {ItemIron, 1}}, SkillBuildWagons, id.Zero, 14, "built"},
+	{item: ItemBlankScroll, inputs: []makeInput{{ItemLanaBark, 1}}, reqSkill: SkillAlchemy, days: 1, verb: "made"},
+	{item: ItemBasket, days: 1, verb: "made"},
+	{item: ItemClayPot, days: 1, verb: "made"},
+	{item: ItemCrossbow, inputs: []makeInput{{ItemWood, 1}}, reqSkill: SkillWeaponsmith, days: 1, verb: "made"},
+	{item: ItemHvyCrossbow, inputs: []makeInput{{ItemWood, 1}, {ItemIron, 1}}, reqSkill: SkillWeaponsmith, days: 1, verb: "made"},
+	{item: ItemPike, inputs: []makeInput{{ItemWood, 1}}, reqSkill: SkillWeaponsmith, days: 1, verb: "made"},
+	{item: ItemLongsword, inputs: []makeInput{{ItemIron, 1}}, reqSkill: SkillWeaponsmith, days: 1, verb: "made"},
+	{item: ItemPlateArmor, inputs: []makeInput{{ItemIron, 1}}, reqSkill: SkillWeaponsmith, days: 1, verb: "made"},
+	{item: ItemLongbow, inputs: []makeInput{{ItemYew, 1}}, reqSkill: SkillWeaponsmith, days: 1, verb: "made"},
+	{item: ItemDrum, inputs: []makeInput{{ItemMallornWood, 1}}, reqSkill: SkillForestry, days: 1, verb: "made"},
+	{item: ItemLeather, inputs: []makeInput{{ItemOx, 1}}, days: 1, verb: "made"},
+	{item: ItemGhostWarrior, reqSkill: SkillSummonGhost, days: 1, aura: 1, factor: 2, verb: "summoned"},
+	{item: ItemRidingHorse, inputs: []makeInput{{ItemWildHorse, 1}}, reqSkill: SkillTrainWildHorse, days: 5, verb: "trained"},
+	{item: ItemWarmount, inputs: []makeInput{{ItemWildHorse, 1}}, reqSkill: SkillTrainWarmount, days: 10, verb: "trained"},
+	{item: ItemWagon, inputs: []makeInput{{ItemRidingHorse, 2}, {ItemWood, 5}}, reqSkill: SkillBuildWagons, days: 7, verb: "built"},
+	{item: ItemWagonAlt, inputs: []makeInput{{ItemRidingHorse, 2}, {ItemWood, 5}}, reqSkill: SkillBuildWagons, days: 7, verb: "built"},
+	{item: ItemHvyWagon, inputs: []makeInput{{ItemRidingHorse, 4}, {ItemWood, 10}, {ItemIron, 1}}, reqSkill: SkillBuildWagons, days: 10, verb: "built"},
+	{item: ItemWarWagon, inputs: []makeInput{{ItemRidingHorse, 4}, {ItemWood, 10}, {ItemIron, 1}}, reqSkill: SkillBuildWagons, days: 14, verb: "built"},
 }
 
 func (e *Engine) registerMakeSubsystem() {
@@ -137,6 +140,12 @@ func cmdMakeStart(ctx *Context) (int, bool) {
 			return 0, false
 		}
 	}
+	if recipe.aura > 0 && ctx.World.CurAura(ctx.Who) < recipe.aura {
+		ctx.Engine.emit(ctx.Who, model.EventSkill, "make_missing_aura",
+			fmt.Sprintf("Need at least %d aura.", recipe.aura),
+			map[string]any{"need": recipe.aura})
+		return 0, false
+	}
 
 	ctx.Cmd.Target = itemID
 	ctx.Cmd.Data = map[string]int{
@@ -146,7 +155,7 @@ func cmdMakeStart(ctx *Context) (int, bool) {
 	}
 
 	// Non-resource-limited recipes with qty 0 run through end of month (olympia/make.c:280).
-	if want == 0 && len(recipe.inputs) == 0 {
+	if want == 0 && len(recipe.inputs) == 0 && recipe.aura == 0 {
 		rem := (MonthDays + 1) - ctx.World.System.Clock.Day
 		if rem < 1 {
 			rem = 1
@@ -220,6 +229,9 @@ func cmdMakeFinish(ctx *Context) (bool, bool) {
 			qty = min(qty, ctx.World.HasItem(ctx.Who, inp.item)/inp.qty)
 		}
 	}
+	if recipe.aura > 0 {
+		qty = min(qty, ctx.World.CurAura(ctx.Who)/recipe.aura)
+	}
 	if want > 0 && got+qty > want {
 		qty = want - got
 	}
@@ -232,24 +244,35 @@ func cmdMakeFinish(ctx *Context) (bool, bool) {
 	for _, inp := range recipe.inputs {
 		ctx.World.SubItem(ctx.Who, inp.item, qty*inp.qty)
 	}
-	_ = ctx.World.AddItem(ctx.Who, itemID, qty)
+	if recipe.aura > 0 {
+		ctx.World.DeductAura(ctx.Who, qty*recipe.aura)
+	}
+	factor := recipe.factor
+	if factor < 1 {
+		factor = 1
+	}
+	_ = ctx.World.AddItem(ctx.Who, itemID, qty*factor)
 	got += qty
 	ctx.Cmd.Data["got"] = got
 
 	if want > 0 && got >= want {
-		emitMakeSummary(ctx, recipe, got)
+		emitMakeSummary(ctx, recipe, got*factor)
 		return true, true
 	}
 	if ctx.Cmd.Wait > 0 && ctx.Cmd.DaysExecuting >= ctx.Cmd.Wait {
-		emitMakeSummary(ctx, recipe, got)
+		emitMakeSummary(ctx, recipe, got*factor)
 		return true, true
 	}
-	// Check if inputs remain for another day.
+	// Check if inputs or aura remain for another day.
 	for _, inp := range recipe.inputs {
 		if ctx.World.HasItem(ctx.Who, inp.item) < inp.qty {
-			emitMakeSummary(ctx, recipe, got)
+			emitMakeSummary(ctx, recipe, got*factor)
 			return true, true
 		}
+	}
+	if recipe.aura > 0 && ctx.World.CurAura(ctx.Who) < recipe.aura {
+		emitMakeSummary(ctx, recipe, got*factor)
+		return true, true
 	}
 	return false, true
 }

@@ -199,3 +199,172 @@ func TestShipSinkingAtSeaAndBuildingCollapse(t *testing.T) {
 		t.Fatalf("world.Check failed after ship sink & building collapse: %v", diags)
 	}
 }
+
+func addHadesPlane(sc *simtest.Scenario) *model.Entity {
+	hadesReg := &model.Entity{
+		ID:      id.EntityID(1001),
+		Kind:    model.KindLoc,
+		Subkind: model.SubRegion,
+		Name:    "Hades",
+	}
+	_ = sc.World.Add(hadesReg)
+	hadesPit := &model.Entity{
+		ID:      id.EntityID(10001),
+		Kind:    model.KindLoc,
+		Subkind: model.SubUnder,
+		Name:    "Pit of Hades",
+		Loc:     &model.Location{},
+	}
+	_ = sc.World.Add(hadesPit)
+	_ = sc.World.SetWhere(hadesPit.ID, hadesReg.ID)
+	sc.World.System.HadesRegion = hadesReg.ID
+	sc.World.System.HadesPit = hadesPit.ID
+	return hadesPit
+}
+
+func TestSurviveFatalHook(t *testing.T) {
+	sc := simtest.New(t, 911, 912, combat.Register)
+	prov := sc.AddProvince(10000, model.SubPlain, "Battlefield")
+	p1 := sc.AddPlayer(500, "Heroes", 5)
+	p2 := sc.AddPlayer(501, "Rivals", 5)
+
+	hero := sc.AddNoble(5000, p1.ID, prov.ID, "Stalwart")
+	sc.Teach(hero.ID, combat.SkillSurviveFatal)
+	sc.Give(hero.ID, sim.ItemGold, 250)
+	hero.Char.Health = 10
+	hero.Char.Sick = true
+
+	// First fatal blow triggers SurviveFatal: forgets 3483, heals to 100, keeps items.
+	combat.KillChar(sc.Engine, hero.ID, id.Zero, combat.DeathBody)
+	if hero.Kind != model.KindChar || hero.Subkind != model.SubNone {
+		t.Fatalf("expected hero to survive as living noble, got kind=%v subkind=%v", hero.Kind, hero.Subkind)
+	}
+	if hero.Char.Health != 100 || hero.Char.Sick {
+		t.Fatalf("expected health=100 sick=false after SurviveFatal, got health=%d sick=%v", hero.Char.Health, hero.Char.Sick)
+	}
+	if sc.World.HasSkill(hero.ID, combat.SkillSurviveFatal) == model.SkillKnown {
+		t.Fatalf("expected SkillSurviveFatal to be forgotten after triggering")
+	}
+	if sc.World.HasItem(hero.ID, sim.ItemGold) != 250 {
+		t.Fatalf("expected surviving hero to keep gold, got %d", sc.World.HasItem(hero.ID, sim.ItemGold))
+	}
+
+	// Second fatal blow now kills hero normally.
+	combat.KillChar(sc.Engine, hero.ID, id.Zero, combat.DeathBody)
+	if hero.Kind != model.KindItem || hero.Subkind != model.SubDeadBody {
+		t.Fatalf("expected second fatal blow to kill hero, got kind=%v subkind=%v", hero.Kind, hero.Subkind)
+	}
+
+	// DeathNothing bypasses SurviveFatal.
+	melted := sc.AddNoble(5001, p1.ID, prov.ID, "Melted")
+	sc.Teach(melted.ID, combat.SkillSurviveFatal)
+	combat.KillChar(sc.Engine, melted.ID, id.Zero, combat.DeathNothing)
+	if _, exists := sc.World.Get(melted.ID); exists {
+		t.Fatalf("expected DeathNothing to bypass SurviveFatal and remove entity")
+	}
+
+	// Executing a prisoner who knows SurviveFatal lets them survive and escape.
+	captor := sc.AddNoble(5002, p2.ID, prov.ID, "Jailer")
+	pris := sc.AddNoble(5003, p1.ID, prov.ID, "Escapee")
+	sc.Teach(pris.ID, combat.SkillSurviveFatal)
+	_ = sc.World.JoinStack(pris.ID, captor.ID)
+	pris.Char.Prisoner = true
+
+	sc.SubmitOrders(fmt.Sprintf("begin %s\nunit %s\nexecute %s\nend\n", p2.ID, captor.ID, pris.ID))
+	sc.RunTurn()
+
+	if pris.Kind != model.KindChar || pris.Char.Health != 100 {
+		t.Fatalf("expected executed prisoner with SurviveFatal to survive at 100 health, got kind=%v health=%d", pris.Kind, pris.Char.Health)
+	}
+	if pris.Char.Prisoner || pris.Where != prov.ID {
+		t.Fatalf("expected surviving prisoner to escape captivity to %s, got prisoner=%v where=%s", prov.ID, pris.Char.Prisoner, pris.Where)
+	}
+	if sc.World.HasSkill(pris.ID, combat.SkillSurviveFatal) == model.SkillKnown {
+		t.Fatalf("expected prisoner to forget SurviveFatal after surviving execution")
+	}
+
+	// Battle lethality also triggers SurviveFatal.
+	killer := sc.AddNoble(5004, p2.ID, prov.ID, "Warlord")
+	sc.Give(killer.ID, sim.ItemSoldier, 40)
+	duelist := sc.AddNoble(5005, p1.ID, prov.ID, "Duelist")
+	sc.Teach(duelist.ID, combat.SkillSurviveFatal)
+	duelist.Char.Health = 5
+
+	sc.SubmitOrders(fmt.Sprintf("begin %s\nunit %s\nattack %s\nend\n", p2.ID, killer.ID, duelist.ID))
+	sc.RunTurn()
+
+	if duelist.Kind != model.KindChar {
+		t.Fatalf("expected duelist with SurviveFatal to survive lethal battle, got kind=%v", duelist.Kind)
+	}
+	if sc.World.HasSkill(duelist.ID, combat.SkillSurviveFatal) == model.SkillKnown {
+		t.Fatalf("expected duelist to forget SurviveFatal after surviving lethal battle")
+	}
+	if diags := world.Check(sc.World); len(diags) > 0 {
+		t.Fatalf("world.Check failed after SurviveFatal tests: %v", diags)
+	}
+}
+
+func TestTranscendDeathHook(t *testing.T) {
+	sc := simtest.New(t, 913, 914, combat.Register)
+	prov := sc.AddProvince(10000, model.SubPlain, "Mortal Plains")
+	hadesPit := addHadesPlane(sc)
+	p1 := sc.AddPlayer(500, "Necromancers", 5)
+
+	necro := sc.AddNoble(5000, p1.ID, prov.ID, "Lich")
+	necro.Char.Magic = &model.CharMagic{Magician: true, CurAura: 12, MaxAura: 15}
+	sc.Teach(necro.ID, combat.SkillTranscendDeath)
+	sc.Give(necro.ID, sim.ItemGold, 300)
+	auraculum, err := sc.World.CreateUniqueItem(necro.ID, model.SubNone, "Black Staff")
+	if err != nil {
+		t.Fatal(err)
+	}
+	necro.Char.Magic.Auraculum = auraculum.ID
+
+	// Dying with TranscendDeath recreates the living necromancer in Hades,
+	// dropping gold at the death province while retaining the auraculum.
+	combat.KillChar(sc.Engine, necro.ID, id.Zero, combat.DeathBody)
+
+	if necro.Kind != model.KindChar || necro.Subkind != model.SubNone {
+		t.Fatalf("expected transcending mage to remain KindChar/SubNone, got %v/%v", necro.Kind, necro.Subkind)
+	}
+	if necro.Char.Health != 100 || necro.Char.Sick {
+		t.Fatalf("expected health=100 sick=false in Hades, got health=%d sick=%v", necro.Char.Health, necro.Char.Sick)
+	}
+	if necro.Char.Magic.CurAura != 0 {
+		t.Fatalf("expected CurAura zeroed on transcend death, got %d", necro.Char.Magic.CurAura)
+	}
+	if sc.World.Subloc(necro.ID) != hadesPit.ID {
+		t.Fatalf("expected transcending mage in HadesPit %s, got %s", hadesPit.ID, sc.World.Subloc(necro.ID))
+	}
+	if sc.World.HasItem(necro.ID, sim.ItemGold) != 0 || sc.World.HasItem(prov.ID, sim.ItemGold) != 300 {
+		t.Fatalf("expected gold dropped in %s, mage=%d prov=%d", prov.ID, sc.World.HasItem(necro.ID, sim.ItemGold), sc.World.HasItem(prov.ID, sim.ItemGold))
+	}
+	if sc.World.HasItem(necro.ID, auraculum.ID) != 1 || auraculum.Item.WhoHas != necro.ID {
+		t.Fatalf("expected auraculum to travel with mage to Hades")
+	}
+
+	// SurviveFatal takes precedence over TranscendDeath when both are known.
+	both := sc.AddNoble(5001, p1.ID, prov.ID, "Undying")
+	sc.Teach(both.ID, combat.SkillSurviveFatal)
+	sc.Teach(both.ID, combat.SkillTranscendDeath)
+	combat.KillChar(sc.Engine, both.ID, id.Zero, combat.DeathBody)
+	if sc.World.Subloc(both.ID) != prov.ID {
+		t.Fatalf("expected SurviveFatal to keep noble at %s before TranscendDeath, got %s", prov.ID, sc.World.Subloc(both.ID))
+	}
+	if sc.World.HasSkill(both.ID, combat.SkillSurviveFatal) == model.SkillKnown {
+		t.Fatalf("expected SurviveFatal to be consumed first")
+	}
+
+	// DeathNothing bypasses TranscendDeath and returns 1 NP.
+	npsBefore := p1.Player.NoblePoints
+	combat.KillChar(sc.Engine, both.ID, id.Zero, combat.DeathNothing)
+	if _, exists := sc.World.Get(both.ID); exists {
+		t.Fatalf("expected DeathNothing to bypass TranscendDeath")
+	}
+	if p1.Player.NoblePoints != npsBefore+1 {
+		t.Fatalf("expected +1 NP on DeathNothing, got before=%d after=%d", npsBefore, p1.Player.NoblePoints)
+	}
+	if diags := world.Check(sc.World); len(diags) > 0 {
+		t.Fatalf("world.Check failed after TranscendDeath tests: %v", diags)
+	}
+}

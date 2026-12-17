@@ -15,27 +15,28 @@ import (
 
 // Additional production/crafting item and skill IDs (internal/catalog/data/).
 const (
-	ItemPostulant   id.EntityID = 27
-	ItemWagon       id.EntityID = 44
-	ItemWagonAlt    id.EntityID = 35
-	ItemHvyWagon    id.EntityID = 45
-	ItemWarWagon    id.EntityID = 46
-	ItemWarmount    id.EntityID = 53
-	ItemFlotsam     id.EntityID = 59
-	ItemLongbow     id.EntityID = 72
-	ItemPlateArmor  id.EntityID = 73
-	ItemLongsword   id.EntityID = 74
-	ItemPike        id.EntityID = 75
-	ItemOx          id.EntityID = 76
-	ItemLeather     id.EntityID = 80
-	ItemRatspider   id.EntityID = 81
-	ItemBlankScroll id.EntityID = 84
-	ItemCrossbow    id.EntityID = 85
-	ItemHvyCrossbow id.EntityID = 40
-	ItemBasket      id.EntityID = 94
-	ItemClayPot     id.EntityID = 95
-	ItemDrum        id.EntityID = 98
-	ItemCorpse      id.EntityID = 69
+	ItemGhostWarrior id.EntityID = 18
+	ItemPostulant    id.EntityID = 27
+	ItemWagon        id.EntityID = 44
+	ItemWagonAlt     id.EntityID = 35
+	ItemHvyWagon     id.EntityID = 45
+	ItemWarWagon     id.EntityID = 46
+	ItemWarmount     id.EntityID = 53
+	ItemFlotsam      id.EntityID = 59
+	ItemLongbow      id.EntityID = 72
+	ItemPlateArmor   id.EntityID = 73
+	ItemLongsword    id.EntityID = 74
+	ItemPike         id.EntityID = 75
+	ItemOx           id.EntityID = 76
+	ItemLeather      id.EntityID = 80
+	ItemRatspider    id.EntityID = 81
+	ItemBlankScroll  id.EntityID = 84
+	ItemCrossbow     id.EntityID = 85
+	ItemHvyCrossbow  id.EntityID = 40
+	ItemBasket       id.EntityID = 94
+	ItemClayPot      id.EntityID = 95
+	ItemDrum         id.EntityID = 98
+	ItemCorpse       id.EntityID = 31
 
 	SkillShipcraft      id.EntityID = 1000
 	SkillFishing        id.EntityID = 1004
@@ -54,6 +55,8 @@ const (
 	SkillCatchHorse     id.EntityID = 1930
 	SkillTrainWildHorse id.EntityID = 1931
 	SkillTrainWarmount  id.EntityID = 1932
+	SkillSummonGhost    id.EntityID = 3201
+	SkillRaiseCorpses   id.EntityID = 3202
 )
 
 type terrProdRule struct {
@@ -116,7 +119,11 @@ var harvestTable = []harvestRule{
 	{ItemFarrenstone, SkillCollectElem, id.Zero, 25, "collected", "This cave's farrenstone supply is exhausted for this month.", "Farrenstone is found in caves."},
 	{ItemPretusBones, SkillCollectElem, id.Zero, 25, "collected", "No pretus bones can be found.", "Pretus bones are found in sand pits."},
 	{ItemRatspider, SkillCollectElem, id.Zero, 1, "collected", "No ratspiders can be found.", "Ratspiders are found in ruins."},
-	{ItemCorpse, id.Zero, id.Zero, 0, "raised", "No more corpses here.", "Corpses are found in graveyards."},
+	// INTENT: doc/r.texi "Raise undead [3202]" documents COLLECT 31 as the
+	// Raise undead [3202] skill; olympia/produce.c:336 leaves skill=0 in
+	// harv_tbl, letting anyone raise undead without knowing 3202. Require
+	// SkillRaiseCorpses here.
+	{ItemCorpse, SkillRaiseCorpses, id.Zero, 0, "raised", "No more corpses here.", "Corpses are found in graveyards."},
 }
 
 var harvestNameAliases = map[string]id.EntityID{
@@ -138,6 +145,7 @@ var harvestNameAliases = map[string]id.EntityID{
 	"ratspider":   ItemRatspider,
 	"corpse":      ItemCorpse,
 	"corpses":     ItemCorpse,
+	"undead":      ItemCorpse,
 }
 
 func (e *Engine) registerProduceSubsystem() {

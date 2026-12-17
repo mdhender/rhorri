@@ -394,6 +394,16 @@ func executePrisoner(e *sim.Engine, who, pris id.EntityID) {
 		fmt.Sprintf("%s executes %s!", entityName(w, who), entityName(w, pris)),
 		map[string]any{"executioner": who.Code(), "prisoner": pris.Code()})
 	KillChar(e, pris, who, DeathBody)
+	// If the prisoner survived via Survive fatal wound [3483], they escape
+	// captivity (olympia/combat.c:204-208).
+	if pe, ok := w.Get(pris); ok && pe.Kind == model.KindChar && pe.Char != nil && pe.Char.Health > 0 && pe.Char.Prisoner {
+		pe.Char.Prisoner = false
+		_ = w.Unstack(pris)
+		w.TouchLoc(pris)
+		e.EmitTarget(who, pris, model.EventCombat, "prisoner_survived_execution",
+			fmt.Sprintf("%s miraculously is still alive and escapes!", entityName(w, pris)),
+			map[string]any{"prisoner": pris.Code()})
+	}
 }
 
 func countFighters(e *sim.Engine, who id.EntityID, minAttack int) int {
