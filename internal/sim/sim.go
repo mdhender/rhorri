@@ -73,6 +73,8 @@ type Engine struct {
 	autoAttackHooks []HookFunc
 	dailyEndHooks   []HookFunc
 	postMonthHooks  []HookFunc
+
+	mineCollapseDay int
 }
 
 // New creates a new simulation Engine bound to w and cat (if cat is nil, the
@@ -100,6 +102,7 @@ func New(w *world.World, cat *catalog.Catalog) (*Engine, error) {
 	e.registerTradeSubsystem()
 	e.registerProduceSubsystem()
 	e.registerMakeSubsystem()
+	e.registerMiningSubsystem()
 	return e, nil
 }
 
