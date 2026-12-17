@@ -73,29 +73,31 @@ Stand up an end-to-end minimal turn (eat-orders → run-turn → report):
 
 ## Phase 5 — Combat, Garrisons & Death
 
-1. Combat engine (combat.c): formations, missile/melee rounds, fortifications, morale/break, capture/prisoners, loot, pillage/raze.
-2. Garrisons, patrols, and province ownership/taxes (garr.c), plus upgrading `chargeMaintenance` to include castle/garrison pay and loyalty shifts.
-3. Death, bodies, Hades/lost souls, and noble reformation (kill.c, hades.c), plus ship sinking (`sink_ship`) and building collapse (`building_collapses`) when structural damage reaches 100%.
+1. Cross-package prep: export event emission (`Emit` / `EmitTarget`) and shared helpers on `sim.Engine`, add a top-level wiring helper so `internal/combat`, `internal/skills`, and `internal/npc` register onto `sim.Engine` without circular imports, and extract the fluent `Scenario` test builder into an exported test-helper package (e.g. `internal/sim/simtest`).
+2. Combat engine (combat.c): formations, missile/melee rounds, fortifications, morale/break, capture/prisoners, loot, pillage/raze (including contested/occupied `raze` in `internal/sim/build.go`).
+3. Garrisons, patrols, and province ownership/taxes (garr.c): wire monthly peasant population growth, province gold tax-base generation, and `Subloc.Loot` pillage decay into `LocationProduction`, add `may_rule_here` market-tax exemption in `internal/sim/trade.go`, and upgrade `chargeMaintenance` to include castle/garrison pay and loyalty shifts.
+4. Death, bodies, Hades/lost souls, and noble reformation (kill.c, hades.c): replace the `// SIMPLIFIED:` health clamp in mine collapse evacuation (`internal/sim/mining.go:evacuateShaft`) with `KillChar`, and wire ship sinking (`sink_ship`) and building collapse (`building_collapses`) when structural damage reaches 100%.
 
 ## Phase 6 — Skills, Magic & TAG-Specific Systems
 
 Port in self-contained vertical slices behind the skill dispatch framework (use.c, effect.c):
 
-1. Core non-magic skills: stealth (stealth.c), beastmastery (beast.c), alchemy (alchem.c), ranger (ranger.c), hero (hero.c).
-2. Magic schools: gatecraft (gate.c), scrying (scry.c), necromancy (necro.c), weather/storms (storm.c), Faery/Cloudlands (faery.c, cloud.c).
-3. TAG signature features:
-   - Religion, piety, priests, holy symbols (relig.c)
-   - Artifacts & magic items (art.c, artifacts.c)
-   - Quests (quest.c)
-   - Nations & victory conditions (win.c)
+1. Skill dispatch (`use <skill>`): bridge `use <skill-id>` to both new Phase 6 skills and existing skill-backed Phase 4 commands (`mine`, `shore`, `add-sails`, etc.), including `Skill.Experience` progression.
+2. Core non-magic skills: stealth (stealth.c), beastmastery (beast.c), alchemy (alchem.c), ranger (ranger.c), hero (hero.c).
+3. Magic schools: gatecraft (gate.c), scrying (scry.c), necromancy (necro.c), weather/storms (storm.c, including `ship_storm_check` in `shipcraft.c`), Faery/Cloudlands (faery.c, cloud.c).
+4. TAG signature features:
+   - Religion, piety, priests, holy symbols (relig.c), plus priest/deity matching and magician/undead antipathy in `temple_income` (`internal/sim/build.go`).
+   - Artifacts & magic items (art.c, artifacts.c), plus `ART_BARGAIN` in trading, `ART_TRAINING` in crafting, `ART_INCOME` in temple income, and `add_scrolls`/`trade_suffuse_ring` in `UpdateMarkets`.
+   - Quests (quest.c).
+   - Nations & victory conditions (win.c), including instantiating catalog nations as live `KindNation` entities in `mapgen.SeedWorld`.
 
 ## Phase 7 — NPCs & World Life
 
-1. Monster/NPC AI (npc.c, savage.c, adv.c): wandering beasts, savages, city guards, undead/demon lords, Faery/Hades denizens, including wiring initial AI order queueing (`do_npc_orders`) into `mapgen.SeedOrcs`.
+1. Monster/NPC AI (npc.c, savage.c, adv.c): wandering beasts, savages, city guards, undead/demon lords, Faery/Hades denizens, wiring initial AI order queueing (`do_npc_orders`) into `mapgen.SeedOrcs`, deep-mine Balrog spawns (`depth > 15` in `CheckMineCalamity`), and city monster bounties (`update_bounties`).
 
 ## Phase 8 — Full Reporting, Administration & Polish
 
-1. Complete turn reports (report.c, display.c, summary.c), ASCII maps (map.c), and lore sheets (lore.c).
+1. Complete turn reports (report.c, display.c, summary.c): resolve inventory/skill names via `World.ItemName`/`World.SkillName`, add Market Report, Pending Trades, and Ship Report sections, plus ASCII maps (map.c) and lore sheets (lore.c).
 2. Olympia Times (times.c).
 3. Full player onboarding (add.c, expanding the minimal `add-player` added in Phase 4) and GM utilities (gm.c).
 
