@@ -164,11 +164,30 @@ var useTable = map[id.EntityID]useEntry{
 	2839: {start: startSaveQuick, finish: finishSaveQuick},
 	2840: {start: startUseCombatSpell},
 	2841: {start: startCreateDirtGolem, finish: finishCreateDirtGolem},
-	// Scrying [2900]
+	// Scrying [2900] (olympia/scry.c)
+	2901: {defaultWait: 7, start: startScryRegion, finish: finishScryRegion},
+	2930: {defaultWait: 3, start: startShroudRegion, finish: finishShroudRegion},
+	2931: {defaultWait: 3, start: startDispelRegion, finish: finishDispelRegion},
 	2932: {start: startWriteSpell, finish: finishWriteSpell},
+	2933: {defaultWait: 10, start: startBarLoc, finish: finishBarLoc},
+	2934: {defaultWait: 7, start: startUnbarLoc, finish: finishUnbarLoc},
+	2935: {defaultWait: 10, start: startLocateChar, finish: finishLocateChar},
+	2936: {defaultWait: 7, start: startDetectScry, finish: finishDetectScry},
+	2937: {defaultWait: 7, start: startProjCast, finish: finishProjCast},
+	2938: {defaultWait: 7, start: startSaveProj, finish: finishSaveProj},
 	2940: {start: startUseCombatSpell},
-	// Gatecraft [3000]
+	// Gatecraft [3000] (olympia/gate.c)
+	3001: {defaultWait: 7, start: startDetectGates, finish: finishDetectGates},
+	3002: {defaultWait: 1, start: startJumpGate},
+	3030: {defaultWait: 1, start: startTeleport},
+	3031: {defaultWait: 7, start: startSealGate, finish: finishSealGate},
+	3032: {defaultWait: 7, start: startUnsealGate, finish: finishUnsealGate},
+	3033: {defaultWait: 7, start: startNotifyUnseal, finish: finishNotifyUnseal},
+	3034: {defaultWait: 7, start: startRemSeal, finish: finishRemSeal},
+	3035: {defaultWait: 7, start: startRevealKey, finish: finishRevealKey},
+	3036: {defaultWait: 7, start: startNotifyJump, finish: finishNotifyJump},
 	3037: {start: startWriteSpell, finish: finishWriteSpell},
+	3038: {defaultWait: 1, start: startReverseJump},
 	3039: {start: startUseCombatSpell},
 	// Artifact construction [3100] (olympia/art.c)
 	3101: {start: startDetectArts, finish: finishDetectArts},
@@ -262,6 +281,7 @@ var useTable = map[id.EntityID]useEntry{
 	2733: {start: startCheck(convertCheck), finish: finishConvertSoldiers(ItemNinja)},
 	// Church of Ham [2400]
 	2434: {start: startRevealVision, finish: finishRevealVision},
+	2436: {defaultWait: 3, start: startShroudRegion, finish: finishShroudRegion},
 	// Basic religion [3500] (olympia/use.c:287-301)
 	3501: {start: startHeal, finish: finishHeal},
 	3502: {start: startLastRites, finish: finishLastRites},
@@ -634,6 +654,12 @@ func useItem(ctx *sim.Context, item id.EntityID) (int, bool) {
 		return useWeightlessnessPotion(ctx, item)
 	case UseKeyFieryPotion:
 		return useFieryPotion(ctx, item)
+	case UseKeyProjCast:
+		if inSafeNow(ctx.World, ctx.Who) {
+			e.Emit(ctx.Who, model.EventSkill, "use_safe_haven", "Magic may not be used in safe havens.", nil)
+			return 0, false
+		}
+		return useProjCastPotion(ctx, item)
 	case UseKeyQuickCast:
 		if inSafeNow(ctx.World, ctx.Who) {
 			e.Emit(ctx.Who, model.EventSkill, "use_safe_haven", "Magic may not be used in safe havens.", nil)

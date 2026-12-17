@@ -215,6 +215,7 @@ func useArtOrb(ctx *sim.Context, item id.EntityID, a *model.Artifact) (int, bool
 		return 0, artFail(ctx, "art_hums", fmt.Sprintf("%s hums briefly but nothing happens.", entityName(w, item)))
 	}
 	emitVision(ctx, "art_orb_vision", where)
+	alertPalantirScry(ctx.Engine, ctx.Who, where)
 	spendCharge(ctx, item)
 	return 0, true
 }

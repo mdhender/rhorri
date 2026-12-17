@@ -407,12 +407,21 @@ func (w *World) appendProvinceExit(who, where, dest id.EntityID, dir model.Direc
 		}
 	}
 
-	if de.Loc != nil && de.Loc.Barrier > 0 && dir != model.DirOut {
+	if w.HasLocBarrier(dest) && dir != model.DirOut {
 		v.Impassable = true
 		v.MagicBarrier = true
 	}
 
 	*out = append(*out, v)
+}
+
+// HasLocBarrier reports whether loc currently has an active magical barrier
+// (either legacy Loc.Barrier or EffectMagicBarrier) (olympia/oly.h:loc_barrier).
+func (w *World) HasLocBarrier(loc id.EntityID) bool {
+	if de, ok := w.Get(loc); ok && de.Loc != nil && de.Loc.Barrier > 0 {
+		return true
+	}
+	return w.GetEffect(loc, model.EffectMagicBarrier, 0) > 0
 }
 
 func (w *World) appendRoadExits(who, where id.EntityID, out *[]ExitView) {
@@ -452,6 +461,10 @@ func (w *World) appendRoadExits(who, where id.EntityID, out *[]ExitView) {
 		}
 		if we.Subkind == model.SubOcean || de.Subkind == model.SubOcean {
 			v.Water = true
+		}
+		if w.HasLocBarrier(dest) {
+			v.Impassable = true
+			v.MagicBarrier = true
 		}
 		*out = append(*out, v)
 	}

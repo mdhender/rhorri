@@ -64,6 +64,7 @@ func incrementStoneRingAura(e *sim.Engine) {
 func monthlyMagicHook(e *sim.Engine) {
 	incrementCurrentAura(e)
 	decrementAbilityShroud(e.World)
+	decrementRegionShroud(e)
 	decrementMeditationHinder(e.World)
 	hideMageDecay(e.World)
 	ghostWarriorDecay(e)

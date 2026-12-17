@@ -18,6 +18,27 @@ func registerEffectTickers(e *sim.Engine) {
 	e.OnEffectTick(model.EffectKillDirtGolem, tickGolem(ItemDirtGolem, "dirt golem"))
 	e.OnEffectTick(model.EffectKillFleshGolem, tickGolem(ItemFleshGolem, "flesh golem"))
 	e.OnEffectTick(model.EffectTapWound, tickTapWound)
+	e.OnEffectTick(model.EffectMagicBarrier, tickMagicBarrier)
+}
+
+// tickMagicBarrier emits dissipation when a magical barrier expires and adds
+// the four-month barrier inhibition effect (120 days).
+//
+// INTENT: olympia/effect.c:update_effects silently expires ef_magic_barrier
+// without adding ef_inhibit_barrier; doc/r.texi "Create magical barrier [2933]"
+// states that when a magical barrier dissipates, lingering effects prevent
+// another barrier on the same location for four months.
+func tickMagicBarrier(e *sim.Engine, owner id.EntityID, ef *model.Effect) world.EffectTick {
+	if ef.Days <= 1 {
+		w := e.World
+		for _, cid := range w.AllCharsIn(owner) {
+			e.Emit(cid, model.EventSkill, "barrier_dissipated",
+				"The barrier over "+entityName(w, owner)+" has dissipated.",
+				map[string]any{"where": owner.Code()})
+		}
+		_ = w.AddEffect(owner, model.Effect{Type: model.EffectInhibitBarrier, Days: inhibitBarrierDays, Data: 1})
+	}
+	return world.EffectCountdown
 }
 
 // tickTapWound inflicts the delayed wound from Tap health for aura [2832] on
