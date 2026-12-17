@@ -90,10 +90,10 @@ func isPassable(ex *world.ExitView, allowWater, allowFly bool) bool {
 	if allowFly {
 		return true
 	}
-	if ex.Impassable {
-		return false
+	if ex.Water {
+		return allowWater
 	}
-	if ex.Water && !allowWater {
+	if ex.Impassable {
 		return false
 	}
 	return true
@@ -334,6 +334,14 @@ func cmdSailStart(ctx *Context) (int, bool) {
 			map[string]any{"required": reqCrew, "have": haveCrew})
 		return 0, false
 	}
+	if capLimit := ShipCapacity(ship); capLimit > 0 {
+		if load := ShipWeight(w, shipID); load > capLimit {
+			ctx.Engine.emit(ctx.Who, model.EventMove, "sail_overloaded",
+				fmt.Sprintf("Ship is overloaded (%d/%d weight).", load, capLimit),
+				map[string]any{"weight": load, "capacity": capLimit})
+			return 0, false
+		}
+	}
 
 	shipWhere := w.Subloc(shipID)
 	ex, reason := resolveExit(w, ctx.Who, shipWhere, ctx.Args[0], true, false)
@@ -355,13 +363,14 @@ func cmdSailStart(ctx *Context) (int, bool) {
 	if days < 1 {
 		days = 1
 	}
-	if ship.Subloc != nil && ship.Subloc.Ship != nil && ship.Subloc.Ship.Sails > 0 && days > 2 {
-		// Bonus speed from extra sails (capped at -2 days, min 2).
-		bonus := ship.Subloc.Ship.Sails / 2
-		if bonus > 2 {
-			bonus = 2
+	if ship.Subloc != nil && ship.Subloc.Ship != nil && ship.Subloc.Ship.Hulls > 0 && days > 2 {
+		s := ship.Subloc.Ship
+		// Bonus speed from sails and rowing ports relative to hull count (capped at -2 days, min 2).
+		propulsion := (s.Sails + s.Ports) / s.Hulls
+		if propulsion > 2 {
+			propulsion = 2
 		}
-		days -= bonus
+		days -= propulsion
 		if days < 2 {
 			days = 2
 		}
@@ -428,7 +437,8 @@ func shipRequiredCrew(ship *model.Entity) int {
 		return 8
 	case model.SubShip:
 		if ship.Subloc != nil && ship.Subloc.Ship != nil && ship.Subloc.Ship.Hulls > 0 {
-			return ship.Subloc.Ship.Hulls
+			s := ship.Subloc.Ship
+			return max(1, s.Hulls+s.Sails+s.Ports)
 		}
 		return 1
 	default:
