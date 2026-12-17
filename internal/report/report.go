@@ -12,6 +12,7 @@ import (
 
 	"rhorri/internal/id"
 	"rhorri/internal/model"
+	"rhorri/internal/orders"
 	"rhorri/internal/world"
 )
 
@@ -34,8 +35,9 @@ func RenderPlayerReport(w *world.World, playerID id.EntityID, turn int) (string,
 	if name == "" {
 		name = "Unnamed Faction"
 	}
+	gt := model.GameTime{Turn: turn}
 	fmt.Fprintf(&b, "Olympia: TAG Turn Report — %s %s\n", name, playerID.Bracketed())
-	fmt.Fprintf(&b, "Turn %d (Game %d)\n", turn, w.System.GameNumber)
+	fmt.Fprintf(&b, "Turn %d — %s, Year %d (Game %d)\n", turn, gt.MonthName(), gt.Year(), w.System.GameNumber)
 	fmt.Fprintf(&b, "Noble Points: %d\n", pe.Player.NoblePoints)
 	if pe.Player.Nation != id.Zero {
 		if nat, ok := w.Get(pe.Player.Nation); ok {
@@ -105,6 +107,13 @@ func RenderPlayerReport(w *world.World, playerID id.EntityID, turn int) (string,
 			}
 		}
 		fmt.Fprintf(&b, "  Health: %d  Loyalty: %s-%d\n", u.Char.Health, u.Char.LoyaltyKind, u.Char.LoyaltyRate)
+		if parent := w.StackParent(u.ID); parent != id.Zero {
+			if u.Char.Prisoner {
+				fmt.Fprintf(&b, "  Status: Prisoner of %s\n", parent.Bracketed())
+			} else {
+				fmt.Fprintf(&b, "  Status: Stacked under %s\n", parent.Bracketed())
+			}
+		}
 		if len(u.Items) > 0 {
 			b.WriteString("  Inventory:\n")
 			for _, it := range u.Items {
@@ -125,6 +134,12 @@ func RenderPlayerReport(w *world.World, playerID id.EntityID, turn int) (string,
 			b.WriteString("  Log:\n")
 			for _, ev := range evs {
 				fmt.Fprintf(&b, "    %2d: %s\n", ev.Day, ev.Message)
+			}
+		}
+		if pending := orders.UnitOrders(w, playerID, uid); len(pending) > 0 {
+			b.WriteString("  Pending Orders:\n")
+			for _, line := range pending {
+				fmt.Fprintf(&b, "    %s\n", line)
 			}
 		}
 	}
@@ -152,6 +167,38 @@ func RenderPlayerReport(w *world.World, playerID id.EntityID, turn int) (string,
 					dirLabel = "road"
 				}
 				fmt.Fprintf(&b, "    %-5s -> %s %s (%d days)\n", dirLabel, destName, ex.Destination.Bracketed(), ex.Distance)
+			}
+			var sublocs, chars []id.EntityID
+			for _, childID := range le.Here {
+				ce, ok := w.Get(childID)
+				if !ok {
+					continue
+				}
+				switch ce.Kind {
+				case model.KindLoc, model.KindShip:
+					if ce.Loc != nil && ce.Loc.Hidden && !w.IsKnown(playerID, childID) {
+						continue
+					}
+					sublocs = append(sublocs, childID)
+				case model.KindChar:
+					chars = append(chars, childID)
+				}
+			}
+			id.Sort(sublocs)
+			id.Sort(chars)
+			if len(sublocs) > 0 {
+				b.WriteString("    Sublocations:\n")
+				for _, sid := range sublocs {
+					se, _ := w.Get(sid)
+					fmt.Fprintf(&b, "      %s %s (%s)\n", se.Name, sid.Bracketed(), se.Subkind)
+				}
+			}
+			if len(chars) > 0 {
+				b.WriteString("    Seen Here:\n")
+				for _, cid := range chars {
+					ce, _ := w.Get(cid)
+					fmt.Fprintf(&b, "      %s %s\n", ce.Name, cid.Bracketed())
+				}
 			}
 		}
 	}
