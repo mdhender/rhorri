@@ -169,7 +169,11 @@ func parseFile(path string) ([]*model.Entity, error) {
 		if strings.HasPrefix(trimmed, "#") {
 			continue
 		}
+		// Keys are separated from values by a space or a tab (e.g. " rq\t11 10 0").
 		key, val, _ := strings.Cut(trimmed, " ")
+		if k, v, ok := strings.Cut(trimmed, "\t"); ok && len(k) < len(key) {
+			key, val = k, v
+		}
 		val = strings.TrimSpace(val)
 
 		switch section {
