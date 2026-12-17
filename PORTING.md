@@ -18,11 +18,12 @@ structs instead of C's monolithic struct box.
 
 # Proposed Package Layout
 
-* cmd/rhorri/ — CLI built with ff/v4 (init, mapgen, add-player, eat-orders, run-turn, report, check)
+* cmd/rhorri/ — CLI built with ff/v4 (version, mapgen, add-player, eat-orders, run-turn, report, check)
 * internal/id/ — EntityID and Olympia box-code codec (code.c)
 * internal/rng/ — PCG wrapper + state serialization
 * internal/model/ — Core entity types, enums (Kind, Subkind, terrain, items, skills, nations, flags, effects)
-* internal/store/ — JSON flat-file loader/saver + static game data definitions (tag/new/ equivalents)
+* internal/catalog/ — Embedded static game definitions (items, skills, nations, terrain rules derived from tag/new/)
+* internal/store/ — JSON flat-file loader/saver with atomic writes
 * internal/world/ — World container, indexing, stacking/containment helpers, integrity checker (check.c)
 * internal/mapgen/ — Map & island generation (mapgen.c, island.c) + world seeding (seed.c)
 * internal/orders/ — Order parser, validation, queueing, wait conditions (input.c, eat.c, order.c)
@@ -65,15 +66,16 @@ Stand up an end-to-end minimal turn (eat-orders → run-turn → report):
 
 ## Phase 4 — Economy, Production & Construction
 
-1. City markets and trading (buy.c, trading.c).
-2. Resource production and crafting (produce.c, make.c, mining.c).
-3. Building and shipcrafting (build.c, shipcraft.c): castles, towers, temples, inns, mines, custom ships (hulls/keels/sails), repair, and decay.
+1. Engine prep: add turn-lifecycle hooks on `sim.Engine` (`PreMonth`, `DailyStart`, `AutoAttack` at priority 3, `DailyEnd`, `PostMonth`), add dedicated `Target`/`Data` fields to `model.Command` (avoiding `UseSkill` overloading), unify static catalog item/skill lookup, and add a minimal `rhorri add-player` CLI command for end-to-end playtesting.
+2. City markets and trading (buy.c, trading.c), including wiring initial market turnover (`update_markets` / `do_production`) into `mapgen.SeedCities`.
+3. Resource production and crafting (produce.c, make.c, mining.c).
+4. Building and shipcrafting (build.c, shipcraft.c): castles, towers, temples, inns, mines, custom ships (hulls/keels/sails), repair, and decay.
 
 ## Phase 5 — Combat, Garrisons & Death
 
 1. Combat engine (combat.c): formations, missile/melee rounds, fortifications, morale/break, capture/prisoners, loot, pillage/raze.
-2. Garrisons, patrols, and province ownership/taxes (garr.c).
-3. Death, bodies, Hades/lost souls, and noble reformation (kill.c, hades.c).
+2. Garrisons, patrols, and province ownership/taxes (garr.c), plus upgrading `chargeMaintenance` to include castle/garrison pay and loyalty shifts.
+3. Death, bodies, Hades/lost souls, and noble reformation (kill.c, hades.c), plus ship sinking (`sink_ship`) and building collapse (`building_collapses`) when structural damage reaches 100%.
 
 ## Phase 6 — Skills, Magic & TAG-Specific Systems
 
@@ -89,13 +91,13 @@ Port in self-contained vertical slices behind the skill dispatch framework (use.
 
 ## Phase 7 — NPCs & World Life
 
-1. Monster/NPC AI (npc.c, savage.c, adv.c): wandering beasts, savages, city guards, undead/demon lords, Faery/Hades denizens.
+1. Monster/NPC AI (npc.c, savage.c, adv.c): wandering beasts, savages, city guards, undead/demon lords, Faery/Hades denizens, including wiring initial AI order queueing (`do_npc_orders`) into `mapgen.SeedOrcs`.
 
 ## Phase 8 — Full Reporting, Administration & Polish
 
 1. Complete turn reports (report.c, display.c, summary.c), ASCII maps (map.c), and lore sheets (lore.c).
 2. Olympia Times (times.c).
-3. Player onboarding (add.c) and GM utilities (gm.c).
+3. Full player onboarding (add.c, expanding the minimal `add-player` added in Phase 4) and GM utilities (gm.c).
 
 # Verification Strategy (Without Byte-for-Byte C Matching)
 
@@ -108,6 +110,6 @@ Since we are not comparing raw output against C goldens, confidence comes from f
 
 # Tools and Helpers
 
-> **Note (Phases 3–5):** Once the `World`, `orders`, and `sim` APIs stabilize, evaluate whether multi-turn scenario tests are best served by a small typed Go fluent builder (paired with plain-text order blocks) or by embedding a Starlark interpreter (`go.starlark.net`), which could also double as a scriptable GM/immediate-mode console.
+- **Scenario testing (Phases 4–7):** Use a small typed Go fluent scenario builder paired with plain-text `begin/unit/end` order blocks rather than embedding a scripting interpreter. Revisit Starlark (`go.starlark.net`) only if a scriptable GM/immediate-mode console is desired in Phase 8.
 
 
