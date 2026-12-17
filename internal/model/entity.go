@@ -173,6 +173,8 @@ type Character struct {
 	Missile            int           `json:"missile,omitempty"`
 	Religion           *CharReligion `json:"religion,omitempty"`
 	Pay                int           `json:"pay,omitempty"`
+	FreshHire          bool          `json:"fresh_hire,omitempty"` // skip loyalty decay this turn
+	NewLord            bool          `json:"new_lord,omitempty"`   // switched employers this turn
 }
 
 // LocControl holds entry closure and fee rules for a location or sublocation.
@@ -399,6 +401,7 @@ type Misc struct {
 	NPCDir         Direction     `json:"npc_dir,omitempty"`
 	MineDelay      int           `json:"mine_delay,omitempty"`
 	CmdAllow       string        `json:"cmd_allow,omitempty"`
+	OpiumDouble    bool          `json:"opium_double,omitempty"`
 }
 
 // Command holds an in-progress order on a unit (struct command).

@@ -13,6 +13,12 @@ import (
 	"rhorri/internal/world"
 )
 
+// ResolveExit finds a matching ExitView from where for arg (direction name,
+// destination EntityID, or road EntityID) (olympia/move.c:parse_exit_dir).
+func ResolveExit(w *world.World, who, where id.EntityID, arg string, allowWater, allowFly bool) (*world.ExitView, string) {
+	return resolveExit(w, who, where, arg, allowWater, allowFly)
+}
+
 // resolveExit finds a matching ExitView from where for arg (direction name,
 // destination EntityID, or road EntityID) (olympia/move.c:parse_exit_dir).
 func resolveExit(w *world.World, who, where id.EntityID, arg string, allowWater, allowFly bool) (*world.ExitView, string) {
@@ -109,6 +115,18 @@ func exitBlockedReason(ex *world.ExitView) string {
 	return fmt.Sprintf("The route to %s is impassable.", ex.Destination)
 }
 
+// Smuggling skill IDs used when checking entrance fees (olympia/move.c).
+const (
+	skillSmuggleGoods id.EntityID = 1830
+	skillSmuggleMen   id.EntityID = 1831
+)
+
+// canSneak reports whether who can sneak unseen past a province border or fee
+// (olympia/move.c:can_sneak).
+func canSneak(w *world.World, who, dest id.EntityID) bool {
+	return w.CharReallyHidden(who) && w.Province(dest) == dest
+}
+
 func checkEntryAdmission(w *world.World, who, dest id.EntityID) (bool, string) {
 	de, ok := w.Get(dest)
 	if !ok {
@@ -122,11 +140,242 @@ func checkEntryAdmission(w *world.World, who, dest id.EntityID) (bool, string) {
 	}
 	if de.Loc != nil && de.Loc.Control != nil && de.Loc.Control.Closed {
 		owner := w.BuildingOwner(dest)
-		if owner != id.Zero && !w.WillAdmit(owner, who, dest) {
+		if owner != id.Zero && !w.WillAdmit(owner, who, dest) && !canSneak(w, who, dest) {
 			return false, fmt.Sprintf("%s is closed to entry.", dest)
 		}
 	}
 	return true, ""
+}
+
+// entranceFeeController returns the active fee control and fee recipient when
+// who enters dest from from, or (nil, id.Zero) if no entrance fee applies
+// (olympia/move.c:1335-1400).
+func (e *Engine) entranceFeeController(who, from, dest id.EntityID) (*model.LocControl, id.EntityID) {
+	w := e.World
+	de, ok := w.Get(dest)
+	if !ok {
+		return nil, id.Zero
+	}
+	if de.Subloc != nil && de.Subloc.Control != nil &&
+		!w.SomewhereInside(dest, from) &&
+		(de.Subloc.Control.Weight > 0 || de.Subloc.Control.Men > 0 || de.Subloc.Control.Nobles > 0) {
+		ruler := w.BuildingOwner(dest)
+		if ruler != id.Zero && !w.WillAdmit(ruler, who, dest) && !canSneak(w, who, dest) {
+			return de.Subloc.Control, ruler
+		}
+		return nil, id.Zero
+	}
+	if de.Loc != nil && de.Loc.Control != nil &&
+		(de.Loc.Control.Weight > 0 || de.Loc.Control.Men > 0 || de.Loc.Control.Nobles > 0) &&
+		!w.SomewhereInside(dest, from) &&
+		w.LocDepth(from) == model.DepthProvince {
+		// Find garrison ruler for province fees.
+		var garr id.EntityID
+		for _, child := range de.Here {
+			if ce, ok := w.Get(child); ok && ce.Subkind == model.SubGarrison {
+				garr = child
+				break
+			}
+		}
+		if garr == id.Zero {
+			return nil, id.Zero
+		}
+		ruler := garr
+		if ge, ok := w.Get(garr); ok && ge.Misc != nil && ge.Misc.GarrCastle != id.Zero {
+			if owner := w.BuildingOwner(ge.Misc.GarrCastle); owner != id.Zero {
+				ruler = owner
+			}
+		}
+		if !w.WillAdmit(ruler, who, dest) && (e.MayRuleHere == nil || !e.MayRuleHere(who, dest)) && !canSneak(w, who, dest) {
+			return de.Loc.Control, ruler
+		}
+	}
+	return nil, id.Zero
+}
+
+func (e *Engine) checkSmuggling(who id.EntityID, sk id.EntityID) bool {
+	w := e.World
+	if w.HasSkill(who, sk) != model.SkillKnown {
+		return false
+	}
+	chance := 50 + w.SkillExp(who, sk)
+	roll, err := w.System.RNG.Range(1, 100)
+	return err == nil && roll < chance
+}
+
+func (e *Engine) smuggleSavings(who id.EntityID, cost int, sk id.EntityID) int {
+	w := e.World
+	pct, err := w.System.RNG.Range(50, 100)
+	if err != nil {
+		return 0
+	}
+	reduce := (cost * pct) / 100
+	if reduce < 1 {
+		reduce = 1
+	}
+	if reduce > cost {
+		reduce = cost
+	}
+	w.AddSkillExp(who, sk)
+	return reduce
+}
+
+func (e *Engine) smuggleFine(cost int) int {
+	mult, err := e.World.System.RNG.Range(5, 13)
+	if err != nil {
+		return max(cost, 1)
+	}
+	fine := (cost * mult) / 8
+	if fine < 1 {
+		fine = 1
+	}
+	return fine
+}
+
+func (e *Engine) stackAllGold(who id.EntityID) int {
+	total := 0
+	for _, m := range e.World.StackMembers(who) {
+		total += e.World.HasItem(m, ItemGold)
+	}
+	return total
+}
+
+func (e *Engine) chargeStackGold(who id.EntityID, amount int) bool {
+	if amount <= 0 {
+		return true
+	}
+	if e.stackAllGold(who) < amount {
+		return false
+	}
+	rem := amount
+	for _, m := range e.World.StackMembers(who) {
+		if rem <= 0 {
+			break
+		}
+		have := e.World.HasItem(m, ItemGold)
+		if have > 0 {
+			take := min(have, rem)
+			e.World.SubItem(m, ItemGold, take)
+			rem -= take
+		}
+	}
+	return true
+}
+
+func (e *Engine) paySmuggleFine(ctx *Context, fine int, ruler id.EntityID) bool {
+	w := e.World
+	total := e.stackAllGold(ctx.Who)
+	if total < fine {
+		if total > 0 {
+			_ = e.chargeStackGold(ctx.Who, total)
+			_ = w.AddItem(ruler, ItemGold, total)
+		}
+		e.emit(ctx.Who, model.EventMove, "smuggle_caught_unpaid",
+			fmt.Sprintf("Caught smuggling and fined %d gold; could not pay full fine and turned away.", fine),
+			map[string]any{"fine": fine, "paid": total})
+		return false
+	}
+	_ = e.chargeStackGold(ctx.Who, fine)
+	_ = w.AddItem(ruler, ItemGold, fine)
+	e.emit(ctx.Who, model.EventMove, "smuggle_caught_fined",
+		fmt.Sprintf("Caught smuggling, fined %d gold, and detained for questioning for 3 days.", fine),
+		map[string]any{"fine": fine})
+	if pl := w.Player(ctx.Who); pl != id.Zero {
+		_ = orders.PrependOrder(w, pl, ctx.Who, "wait time 3")
+	}
+	return true
+}
+
+// checkEntranceFees evaluates entrance tariffs and smuggling attempts
+// (olympia/move.c:calc_entrance_fee, charge_entrance_fees).
+func (e *Engine) checkEntranceFees(ctx *Context, from, dest id.EntityID) bool {
+	ctrl, ruler := e.entranceFeeController(ctx.Who, from, dest)
+	if ctrl == nil || ruler == id.Zero {
+		return true
+	}
+	w := e.World
+	we, ok := w.Get(ctx.Who)
+	if !ok || we.Char == nil {
+		return true
+	}
+	if we.Char.Pay <= 0 {
+		e.emit(ctx.Who, model.EventMove, "move_fee_refused",
+			fmt.Sprintf("%s is charging for entrance and you are not willing to pay.", dest),
+			map[string]any{"dest": dest.Code()})
+		return false
+	}
+
+	applySmuggle := func(cost int, ef model.EffectType, sk id.EntityID, label string) (int, bool) {
+		if cost <= 0 || w.GetEffect(ctx.Who, ef, 0) == 0 {
+			return cost, true
+		}
+		if e.checkSmuggling(ctx.Who, sk) {
+			reduce := e.smuggleSavings(ctx.Who, cost, sk)
+			if reduce > 0 {
+				e.emit(ctx.Who, model.EventMove, "smuggle_success",
+					fmt.Sprintf("Smuggled %d gold worth of %s unseen through the gates.", reduce, label),
+					map[string]any{"saved": reduce, "kind": label})
+			}
+			return cost - reduce, true
+		}
+		if roll, err := w.System.RNG.Range(1, 4); err == nil && roll == 1 {
+			// INTENT: olympia/move.c:815,851 pass w_cost instead of m_cost /
+			// n_cost to smuggle_fine when caught smuggling men or nobles; each
+			// category's fine is based on its own tariff cost (r.texi
+			// "Smuggle Men [1831]").
+			fine := e.smuggleFine(cost)
+			if !e.paySmuggleFine(ctx, fine, ruler) {
+				return -1, false
+			}
+		}
+		return cost, true
+	}
+
+	wCost, mCost, nCost := 0, 0, 0
+	if ctrl.Weight > 0 {
+		wt := w.StackWeights(ctx.Who)
+		wCost = (ctrl.Weight * wt.LandWeight) / 1000
+		var ok bool
+		if wCost, ok = applySmuggle(wCost, model.EffectSmuggleGoods, skillSmuggleGoods, "goods"); !ok {
+			return false
+		}
+	}
+	if ctrl.Men > 0 {
+		mCost = (ctrl.Men * w.CountStackAny(ctx.Who)) / 100
+		var ok bool
+		if mCost, ok = applySmuggle(mCost, model.EffectSmuggleMen, skillSmuggleMen, "men"); !ok {
+			return false
+		}
+	}
+	if ctrl.Nobles > 0 {
+		nCost = ctrl.Nobles * len(w.StackMembers(ctx.Who))
+		var ok bool
+		if nCost, ok = applySmuggle(nCost, model.EffectSmuggleMen, skillSmuggleMen, "nobles"); !ok {
+			return false
+		}
+	}
+
+	total := wCost + mCost + nCost
+	if total <= 0 {
+		return true
+	}
+	if we.Char.Pay < total {
+		e.emit(ctx.Who, model.EventMove, "move_fee_refused",
+			fmt.Sprintf("Refused to pay %d gold to enter %s, so you are turned away.", total, dest),
+			map[string]any{"dest": dest.Code(), "cost": total})
+		return false
+	}
+	if !e.chargeStackGold(ctx.Who, total) {
+		e.emit(ctx.Who, model.EventMove, "move_fee_unaffordable",
+			fmt.Sprintf("Can't afford %d gold in fees to enter %s, so you are turned away.", total, dest),
+			map[string]any{"dest": dest.Code(), "cost": total})
+		return false
+	}
+	_ = w.AddItem(ruler, ItemGold, total)
+	e.emitTarget(ctx.Who, ruler, model.EventMove, "move_fee_paid",
+		fmt.Sprintf("Paid %d gold in entrance fees to enter %s.", total, dest),
+		map[string]any{"dest": dest.Code(), "cost": total})
+	return true
 }
 
 // cmdMoveStart begins a land MOVE order (olympia/move.c:v_move).
@@ -170,6 +419,9 @@ func startCharMove(ctx *Context, flying bool) (int, bool) {
 	}
 	if ok, msg := checkEntryAdmission(w, ctx.Who, ex.Destination); !ok {
 		ctx.Engine.emit(ctx.Who, model.EventMove, "move_refused", msg, nil)
+		return 0, false
+	}
+	if !ctx.Engine.checkEntranceFees(ctx, where, ex.Destination) {
 		return 0, false
 	}
 
@@ -263,6 +515,7 @@ func completeCharMove(ctx *Context, from, dest id.EntityID, flying bool) {
 		}
 		w.TouchLoc(m)
 	}
+	w.ClearContacts(ctx.Who)
 	ctx.Engine.emit(ctx.Who, model.EventMove, "move_arrive",
 		fmt.Sprintf("Arrived at %s.", dest),
 		map[string]any{"from": from.Code(), "to": dest.Code()})

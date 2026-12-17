@@ -91,6 +91,9 @@ func (w *World) Nation(who id.EntityID) id.EntityID {
 		if ne, ok := w.Get(nid); ok && ne.Kind == model.KindNation {
 			return nid
 		}
+		if w.NationDef(nid) != nil {
+			return nid
+		}
 	}
 	pl := w.Player(who)
 	if w.IsRealNPC(pl) && e.Misc != nil && e.Misc.OldLord != id.Zero {
@@ -398,14 +401,20 @@ func (w *World) IsDefend(who, targ id.EntityID) bool {
 		}
 	}
 	if whoPl != id.Zero && whoPl == targPl && whoPl != w.System.IndepPlayer {
+		// Conceal faction [1205] prevents automatic same-faction defense
+		// (olympia/perm.c:599, doc/r.texi "Conceal faction [1205]").
+		if w.HasSkill(who, id.EntityID(1205)) == model.SkillKnown {
+			return false
+		}
 		return true
 	}
 	return false
 }
 
 // UnitDeserts transfers character who to a new player (or System.DesertedPlayer
-// if toPlayer == id.Zero), recording Misc.OldLord, clearing attitudes, and
-// setting the new loyalty kind and rate (olympia/swear.c:unit_deserts).
+// if toPlayer == id.Zero), recording Misc.OldLord, clearing attitudes,
+// handling stack/prisoner status, and setting the new loyalty kind and rate
+// (olympia/swear.c:unit_deserts).
 func (w *World) UnitDeserts(who, toPlayer id.EntityID, loyKind model.LoyaltyKind, loyRate int) error {
 	e, ok := w.Get(who)
 	if !ok || e.Kind != model.KindChar || e.Char == nil {
@@ -422,11 +431,19 @@ func (w *World) UnitDeserts(who, toPlayer id.EntityID, loyKind model.LoyaltyKind
 		e.Misc.OldLord = oldPl
 		w.ClearAllAttitudes(who)
 	}
+	// If a prisoner deserts to their captor's faction, clear the prisoner bit
+	// in place; otherwise extract non-prisoners from their current stack.
+	if toPlayer != id.Zero && w.IsPrisoner(who) && w.Player(w.StackParent(who)) == w.Player(toPlayer) {
+		e.Char.Prisoner = false
+	} else if !w.IsPrisoner(who) && w.StackParent(who) != id.Zero {
+		_ = w.ExtractStackedUnit(who)
+	}
 	if err := w.SetLord(who, toPlayer); err != nil {
 		return err
 	}
 	e.Char.LoyaltyKind = loyKind
 	e.Char.LoyaltyRate = loyRate
+	e.Char.NewLord = true
 	w.TouchLoc(who)
 	return nil
 }

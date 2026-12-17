@@ -417,3 +417,155 @@ func (w *World) CountManItems(who id.EntityID) int {
 	}
 	return sum
 }
+
+// Item IDs ignored by stealth "alone" checks (olympia/u.c:count_any_real).
+const (
+	itemNinjaID      id.EntityID = 29
+	itemAngelID      id.EntityID = 30
+	itemDirtGolemID  id.EntityID = 311
+	itemFleshGolemID id.EntityID = 312
+	itemIronGolemID  id.EntityID = 313
+)
+
+// CountAnyReal counts who (1 unless garrison) plus all man and fighter items
+// carried by who, optionally ignoring ninjas and angels/golems
+// (olympia/u.c:count_any_real).
+func (w *World) CountAnyReal(who id.EntityID, ignoreNinjas, ignoreAngels bool) int {
+	e, ok := w.Get(who)
+	if !ok || e.Kind != model.KindChar {
+		return 0
+	}
+	sum := 1
+	if e.Subkind == model.SubGarrison {
+		sum = 0
+	}
+	for _, entry := range e.Items {
+		if entry.Qty <= 0 {
+			continue
+		}
+		if ignoreNinjas && entry.Item == itemNinjaID {
+			continue
+		}
+		if ignoreAngels && (entry.Item == itemAngelID ||
+			entry.Item == itemDirtGolemID ||
+			entry.Item == itemFleshGolemID ||
+			entry.Item == itemIronGolemID) {
+			continue
+		}
+		it := w.ItemDef(entry.Item)
+		if it != nil && (it.IsManItem || it.Attack > 0 || it.Defense > 0 || it.Missile > 0) {
+			sum += entry.Qty
+		}
+	}
+	return sum
+}
+
+// CountStackAny returns the total CountAnyReal across who and all characters
+// stacked beneath who, ignoring ninjas and angels/golems
+// (olympia/u.c:count_stack_any).
+func (w *World) CountStackAny(who id.EntityID) int {
+	sum := 0
+	for _, m := range w.StackMembers(who) {
+		sum += w.CountAnyReal(m, true, true)
+	}
+	return sum
+}
+
+// CharAloneStealth reports whether who is unstacked and carries no visible men
+// or fighters other than ninjas, angels, and golems
+// (olympia/oly.h:char_alone_stealth, doc/r.texi "Conceal self [1290]").
+func (w *World) CharAloneStealth(who id.EntityID) bool {
+	if w.StackParent(who) != id.Zero {
+		return false
+	}
+	return w.CountStackAny(who) == 1
+}
+
+// CharReallyHidden reports whether who is currently concealed from view
+// (olympia/oly.h:char_really_hidden).
+func (w *World) CharReallyHidden(who id.EntityID) bool {
+	e, ok := w.Get(who)
+	if !ok || e.Kind != model.KindChar || e.Char == nil || e.Char.Magic == nil {
+		return false
+	}
+	return e.Char.Magic.HideSelf && w.CharAloneStealth(who) && !w.IsPrisoner(who)
+}
+
+// Contacted reports whether a has contacted b (or b's player) or b has found a
+// via SEEK (olympia/u.c:contacted).
+func (w *World) Contacted(a, b id.EntityID) bool {
+	ae, ok := w.Get(a)
+	if !ok || ae.Kind != model.KindChar || ae.Char == nil {
+		return false
+	}
+	if slices.Contains(ae.Char.Contact, b) {
+		return true
+	}
+	if pl := w.Player(b); pl != id.Zero && slices.Contains(ae.Char.Contact, pl) {
+		return true
+	}
+	return false
+}
+
+// AddContact records that a has contacted b (or b has spotted a)
+// (olympia/stealth.c:add_contact).
+func (w *World) AddContact(a, b id.EntityID) {
+	ae, ok := w.Get(a)
+	if !ok || ae.Kind != model.KindChar || ae.Char == nil || b == id.Zero {
+		return
+	}
+	if !slices.Contains(ae.Char.Contact, b) {
+		ae.Char.Contact = append(ae.Char.Contact, b)
+		id.Sort(ae.Char.Contact)
+	}
+}
+
+// ClearContacts clears the contact lists of stack and every character stacked
+// beneath stack (olympia/stealth.c:clear_contacts).
+func (w *World) ClearContacts(stack id.EntityID) {
+	for _, m := range w.StackMembers(stack) {
+		if me, ok := w.Get(m); ok && me.Char != nil {
+			me.Char.Contact = nil
+		}
+	}
+}
+
+// CharHere reports whether who can see target in the same sublocation
+// (olympia/u.c:char_here).
+func (w *World) CharHere(who, target id.EntityID) bool {
+	te, ok := w.Get(target)
+	if !ok || te.Kind != model.KindChar {
+		return false
+	}
+	if w.Subloc(who) != w.Subloc(target) {
+		return false
+	}
+	if w.CharReallyHidden(target) {
+		if pl := w.Player(who); pl != id.Zero && pl == w.Player(target) {
+			return true
+		}
+		return w.Contacted(target, who)
+	}
+	return true
+}
+
+// AddSkillExp increments who's experience in sk by one, at most once per turn,
+// only when who knows sk directly (olympia/use.c:add_skill_experience).
+func (w *World) AddSkillExp(who, sk id.EntityID) {
+	entry := w.GetSkillEntry(who, sk)
+	if entry == nil || entry.Know != model.SkillKnown || entry.ExpThisMonth {
+		return
+	}
+	entry.Experience++
+	entry.ExpThisMonth = true
+}
+
+// SkillExp returns who's raw experience count in sk, or 0 if not known
+// (skill_exp in olympia/oly.h).
+func (w *World) SkillExp(who, sk id.EntityID) int {
+	entry := w.GetSkillEntry(who, sk)
+	if entry == nil || entry.Know != model.SkillKnown {
+		return 0
+	}
+	return entry.Experience
+}

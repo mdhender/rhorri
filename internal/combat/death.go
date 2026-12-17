@@ -149,6 +149,15 @@ func KillChar(e *sim.Engine, who, inherit id.EntityID, status DeathStatus) {
 			oldPl)
 	}
 
+	// Return any NPC spawning cookie to its home location (olympia/kill.c:572).
+	if ent.Misc != nil && ent.Misc.NPCHome != id.Zero && ent.Misc.NPCCookie != id.Zero {
+		if _, ok := w.Get(ent.Misc.NPCHome); ok {
+			_ = w.AddItem(ent.Misc.NPCHome, ent.Misc.NPCCookie, 1)
+		}
+		ent.Misc.NPCHome = id.Zero
+		ent.Misc.NPCCookie = id.Zero
+	}
+
 	switch status {
 	case DeathBody:
 		convertToBody(w, oldPl, who, prov)

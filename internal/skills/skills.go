@@ -18,25 +18,60 @@ import (
 
 // Skill ids referred to by name (olympia/oly.h).
 const (
-	SkillShipcraft     id.EntityID = 1000
-	SkillCombat        id.EntityID = 1100
-	SkillConstruction  id.EntityID = 1400
-	SkillForestry      id.EntityID = 1600
-	SkillMining        id.EntityID = 1700
-	SkillTrading       id.EntityID = 1800
-	SkillRanger        id.EntityID = 1900
-	SkillArchery       id.EntityID = 1902
-	SkillAdvSorcery    id.EntityID = 3300
-	SkillPersonalFTTD  id.EntityID = 3403
-	SkillBasicReligion id.EntityID = 3500
+	SkillShipcraft      id.EntityID = 1000
+	SkillCombat         id.EntityID = 1100
+	SkillStealth        id.EntityID = 1200
+	SkillPettyThief     id.EntityID = 1201
+	SkillSpyInv         id.EntityID = 1202
+	SkillSpySkills      id.EntityID = 1203
+	SkillSpyLord        id.EntityID = 1204
+	SkillHideLord       id.EntityID = 1205
+	SkillFindRich       id.EntityID = 1230
+	SkillTorture        id.EntityID = 1231
+	SkillCloakTrade     id.EntityID = 1232
+	SkillSneakBuild     id.EntityID = 1233
+	SkillHideSelf       id.EntityID = 1290
+	SkillConcealNation  id.EntityID = 1291
+	SkillAssassinate    id.EntityID = 1292
+	SkillPersuasion     id.EntityID = 1300
+	SkillBribeNoble     id.EntityID = 1301
+	SkillRaiseMob       id.EntityID = 1302
+	SkillRallyMob       id.EntityID = 1303
+	SkillPersuadeOath   id.EntityID = 1330
+	SkillInciteMob      id.EntityID = 1331
+	SkillGrowPop        id.EntityID = 1390
+	SkillConstruction   id.EntityID = 1400
+	SkillForestry       id.EntityID = 1600
+	SkillImproveOpium   id.EntityID = 1631
+	SkillMining         id.EntityID = 1700
+	SkillTrading        id.EntityID = 1800
+	SkillIncreaseDemand id.EntityID = 1802
+	SkillDecreaseDemand id.EntityID = 1803
+	SkillIncreaseSupply id.EntityID = 1804
+	SkillDecreaseSupply id.EntityID = 1805
+	SkillSmuggleGoods   id.EntityID = 1830
+	SkillSmuggleMen     id.EntityID = 1831
+	SkillHideMoney      id.EntityID = 1890
+	SkillHideItem       id.EntityID = 1891
+	SkillRanger         id.EntityID = 1900
+	SkillSpotHidden     id.EntityID = 1901
+	SkillArchery        id.EntityID = 1902
+	SkillProtectNoble   id.EntityID = 1990
+	SkillAdvSorcery     id.EntityID = 3300
+	SkillPersonalFTTD   id.EntityID = 3403
+	SkillBasicReligion  id.EntityID = 3500
 )
 
 // Item ids referred to by name (olympia/oly.h).
 const (
 	ItemGold         id.EntityID = 1
+	ItemPeasant      id.EntityID = 10
 	ItemGhostWarrior id.EntityID = 18
+	ItemAngryPeasant id.EntityID = 23
 	ItemNinja        id.EntityID = 29
 	ItemAngel        id.EntityID = 30
+	ItemMobCookie    id.EntityID = 101
+	ItemPettyThief   id.EntityID = 294
 	ItemDirtGolem    id.EntityID = 311
 	ItemFleshGolem   id.EntityID = 312
 	ItemIronGolem    id.EntityID = 313
@@ -61,6 +96,19 @@ func Register(e *sim.Engine) {
 	e.Register(sim.CommandSpec{Name: "practice", Priority: 3, Start: cmdPracticeStart, Finish: cmdPracticeFinish})
 	e.Register(sim.CommandSpec{Name: "forget", Priority: 1, Start: cmdForget})
 	e.Register(sim.CommandSpec{Name: "guild", Priority: 3, Start: cmdGuildStart, Finish: cmdGuildFinish})
+	// Stealth & espionage commands (olympia/glob.c, olympia/stealth.c).
+	e.Register(sim.CommandSpec{Name: "hide", Priority: 3, Start: cmdHideStart, Finish: cmdHideFinish})
+	e.Register(sim.CommandSpec{Name: "sneak", Priority: 3, Start: cmdSneakStart, Finish: cmdSneakFinish})
+	e.Register(sim.CommandSpec{Name: "seek", Priority: 3, Poll: true, Start: cmdSeekStart, Finish: cmdSeekFinish})
+	e.Register(sim.CommandSpec{Name: "torture", Priority: 3, Start: cmdTortureStart, Finish: cmdTortureFinish})
+	// Persuasion & crowd control commands (olympia/glob.c, olympia/swear.c).
+	e.Register(sim.CommandSpec{Name: "bribe", Priority: 3, Start: cmdBribeStart, Finish: cmdBribeFinish})
+	e.Register(sim.CommandSpec{Name: "raise", Priority: 3, Start: cmdRaiseMobStart, Finish: cmdRaiseMobFinish})
+	e.Register(sim.CommandSpec{Name: "rally", Priority: 3, Start: cmdRallyMobStart, Finish: cmdRallyMobFinish})
+	// INTENT: olympia/glob.c:163 omits d_incite on the standalone "incite"
+	// command while olympia/use.c:121 wires both v_incite and d_incite; both
+	// are attached here so standalone INCITE completes like USE 1331.
+	e.Register(sim.CommandSpec{Name: "incite", Priority: 3, Start: cmdInciteMobStart, Finish: cmdInciteMobFinish})
 	e.OnPostMonth(resetMonthlyStudy)
 	registerEffectTickers(e)
 }

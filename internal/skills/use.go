@@ -21,8 +21,9 @@ import (
 // neither is a production skill: the noble works for the skill's use time
 // and receives one Skill.Produced item.
 type useEntry struct {
-	command string
-	prefix  []string
+	command     string
+	prefix      []string
+	defaultWait int // fallback wait days when catalog Skill.TimeToUse is 0
 
 	start     func(ctx *sim.Context) (int, bool)
 	finish    func(ctx *sim.Context) (bool, bool)
@@ -63,9 +64,26 @@ var useTable = map[id.EntityID]useEntry{
 	// Combat [1100]
 	1106: {start: useImplicit}, // weaponsmith
 	1194: {},                   // construct catapult
-	// Stealth [1200] and Persuasion [1300]
+	// Stealth [1200]
+	1201: {start: startPettyThief, finish: finishPettyThief},
+	1202: {start: startSpyInv, finish: finishSpyInv},
+	1203: {start: startSpySkills, finish: finishSpySkills},
+	1204: {start: startSpyLord, finish: finishSpyLord},
 	1205: {start: useImplicit}, // hide lord
+	1230: {start: startFindRich, finish: finishFindRich},
+	1231: bridge("torture"),
+	1233: bridge("sneak"),
+	1290: bridge("hide"),
+	1291: {start: startConcealNation, finish: finishConcealNation},
+	1292: {start: startAssassinate, finish: finishAssassinate},
+	// Persuasion [1300]
+	1301: bridge("bribe"),
+	1302: bridge("raise"),
+	1303: bridge("rally"),
 	1304: {start: useImplicit}, // train angry peasants
+	1330: {start: startPersuadeOath, finish: finishPersuadeOath},
+	1331: bridge("incite"),
+	1390: {start: startGrowPop, finish: finishGrowPop},
 	// Construction [1400]
 	1401: {}, // construct siege tower
 	1402: bridge("quarry"),
@@ -81,6 +99,7 @@ var useTable = map[id.EntityID]useEntry{
 	1603: bridge("collect", "yew"),
 	1604: {start: useImplicit}, // collect rare foliage
 	1605: {start: useImplicit}, // harvest opium
+	1631: {start: startImproveOpium, finish: finishImproveOpium},
 	// Mining [1700]
 	1701: bridge("mine", "iron"),
 	1702: bridge("mine", "gold"),
@@ -90,6 +109,15 @@ var useTable = map[id.EntityID]useEntry{
 	1791: bridge("shore", "iron"),
 	// Trading [1800]
 	1801: {}, // build wagons
+	1802: {start: startIncreaseDemand, finish: finishIncreaseDemand},
+	1803: {start: startDecreaseDemand, finish: finishDecreaseDemand},
+	1804: {start: startIncreaseSupply, finish: finishIncreaseSupply},
+	1805: {start: startDecreaseSupply, finish: finishDecreaseSupply},
+	1830: {defaultWait: 7, start: startSmuggleGoods, finish: finishSmuggleGoods},
+	1831: {defaultWait: 7, start: startSmuggleMen, finish: finishSmuggleMen},
+	1832: {start: useImplicit}, // avoid taxes
+	1890: {start: startHideMoney, finish: finishHideMoney},
+	1891: {start: startHideItem, finish: finishHideItem},
 	// Ranger [1900]
 	1930: bridge("catch"),
 	1931: bridge("make", strconv.Itoa(int(sim.ItemRidingHorse))),
@@ -196,7 +224,11 @@ func cmdUseStart(ctx *sim.Context) (int, bool) {
 		ctx.Cmd.Poll = spec.Poll
 		wait = useSpeedups(ctx, sk, wait, level)
 	case entry.start != nil:
-		ctx.Cmd.Wait = useSpeedups(ctx, sk, def.TimeToUse, level)
+		baseWait := def.TimeToUse
+		if baseWait == 0 && entry.defaultWait != 0 {
+			baseWait = entry.defaultWait
+		}
+		ctx.Cmd.Wait = useSpeedups(ctx, sk, baseWait, level)
 		if wait, ok = entry.start(ctx); !ok {
 			return 0, false
 		}
@@ -320,12 +352,7 @@ func cmdUseInterrupt(ctx *sim.Context) {
 // turn, and only when who knows the skill rather than using it from a
 // scroll or artifact (olympia/use.c:add_skill_experience).
 func addSkillExperience(ctx *sim.Context, sk id.EntityID) {
-	entry := ctx.World.GetSkillEntry(ctx.Who, sk)
-	if entry == nil || entry.ExpThisMonth {
-		return
-	}
-	entry.Experience++
-	entry.ExpThisMonth = true
+	ctx.World.AddSkillExp(ctx.Who, sk)
 }
 
 // useSpeedups shortens or lengthens a use time for experience, a follower's

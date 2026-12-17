@@ -962,7 +962,13 @@ func (e *Engine) menStarve(ch *model.Entity, have int) {
 func (e *Engine) loyaltyDecay() {
 	w := e.World
 	for _, ch := range w.ByKind(model.KindChar) {
-		if ch.Char == nil || w.IsNPC(ch.ID) {
+		if ch.Char == nil {
+			continue
+		}
+		fresh := ch.Char.FreshHire
+		ch.Char.FreshHire = false
+		ch.Char.NewLord = false
+		if w.IsNPC(ch.ID) || fresh {
 			continue
 		}
 		switch ch.Char.LoyaltyKind {
@@ -984,6 +990,58 @@ func (e *Engine) loyaltyDecay() {
 		case model.LoyFear:
 			if ch.Char.LoyaltyRate > 0 {
 				ch.Char.LoyaltyRate--
+			}
+		}
+	}
+}
+
+// AddCharDamage inflicts amount health damage on who, potentially killing who
+// or causing sickness (olympia/u.c:add_char_damage).
+func (e *Engine) AddCharDamage(who id.EntityID, amount int, inherit id.EntityID) {
+	if amount <= 0 {
+		return
+	}
+	w := e.World
+	ch, ok := w.Get(who)
+	if !ok || ch.Kind != model.KindChar || ch.Char == nil {
+		return
+	}
+	if ch.Char.Health == -1 {
+		if amount >= 50 && e.KillChar != nil {
+			e.KillChar(who, inherit)
+		}
+		return
+	}
+	if ch.Char.Health > 0 {
+		if amount > ch.Char.Health {
+			amount = ch.Char.Health
+		}
+		ch.Char.Health -= amount
+		e.emit(who, model.EventGeneral, "char_wounded",
+			fmt.Sprintf("%s is wounded. Health is now %d.", ch.Name, ch.Char.Health),
+			map[string]any{"health": ch.Char.Health, "damage": amount})
+	}
+	if ch.Char.Health <= 0 {
+		if e.KillChar != nil {
+			e.KillChar(who, inherit)
+		}
+		return
+	}
+	if !ch.Char.Sick {
+		hasImmunity := false
+		for _, it := range ch.Items {
+			if it.Qty > 0 {
+				if def := e.itemDef(it.Item); def != nil && def.Artifact != nil && def.Artifact.Type == model.ArtSickness {
+					hasImmunity = true
+					break
+				}
+			}
+		}
+		if !hasImmunity {
+			if roll, err := w.System.RNG.Range(1, 100); err == nil && roll > ch.Char.Health {
+				ch.Char.Sick = true
+				e.emit(who, model.EventGeneral, "char_sick",
+					fmt.Sprintf("%s has fallen ill.", ch.Name), nil)
 			}
 		}
 	}

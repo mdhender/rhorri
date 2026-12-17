@@ -167,6 +167,20 @@ func LocationProduction(w *world.World) {
 			}
 		}
 
+		// Poppy fields cap to 25 opium and double when tended via Improve Opium
+		// [1631] (olympia/produce.c:149-160).
+		if loc.Subkind == model.SubPoppyField {
+			if n := w.HasItem(loc.ID, ItemOpium); n > 25 {
+				w.SubItem(loc.ID, ItemOpium, n-25)
+			}
+			if loc.Misc != nil && loc.Misc.OpiumDouble {
+				loc.Misc.OpiumDouble = false
+				if n := w.HasItem(loc.ID, ItemOpium); n > 0 {
+					_ = w.AddItem(loc.ID, ItemOpium, n)
+				}
+			}
+		}
+
 		// Enclosed temple produces postulants in its parent province.
 		for _, childID := range loc.Here {
 			if child, ok := w.Get(childID); ok && child.Subkind == model.SubTemple {
