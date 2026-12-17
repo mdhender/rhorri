@@ -15,6 +15,7 @@ import (
 	"github.com/peterbourgon/ff/v4/ffhelp"
 
 	"rhorri"
+	"rhorri/internal/mapgen"
 	"rhorri/internal/store"
 	"rhorri/internal/world"
 )
@@ -63,12 +64,57 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		},
 	}
 
+	mapgenFlags := ff.NewFlagSet("mapgen")
+	mgStore := mapgenFlags.StringLong("store", "", "destination JSON world store directory")
+	mgSeed := mapgenFlags.Uint64Long("seed", 1, "deterministic PCG seed")
+	mgWidth := mapgenFlags.IntLong("width", 24, "procedural map width (1..100)")
+	mgHeight := mapgenFlags.IntLong("height", 24, "procedural map height (1..100)")
+	mgIslands := mapgenFlags.IntLong("islands", 4, "number of procedural islands")
+	mgIslandSize := mapgenFlags.IntLong("island-size", 0, "target provinces per island (0 = random)")
+	mgBorder := mapgenFlags.IntLong("border", 2, "ocean border width around map edges")
+	mgShelf := mapgenFlags.IntLong("shelf", 2, "continental shelf width between islands")
+	mgMapFile := mapgenFlags.StringLong("map", "", "optional ASCII terrain map file")
+	mgRegionsFile := mapgenFlags.StringLong("regions", "", "optional Regions table file")
+	mgCitiesFile := mapgenFlags.StringLong("cities", "", "optional Cities list file")
+	mapgenCmd := &ff.Command{
+		Name:      "mapgen",
+		Usage:     "rhorri mapgen --store <dir> [flags]",
+		ShortHelp: "Generate and seed a new Olympia: TAG world into a JSON store",
+		Flags:     mapgenFlags,
+		Exec: func(_ context.Context, _ []string) error {
+			if *mgStore == "" {
+				return fmt.Errorf("missing required flag --store")
+			}
+			w, err := mapgen.GenerateWorld(mapgen.Config{
+				Seed:        *mgSeed,
+				Width:       *mgWidth,
+				Height:      *mgHeight,
+				Islands:     *mgIslands,
+				IslandSize:  *mgIslandSize,
+				Border:      *mgBorder,
+				Shelf:       *mgShelf,
+				MapFile:     *mgMapFile,
+				RegionsFile: *mgRegionsFile,
+				CitiesFile:  *mgCitiesFile,
+			})
+			if err != nil {
+				return err
+			}
+			if err := store.Save(*mgStore, w); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(stdout, "generated world (%d entities, %dx%d) in %s\n",
+				w.Count(), w.System.MapWidth, w.System.MapHeight, *mgStore)
+			return err
+		},
+	}
+
 	rootCmd := &ff.Command{
 		Name:        "rhorri",
 		Usage:       "rhorri <subcommand> [flags]",
 		ShortHelp:   "Olympia: The Age of Gods (TAG) engine",
 		Flags:       rootFlags,
-		Subcommands: []*ff.Command{versionCmd, checkCmd},
+		Subcommands: []*ff.Command{versionCmd, checkCmd, mapgenCmd},
 	}
 
 	err := rootCmd.ParseAndRun(ctx, args)
