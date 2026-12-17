@@ -376,16 +376,7 @@ func locTarget(w *world.World, target id.EntityID) id.EntityID {
 }
 
 func garrisonHere(w *world.World, prov id.EntityID) id.EntityID {
-	pe, ok := w.Get(prov)
-	if !ok {
-		return id.Zero
-	}
-	for _, child := range pe.Here {
-		if ce, ok := w.Get(child); ok && ce.Kind == model.KindChar && ce.Subkind == model.SubGarrison {
-			return child
-		}
-	}
-	return id.Zero
+	return w.GarrisonHere(prov)
 }
 
 func firstCharacter(w *world.World, locID id.EntityID) id.EntityID {

@@ -371,8 +371,9 @@ func convertToSoul(w *world.World, oldPl, who id.EntityID) {
 
 // pickRestoreCity returns where Restore Life brings a noble back: his
 // nation's capital (olympia/add.c:pick_starting_city).
-// SIMPLIFIED: nations are not live yet (#40), so a noble without a nation
-// capital returns to the first safe-haven city, or stays where he died.
+// SIMPLIFIED: the TAG nation data names no capitals and nothing seeds one,
+// so a noble whose nation has no capital returns to the first safe-haven
+// city, or stays where he died; olympia/kill.c:506 would move him nowhere.
 func pickRestoreCity(w *world.World, who id.EntityID) id.EntityID {
 	if nat := w.NationDef(w.Nation(who)); nat != nil && nat.Capital != id.Zero {
 		if _, ok := w.Get(nat.Capital); ok {

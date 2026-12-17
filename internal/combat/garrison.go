@@ -24,25 +24,7 @@ func GarrisonHere(w *world.World, prov id.EntityID) id.EntityID {
 // ProvinceAdmin returns the controlling noble (castle owner) of a province or
 // garrison (olympia/garr.c:province_admin).
 func ProvinceAdmin(w *world.World, whereOrGarr id.EntityID) id.EntityID {
-	ent, ok := w.Get(whereOrGarr)
-	if !ok {
-		return id.Zero
-	}
-	var garr id.EntityID
-	if ent.Kind == model.KindLoc {
-		prov := w.Province(whereOrGarr)
-		garr = garrisonHere(w, prov)
-	} else if ent.Subkind == model.SubGarrison {
-		garr = whereOrGarr
-	}
-	if garr == id.Zero {
-		return id.Zero
-	}
-	ge, ok := w.Get(garr)
-	if !ok || ge.Misc == nil || ge.Misc.GarrCastle == id.Zero {
-		return id.Zero
-	}
-	return w.BuildingOwner(ge.Misc.GarrCastle)
+	return w.ProvinceAdmin(whereOrGarr)
 }
 
 // MayRuleHere reports whether who has rulership permission in where (either

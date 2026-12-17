@@ -731,6 +731,7 @@ func (e *Engine) postMonth() {
 	}
 	e.chargeMaintenance()
 	e.loyaltyDecay()
+	e.checkWinConditions()
 	w.System.PostHasRun = true
 }
 

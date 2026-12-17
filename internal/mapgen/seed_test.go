@@ -4,6 +4,7 @@
 package mapgen
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -80,5 +81,52 @@ func TestSeedWorldFullBootstrap(t *testing.T) {
 		if w.HasItem(provID, itemPeasantID) < 800 {
 			t.Errorf("city province %s has fewer than 800 peasants: %d", provID, w.HasItem(provID, itemPeasantID))
 		}
+	}
+}
+
+// SeedWorld adds every catalog nation as a live nation entity with the same
+// data, including the neutral, player-limited Pen.
+func TestSeedWorldSeedsNations(t *testing.T) {
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := world.New(7, 8)
+	g, err := GenerateGrid(w.System.RNG, 12, 12, 2, IslandOptions{Border: 1, Shelf: 1, TargetSize: 12})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := BuildOverworld(w, g, OverworldOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SeedWorld(w, cat); err != nil {
+		t.Fatal(err)
+	}
+	if diags := world.Check(w); len(diags) != 0 {
+		t.Fatalf("world.Check: %v", diags)
+	}
+	nations := w.ByKind(model.KindNation)
+	if len(nations) != len(cat.NationIDs()) || len(nations) != 3 {
+		t.Fatalf("nations = %d, catalog has %d", len(nations), len(cat.NationIDs()))
+	}
+	for _, n := range nations {
+		src := cat.Nation(n.ID)
+		if src == nil || n.Name != src.Name || !reflect.DeepEqual(n.Nation, src.Nation) {
+			t.Fatalf("nation %s = %+v, catalog %+v", n.ID, n.Nation, src)
+		}
+		if n.Nation == src.Nation {
+			t.Fatalf("nation %s shares its data with the catalog", n.ID)
+		}
+	}
+	pen, _ := w.Get(902)
+	if !pen.Nation.Neutral || pen.Nation.PlayerLimit != 5 || len(pen.Nation.ProscribedSkills) != 14 {
+		t.Fatalf("Pen = %+v", pen.Nation)
+	}
+	if w.FindNation("mandor") != 901 {
+		t.Fatalf("FindNation(mandor) = %s", w.FindNation("mandor"))
+	}
+	// Seeding again adds nothing.
+	if err := SeedNations(w, cat); err != nil || len(w.ByKind(model.KindNation)) != 3 {
+		t.Fatalf("reseeding: %v, %d nations", err, len(w.ByKind(model.KindNation)))
 	}
 }

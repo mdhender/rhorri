@@ -358,10 +358,8 @@ func (w *World) NewSuffuseRing(holder id.EntityID) (*model.Entity, error) {
 // MakeTeachBook makes a book (or scroll) of instruction in a random skill
 // held by holder; a book has 7 to 28 days of instruction and may rarely be
 // a Tome of Magic, Great Bible, or Tome of All Knowledge
-// (olympia/quest.c:make_teach_book).
-//
-// SIMPLIFIED: C skips skills the controlling or capital nation proscribes;
-// nations are not live entities until #40, so every skill may be chosen.
+// (olympia/quest.c:make_teach_book). Skills forbidden where the book is
+// made are never chosen; see bookProscriptions.
 func (w *World) MakeTeachBook(holder id.EntityID, rare, category bool, sub model.Subkind) (*model.Entity, error) {
 	cat := w.catalog()
 	if cat == nil {
@@ -378,9 +376,17 @@ func (w *World) MakeTeachBook(holder id.EntityID, rare, category bool, sub model
 		return s != model.SubMagic && s != model.SubReligion
 	}
 	const advSorcery, basicReligion = id.EntityID(3300), id.EntityID(3500)
+	// INTENT: olympia/quest.c:make_teach_book compares only the skill itself
+	// with the proscribed list, which names schools, so a city that forbids
+	// Magic could still sell a book of a Magic spell; its school is checked
+	// too, as STUDY does (olympia/use.c:check_study).
+	forbidden := w.bookProscriptions(holder)
+	proscribed := func(sk id.EntityID) bool {
+		return slices.Contains(forbidden, sk) || slices.Contains(forbidden, w.skillSchool(sk))
+	}
 	skill, count := id.Zero, 0
 	for _, sk := range cat.SkillIDs() {
-		if sk == advSorcery || sk == basicReligion {
+		if sk == advSorcery || sk == basicReligion || proscribed(sk) {
 			continue
 		}
 		school := w.skillSchool(sk)
@@ -442,22 +448,91 @@ func (w *World) MakeTeachBook(holder id.EntityID, rare, category bool, sub model
 	// sk_basic_religion (a typo for the skill) when filling the Tome of Magic
 	// and Tome of All Knowledge; the skill is meant, so Basic Religion is
 	// left out of the Tome of All Knowledge.
+	// INTENT: olympia/quest.c:make_teach_book filters only the Tome of All
+	// Knowledge by the forbidden skills, although its comment says no city
+	// may produce a forbidden book; every tome leaves them out, and a tome
+	// left with nothing to teach stays an ordinary book.
+	tome := func(name string, keep func(id.EntityID) bool) bool {
+		list := schools(func(sk id.EntityID) bool { return keep(sk) && !proscribed(sk) })
+		if len(list) == 0 {
+			return false
+		}
+		book.Name, m.MayStudy = name, list
+		return true
+	}
 	switch w.rnd(1, 300) {
 	case 1:
-		book.Name = "Tome of Magic"
-		m.MayStudy = schools(func(sk id.EntityID) bool { return sk != advSorcery && schoolSub(sk) == model.SubMagic })
+		if tome("Tome of Magic", func(sk id.EntityID) bool { return sk != advSorcery && schoolSub(sk) == model.SubMagic }) {
+			return book, nil
+		}
 	case 2:
-		book.Name = "Great Bible"
-		m.MayStudy = schools(func(sk id.EntityID) bool { return schoolSub(sk) == model.SubReligion })
+		if tome("Great Bible", func(sk id.EntityID) bool { return schoolSub(sk) == model.SubReligion }) {
+			return book, nil
+		}
 	case 3:
-		book.Name = "Tome of All Knowledge"
-		m.MayStudy = schools(func(sk id.EntityID) bool { return sk != advSorcery && sk != basicReligion })
-	default:
-		if w.rnd(1, 100) < 75 {
-			book.Name = "Manual of " + w.SkillName(skill)
-		} else {
-			book.Name = [...]string{"old book", "rare book", "strange tome"}[w.rnd(0, 2)]
+		if tome("Tome of All Knowledge", func(sk id.EntityID) bool { return sk != advSorcery && sk != basicReligion }) {
+			return book, nil
 		}
 	}
+	if w.rnd(1, 100) < 75 {
+		book.Name = "Manual of " + w.SkillName(skill)
+	} else {
+		book.Name = [...]string{"old book", "rare book", "strange tome"}[w.rnd(0, 2)]
+	}
 	return book, nil
+}
+
+// bookProscriptions returns the skills a book made by holder may not teach:
+// those of the nation controlling holder, else of the nation whose capital
+// it is, else the skills forbidden by every nation that controls or has its
+// capital in a city of holder's region (olympia/quest.c:make_teach_book).
+//
+// INTENT: olympia/quest.c:make_teach_book tests the book's holder instead of
+// each city when looking for controlled cities in the region, reuses the
+// city loop's variable as the intersection loop's index, and filters only
+// when the last city looked at belonged to a nation. Each city's own ruler
+// is used, and the intersection always applies.
+func (w *World) bookProscriptions(holder id.EntityID) []id.EntityID {
+	capitalOf := func(loc id.EntityID) id.EntityID {
+		for _, n := range w.Nations() {
+			if n.Nation.Capital == loc {
+				return n.ID
+			}
+		}
+		return id.Zero
+	}
+	listOf := func(nat id.EntityID) []id.EntityID {
+		if def := w.NationDef(nat); def != nil {
+			return slices.Clone(def.ProscribedSkills)
+		}
+		return nil
+	}
+	if nat := w.Nation(w.PlayerControlsLoc(holder)); nat != id.Zero {
+		return listOf(nat)
+	}
+	if nat := capitalOf(holder); nat != id.Zero {
+		return listOf(nat)
+	}
+	region := w.Region(holder)
+	var out []id.EntityID
+	first := true
+	for _, city := range w.BySubkind(model.SubCity) {
+		if w.Region(city.ID) != region {
+			continue
+		}
+		nat := capitalOf(city.ID)
+		if nat == id.Zero {
+			nat = w.Nation(w.PlayerControlsLoc(city.ID))
+		}
+		if nat == id.Zero {
+			continue
+		}
+		if first {
+			out, first = listOf(nat), false
+			continue
+		}
+		natList := listOf(nat)
+		out = slices.DeleteFunc(out, func(sk id.EntityID) bool { return !slices.Contains(natList, sk) })
+	}
+	return out
 }

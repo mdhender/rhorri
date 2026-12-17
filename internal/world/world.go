@@ -43,6 +43,9 @@ type SystemConfig struct {
 	AllowExhume    bool           `json:"allow_exhume,omitempty"`
 	MPAntipathy    bool           `json:"mp_antipathy,omitempty"`
 	AllowUnbless   bool           `json:"allow_unbless,omitempty"`
+	// OpenEnded games have no winner, so nation win conditions are not
+	// checked (options.open_ended in olympia/oly.h).
+	OpenEnded bool `json:"open_ended,omitempty"`
 	// PietyLimit and HeadPriestPietyLimit cap the monthly piety award at
 	// that many points per follower; 0 leaves piety uncapped
 	// (options.piety_limit, head_priest_piety_limit in olympia/oly.h).

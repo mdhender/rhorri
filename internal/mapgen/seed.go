@@ -62,6 +62,9 @@ func SeedWorld(w *world.World, cat *catalog.Catalog) error {
 	if err := BootstrapSystemPlayers(w); err != nil {
 		return err
 	}
+	if err := SeedNations(w, cat); err != nil {
+		return err
+	}
 	ComputeDistances(w)
 	if err := SeedCityNearLists(w); err != nil {
 		return err
@@ -79,6 +82,27 @@ func SeedWorld(w *world.World, cat *catalog.Catalog) error {
 		return err
 	}
 	w.System.SeedHasRun = true
+	return nil
+}
+
+// SeedNations adds each catalog nation to w as a live nation entity, so its
+// noble points, gold, and win count can change during play
+// (nation entries in tag/new/nation, read by olympia/io.c).
+func SeedNations(w *world.World, cat *catalog.Catalog) error {
+	if cat == nil {
+		return fmt.Errorf("mapgen: seed_nations: nil catalog")
+	}
+	for _, nid := range cat.NationIDs() {
+		if _, exists := w.Get(nid); exists {
+			continue
+		}
+		src := cat.Nation(nid)
+		nat := *src.Nation
+		nat.ProscribedSkills = slices.Clone(src.Nation.ProscribedSkills)
+		if err := w.Add(&model.Entity{ID: nid, Kind: model.KindNation, Name: src.Name, Nation: &nat}); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
