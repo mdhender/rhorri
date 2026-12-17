@@ -1,0 +1,1531 @@
+// Copyright (c) 2026 Michael D Henderson.
+// SPDX-License-Identifier: MIT
+
+// Package combat implements Olympia: TAG's combat resolver, auto-attacks,
+// prisoner capture, pillaging, garrisons, taxation, character death, Hades
+// reformation, ship sinking, and building collapse (olympia/combat.c, garr.c,
+// kill.c, hades.c).
+package combat
+
+import (
+	"fmt"
+	"math"
+	"slices"
+	"strconv"
+
+	"rhorri/internal/id"
+	"rhorri/internal/model"
+	"rhorri/internal/sim"
+	"rhorri/internal/world"
+)
+
+// Combat item and skill IDs (olympia/oly.h, internal/catalog).
+const (
+	ItemPeasant        id.EntityID = 10
+	ItemWorker         id.EntityID = 11
+	ItemSoldier        id.EntityID = 12
+	ItemArcher         id.EntityID = 13
+	ItemKnight         id.EntityID = 14
+	ItemEliteGuard     id.EntityID = 15
+	ItemPikeman        id.EntityID = 16
+	ItemBlessedSoldier id.EntityID = 17
+	ItemSwordsman      id.EntityID = 20
+	ItemEliteArcher    id.EntityID = 22
+	ItemPirate         id.EntityID = 24
+	ItemSkirmisher     id.EntityID = 36
+	ItemHvyFoot        id.EntityID = 37
+	ItemHorseArcher    id.EntityID = 41
+	ItemCavalier       id.EntityID = 43
+	ItemBatteringRam   id.EntityID = 60
+	ItemCatapult       id.EntityID = 61
+	ItemSiegeTower     id.EntityID = 62
+	ItemCentaur        id.EntityID = 271
+
+	SkillControlBattle  id.EntityID = 1107
+	SkillAttackTactics  id.EntityID = 1131
+	SkillDefenseTactics id.EntityID = 1132
+	SkillUseBeasts      id.EntityID = 1195
+	SkillPersonalFTTD   id.EntityID = 3403
+	SkillAvoidWounds    id.EntityID = 3480
+)
+
+// TAG combat constants (olympia/oly3.h).
+const (
+	DefaultControlled    = 10
+	GarrisonControlled   = 20
+	DefenderControlBonus = 20
+	TacticsFactor        = 0.02
+	TacticsLimit         = 2.0
+	CityDefenseBonus     = 1.25
+	ForestDefenseBonus   = 1.50
+	MountainDefenseBonus = 2.00
+	SwampDefenseBonus    = 0.75
+	ShipFortsProtect     = 10
+
+	maxCombatRounds = 500
+)
+
+// Phase identifies the combat attack phase within a round.
+type Phase int
+
+const (
+	PhaseSpecial Phase = 1
+	PhaseMissile Phase = 2
+	PhaseMelee   Phase = 3
+)
+
+// Outcome is the result of a battle.
+type Outcome int
+
+const (
+	OutcomeTie Outcome = iota
+	OutcomeAttackerWon
+	OutcomeDefenderWon
+	OutcomeNoCombat
+)
+
+// String returns a human-readable outcome label.
+func (o Outcome) String() string {
+	switch o {
+	case OutcomeAttackerWon:
+		return "attacker_won"
+	case OutcomeDefenderWon:
+		return "defender_won"
+	case OutcomeTie:
+		return "tie"
+	case OutcomeNoCombat:
+		return "no_combat"
+	default:
+		return "unknown"
+	}
+}
+
+// Fighter represents a single slot on one side of a battle: either a
+// fortification, a noble, or a group of fighting men/beasts belonging to a
+// noble (struct fight in olympia/combat.c).
+type Fighter struct {
+	Unit      id.EntityID
+	IsFort    bool
+	IsNoble   bool
+	Item      id.EntityID // non-zero for troop/beast/siege slots
+	SavNum    int         // starting count, noble health, or fort remaining HP
+	Num       int         // current count (0/1 for nobles, remaining HP for forts)
+	TmpNum    int         // hits accumulated during current phase
+	NewHealth int         // noble's health after wounds
+	Attack    int
+	Defense   int
+	Missile   int
+	Behind    int
+	Protects  int // index of protected fighter in side slice (-1 if none)
+	NProt     int // number of active fighter slots protecting this slot
+	Ally      bool
+	Inside    bool
+	Prisoner  bool
+	SeizeSlot bool
+}
+
+// BattleContext holds per-battle environmental state (replacing combat.c's
+// file-scope static globals).
+type BattleContext struct {
+	Engine       *sim.Engine
+	World        *world.World
+	DefLoc       id.EntityID
+	Swampy       bool
+	Sea          bool
+	Rain         bool
+	Wind         bool
+	Round        int
+	DefendersRef []*Fighter
+}
+
+// Register attaches all combat commands and lifecycle hooks to e.
+func Register(e *sim.Engine) {
+	e.Register(sim.CommandSpec{
+		Name:     "attack",
+		Priority: 3,
+		Start:    cmdAttackStart,
+		Finish:   cmdAttackFinish,
+	})
+	e.Register(sim.CommandSpec{
+		Name:     "break",
+		Priority: 0,
+		Start:    cmdBreak,
+	})
+	e.Register(sim.CommandSpec{
+		Name:     "pbreak",
+		Priority: 0,
+		Start:    cmdPersonalBreak,
+	})
+}
+
+func cmdBreak(ctx *sim.Context) (int, bool) {
+	if len(ctx.Args) < 1 {
+		ctx.Engine.Emit(ctx.Who, model.EventOrder, "break_error", "BREAK requires a percentage (0-100).", nil)
+		return 0, false
+	}
+	pct, err := strconv.Atoi(ctx.Args[0])
+	if err != nil {
+		ctx.Engine.Emit(ctx.Who, model.EventOrder, "break_error", fmt.Sprintf("Invalid break point %q.", ctx.Args[0]), nil)
+		return 0, false
+	}
+	if pct < 0 {
+		pct = 0
+	}
+	if pct > 100 {
+		pct = 100
+	}
+	if ent, ok := ctx.World.Get(ctx.Who); ok && ent.Char != nil {
+		ent.Char.BreakPoint = pct
+	}
+	ctx.Engine.Emit(ctx.Who, model.EventOrder, "break_set",
+		fmt.Sprintf("Break point set to %d%%.", pct),
+		map[string]any{"break_point": pct})
+	return 0, true
+}
+
+func cmdPersonalBreak(ctx *sim.Context) (int, bool) {
+	if len(ctx.Args) < 1 {
+		ctx.Engine.Emit(ctx.Who, model.EventOrder, "pbreak_error", "PBREAK requires a percentage (0-100).", nil)
+		return 0, false
+	}
+	pct, err := strconv.Atoi(ctx.Args[0])
+	if err != nil {
+		ctx.Engine.Emit(ctx.Who, model.EventOrder, "pbreak_error", fmt.Sprintf("Invalid personal break point %q.", ctx.Args[0]), nil)
+		return 0, false
+	}
+	if pct < 0 {
+		pct = 0
+	}
+	if pct > 100 {
+		pct = 100
+	}
+	if ent, ok := ctx.World.Get(ctx.Who); ok && ent.Char != nil {
+		ent.Char.PersonalBreakPoint = pct
+	}
+	ctx.Engine.Emit(ctx.Who, model.EventOrder, "pbreak_set",
+		fmt.Sprintf("Personal break point set to %d%%.", pct),
+		map[string]any{"personal_break_point": pct})
+	return 0, true
+}
+
+func cmdAttackStart(ctx *sim.Context) (int, bool) {
+	w := ctx.World
+	if len(ctx.Args) < 1 {
+		ctx.Engine.Emit(ctx.Who, model.EventCombat, "attack_error", "ATTACK requires a target.", nil)
+		return 0, false
+	}
+	if inSafeHaven(w, ctx.Who) {
+		ctx.Engine.Emit(ctx.Who, model.EventCombat, "attack_safe", "Combat is not permitted in safe havens.", nil)
+		return 0, false
+	}
+	if w.StackLeader(ctx.Who) != ctx.Who {
+		ctx.Engine.Emit(ctx.Who, model.EventCombat, "attack_not_leader", "Only the stack leader may initiate combat.", nil)
+		return 0, false
+	}
+
+	targetID, err := id.ParseBracketed(ctx.Args[0])
+	if err != nil {
+		ctx.Engine.Emit(ctx.Who, model.EventCombat, "attack_error", fmt.Sprintf("Invalid attack target %q.", ctx.Args[0]), nil)
+		return 0, false
+	}
+
+	target, ok := selectTarget(ctx.Engine, ctx.Who, targetID)
+	if !ok {
+		return 0, false
+	}
+
+	attacker := selectAttacker(w, ctx.Who, target)
+	targWho := resolveTargetLeader(w, target)
+	if targWho != id.Zero && w.Player(ctx.Who) != id.Zero && w.Player(ctx.Who) == w.Player(targWho) {
+		ctx.Engine.Emit(ctx.Who, model.EventCombat, "attack_same_faction",
+			"Units in the same faction may not engage in combat.", nil)
+		return 0, false
+	}
+
+	seizeSlot := true
+	if len(ctx.Args) >= 2 {
+		if flag, err := strconv.Atoi(ctx.Args[1]); err == nil && flag != 0 {
+			seizeSlot = false
+		}
+	}
+
+	RegularCombat(ctx.Engine, attacker, target, seizeSlot, ctx.Who)
+	return 1, true
+}
+
+func cmdAttackFinish(_ *sim.Context) (bool, bool) {
+	return true, true
+}
+
+func inSafeHaven(w *world.World, who id.EntityID) bool {
+	sub := w.Subloc(who)
+	if se, ok := w.Get(sub); ok && se.Subloc != nil && se.Subloc.Safe {
+		return true
+	}
+	prov := w.Province(who)
+	if pe, ok := w.Get(prov); ok && pe.Subloc != nil && pe.Subloc.Safe {
+		return true
+	}
+	return false
+}
+
+func selectTarget(e *sim.Engine, who, targetID id.EntityID) (id.EntityID, bool) {
+	w := e.World
+	te, ok := w.Get(targetID)
+	if !ok || te.Kind == model.KindDeadChar {
+		e.Emit(who, model.EventCombat, "attack_missing", fmt.Sprintf("%s is not here.", targetID), nil)
+		return id.Zero, false
+	}
+
+	where := w.Subloc(who)
+	if te.Kind == model.KindChar {
+		if w.Subloc(targetID) != where {
+			e.Emit(who, model.EventCombat, "attack_missing", fmt.Sprintf("%s is not here.", targetID), nil)
+			return id.Zero, false
+		}
+		if w.IsPrisoner(targetID) {
+			e.Emit(who, model.EventCombat, "attack_prisoner", "Cannot attack prisoners.", nil)
+			return id.Zero, false
+		}
+		if who == targetID {
+			e.Emit(who, model.EventCombat, "attack_self", "Can't attack oneself.", nil)
+			return id.Zero, false
+		}
+		if w.StackLeader(who) == w.StackLeader(targetID) {
+			e.Emit(who, model.EventCombat, "attack_stackmate", "Can't attack a member of the same stack.", nil)
+			return id.Zero, false
+		}
+		return w.StackLeader(targetID), true
+	}
+
+	if w.IsLocOrShip(targetID) {
+		// Target must be directly inside where, or another ship in the same ocean/province.
+		if te.Where == where {
+			return targetID, true
+		}
+		if w.IsShip(where) && w.IsShip(targetID) {
+			if we, ok := w.Get(where); ok && we.Where == te.Where {
+				return targetID, true
+			}
+		}
+		e.Emit(who, model.EventCombat, "attack_unreachable",
+			fmt.Sprintf("%s cannot be attacked from here.", targetID), nil)
+		return id.Zero, false
+	}
+
+	e.Emit(who, model.EventCombat, "attack_invalid", fmt.Sprintf("Cannot attack %s.", targetID), nil)
+	return id.Zero, false
+}
+
+func selectAttacker(w *world.World, who, target id.EntityID) id.EntityID {
+	where := w.Subloc(who)
+	if w.LocDepth(where) == model.DepthBuild &&
+		w.BuildingOwner(where) == who &&
+		!w.SomewhereInside(where, target) {
+		return where
+	}
+	return who
+}
+
+func resolveTargetLeader(w *world.World, target id.EntityID) id.EntityID {
+	if !w.IsLocOrShip(target) {
+		return target
+	}
+	return locTarget(w, target)
+}
+
+func locTarget(w *world.World, target id.EntityID) id.EntityID {
+	te, ok := w.Get(target)
+	if !ok {
+		return id.Zero
+	}
+	if te.Subkind == model.SubCity || (te.Kind == model.KindLoc && w.LocDepth(target) == model.DepthProvince) {
+		prov := w.Province(target)
+		if g := garrisonHere(w, prov); g != id.Zero {
+			return g
+		}
+	}
+	if w.LocDepth(target) == model.DepthBuild {
+		return w.BuildingOwner(target)
+	}
+	return firstCharacter(w, target)
+}
+
+func garrisonHere(w *world.World, prov id.EntityID) id.EntityID {
+	pe, ok := w.Get(prov)
+	if !ok {
+		return id.Zero
+	}
+	for _, child := range pe.Here {
+		if ce, ok := w.Get(child); ok && ce.Kind == model.KindChar && ce.Subkind == model.SubGarrison {
+			return child
+		}
+	}
+	return id.Zero
+}
+
+func firstCharacter(w *world.World, locID id.EntityID) id.EntityID {
+	le, ok := w.Get(locID)
+	if !ok {
+		return id.Zero
+	}
+	for _, child := range le.Here {
+		if ce, ok := w.Get(child); ok && ce.Kind == model.KindChar && !w.IsPrisoner(child) {
+			return child
+		}
+	}
+	return id.Zero
+}
+
+func isSiegeEngine(item id.EntityID) bool {
+	return item == ItemBatteringRam || item == ItemCatapult || item == ItemSiegeTower
+}
+
+func isFighterItem(e *sim.Engine, item id.EntityID) bool {
+	it := e.ItemDef(item)
+	if it == nil {
+		return false
+	}
+	return it.Attack > 0 || it.Defense > 0 || it.Missile > 0 || isSiegeEngine(item)
+}
+
+func fortCovers(w *world.World, locID id.EntityID) int {
+	le, ok := w.Get(locID)
+	if !ok {
+		return 0
+	}
+	switch le.Subkind {
+	case model.SubCastle, model.SubCastleNotDone:
+		return 500
+	case model.SubTower, model.SubTowerNotDone, model.SubOrcStronghold, model.SubOrcStrongholdNotDone:
+		return 100
+	case model.SubGalley, model.SubGalleyNotDone,
+		model.SubRoundship, model.SubRoundshipNotDone,
+		model.SubTemple, model.SubTempleNotDone,
+		model.SubInn, model.SubInnNotDone,
+		model.SubMine, model.SubMineNotDone,
+		model.SubGuild:
+		return 50
+	case model.SubShip, model.SubShipNotDone:
+		if le.Subloc != nil && le.Subloc.Ship != nil && le.Subloc.Ship.Hulls > 0 {
+			s := le.Subloc.Ship
+			return int(math.Floor((float64(s.Forts)/float64(s.Hulls))*ShipFortsProtect + 0.5))
+		}
+		return 0
+	default:
+		return 0
+	}
+}
+
+func siegeTowerFactor(w *world.World, fortID id.EntityID) int {
+	le, ok := w.Get(fortID)
+	if !ok {
+		return 10
+	}
+	switch le.Subkind {
+	case model.SubCastle:
+		return 1
+	case model.SubTower:
+		return 5
+	default:
+		return 10
+	}
+}
+
+func leadCharPos(side []*Fighter) int {
+	if len(side) > 0 && side[0].IsNoble {
+		return 0
+	}
+	if len(side) > 1 && side[1].IsNoble {
+		return 1
+	}
+	return -1
+}
+
+func leadChar(side []*Fighter) id.EntityID {
+	pos := leadCharPos(side)
+	if pos < 0 {
+		return id.Zero
+	}
+	return side[pos].Unit
+}
+
+func siegeEngineUseful(enemy []*Fighter) bool {
+	return len(enemy) > 0 && enemy[0].IsFort && enemy[0].Num > 0
+}
+
+func containsUnit(side []*Fighter, unit id.EntityID) bool {
+	for _, f := range side {
+		if f.IsNoble && f.Unit == unit {
+			return true
+		}
+	}
+	return false
+}
+
+// RegularCombat executes a full battle between attacker (char or fort/ship)
+// and target (char or loc/ship), returning the Outcome (olympia/combat.c:regular_combat).
+func RegularCombat(e *sim.Engine, attacker, target id.EntityID, seizeSlot bool, alreadyWaiting id.EntityID) Outcome {
+	w := e.World
+	if attacker == target {
+		return OutcomeNoCombat
+	}
+
+	bc := &BattleContext{
+		Engine: e,
+		World:  w,
+		DefLoc: w.Subloc(target),
+	}
+
+	// Determine environmental conditions from battle location.
+	attLoc := w.Subloc(attacker)
+	defLoc := w.Subloc(target)
+	if w.IsLocOrShip(target) {
+		defLoc = target
+	}
+	if attLoc != defLoc {
+		if prov, ok := w.Get(w.Province(defLoc)); ok && prov.Subkind == model.SubOcean {
+			bc.Sea = true
+		}
+	}
+	if prov, ok := w.Get(w.Province(defLoc)); ok && prov.Subkind == model.SubSwamp {
+		bc.Swampy = true
+	}
+
+	sideA := bc.constructFightList(attacker, false)
+	sideB := bc.constructFightList(target, true)
+	if len(sideA) == 0 {
+		return OutcomeNoCombat
+	}
+	if len(sideB) == 0 {
+		if w.IsLocOrShip(target) {
+			e.Emit(leadChar(sideA), model.EventCombat, "combat_unoccupied",
+				fmt.Sprintf("%s is unoccupied.", target), map[string]any{"target": target.Code()})
+		}
+		return OutcomeNoCombat
+	}
+
+	bc.readyFightList(sideA)
+	bc.readyFightList(sideB)
+	bc.setSecondWaits(sideA, alreadyWaiting)
+
+	if seizeSlot {
+		if pos := leadCharPos(sideA); pos >= 0 {
+			sideA[pos].SeizeSlot = true
+		}
+	}
+
+	leadA := leadChar(sideA)
+	leadB := leadChar(sideB)
+	e.EmitLocation(w.ViewLoc(w.Subloc(leadB)), leadA, model.EventCombat, "combat_start",
+		fmt.Sprintf("%s attacks %s!", entityName(w, leadA), entityName(w, sideB[0].Unit)),
+		map[string]any{
+			"attacker":          leadA.Code(),
+			"defender":          sideB[0].Unit.Code(),
+			"attacker_strength": totalCombatSum(sideA),
+			"defender_strength": totalCombatSum(sideB),
+		},
+		collectSidePlayers(w, sideA, sideB)...)
+
+	outcome, rounds := bc.runCombat(&sideA, &sideB)
+
+	bc.reconcile(outcome, rounds, sideA, sideB)
+	return outcome
+}
+
+func (bc *BattleContext) constructFightList(target id.EntityID, defender bool) []*Fighter {
+	w := bc.World
+	var side []*Fighter
+	var who id.EntityID
+
+	if w.IsLocOrShip(target) {
+		who = locTarget(w, target)
+		if who == id.Zero {
+			return nil
+		}
+		if w.LocDepth(target) == model.DepthBuild {
+			hp := 100
+			damage := 0
+			if te, ok := w.Get(target); ok && te.Subloc != nil {
+				if te.Subloc.HP > 0 {
+					hp = te.Subloc.HP
+				}
+				damage = te.Subloc.Damage
+			}
+			rating := hp - damage
+			if rating < 1 {
+				rating = 1
+			}
+			side = append(side, &Fighter{
+				Unit:      target,
+				IsFort:    true,
+				SavNum:    rating,
+				Num:       rating,
+				NewHealth: rating,
+				Protects:  -1,
+			})
+		}
+	} else {
+		who = target
+	}
+
+	bc.addFightStack(&side, who, false, defender)
+	return side
+}
+
+func (bc *BattleContext) addFightStack(side *[]*Fighter, who id.EntityID, ally, defender bool) {
+	w := bc.World
+	we, ok := w.Get(who)
+	if !ok || we.Kind != model.KindChar {
+		return
+	}
+	inside := len(*side) > 0 && (*side)[0].IsFort && w.SomewhereInside((*side)[0].Unit, who)
+	bc.addFighters(side, who, ally, inside, defender)
+
+	for _, member := range w.StackMembers(who) {
+		if member == who {
+			continue
+		}
+		bc.addFighters(side, member, ally, inside, defender)
+	}
+}
+
+func (bc *BattleContext) calcManLimit(who id.EntityID, defender bool) int {
+	w := bc.World
+	ent, ok := w.Get(who)
+	if !ok {
+		return DefaultControlled
+	}
+	var limit int
+	if !w.IsRealNPC(who) {
+		if ent.Subkind != model.SubNone {
+			limit = GarrisonControlled
+		} else if se := w.GetSkillEntry(who, SkillControlBattle); se != nil && se.Know == model.SkillKnown {
+			limit = se.Experience + DefaultControlled
+		} else {
+			limit = DefaultControlled
+		}
+	} else if ent.Subkind == model.SubGarrison {
+		limit = GarrisonControlled
+	} else {
+		limit = 10000
+	}
+	if defender {
+		limit += DefenderControlBonus
+	}
+	if !w.IsRealNPC(who) && ent.Char != nil {
+		limit += ent.Char.Rank
+	}
+	if w.GetEffect(who, model.EffectCharisma, 0) != 0 {
+		limit *= 2
+	}
+	return limit
+}
+
+func (bc *BattleContext) calcBeastLimit(who id.EntityID) int {
+	w := bc.World
+	ent, ok := w.Get(who)
+	if !ok {
+		return 0
+	}
+	if !w.IsRealNPC(who) {
+		if se := w.GetSkillEntry(who, SkillUseBeasts); se != nil && se.Know == model.SkillKnown {
+			return se.Experience
+		}
+		return 0
+	}
+	if ent.Subkind == model.SubGarrison {
+		return 0
+	}
+	return 10000
+}
+
+func (bc *BattleContext) addFighters(side *[]*Fighter, who id.EntityID, ally, inside, defender bool) {
+	w := bc.World
+	ent, ok := w.Get(who)
+	if !ok || ent.Kind != model.KindChar || ent.Char == nil || w.IsPrisoner(who) {
+		return
+	}
+
+	health := ent.Char.Health
+	if health <= 0 {
+		health = 1
+	}
+	*side = append(*side, &Fighter{
+		Unit:      who,
+		IsNoble:   true,
+		SavNum:    health,
+		Num:       1,
+		NewHealth: health,
+		Ally:      ally,
+		Inside:    inside,
+		Protects:  -1,
+	})
+
+	manLimit := bc.calcManLimit(who, defender)
+	beastLimit := bc.calcBeastLimit(who)
+
+	// Sort inventory by combat strength descending (olympia/combat.c:combat_comp),
+	// tie-breaking by ascending ItemID for determinism.
+	inv := slices.Clone(ent.Items)
+	slices.SortFunc(inv, func(a, b model.ItemEntry) int {
+		ia := bc.Engine.ItemDef(a.Item)
+		ib := bc.Engine.ItemDef(b.Item)
+		aAtt, aDef, aMis := 0, 0, 0
+		bAtt, bDef, bMis := 0, 0, 0
+		if ia != nil {
+			aAtt, aDef, aMis = ia.Attack, ia.Defense, ia.Missile
+		}
+		if ib != nil {
+			bAtt, bDef, bMis = ib.Attack, ib.Defense, ib.Missile
+		}
+		aSum := aAtt + aDef + aMis
+		bSum := bAtt + bDef + bMis
+		if aSum != bSum {
+			return bSum - aSum
+		}
+		if aAtt+aMis != bAtt+bMis {
+			return (bAtt + bMis) - (aAtt + aMis)
+		}
+		if a.Item < b.Item {
+			return -1
+		}
+		if a.Item > b.Item {
+			return 1
+		}
+		return 0
+	})
+
+	for _, entry := range inv {
+		if entry.Qty <= 0 {
+			continue
+		}
+		if ie, ok := w.Get(entry.Item); ok && ie.Subkind == model.SubDeadBody {
+			continue
+		}
+		if !isFighterItem(bc.Engine, entry.Item) {
+			continue
+		}
+		if bc.Sea && isSiegeEngine(entry.Item) {
+			continue
+		}
+		it := bc.Engine.ItemDef(entry.Item)
+		var num int
+		if it != nil && it.Animal {
+			num = min(entry.Qty, beastLimit)
+			beastLimit -= num
+		} else {
+			num = min(entry.Qty, manLimit)
+			manLimit -= num
+		}
+		if num <= 0 {
+			continue
+		}
+		*side = append(*side, &Fighter{
+			Unit:      who,
+			Item:      entry.Item,
+			SavNum:    num,
+			Num:       num,
+			NewHealth: num,
+			Ally:      ally,
+			Inside:    inside,
+			Protects:  -1,
+		})
+		if manLimit < 1 && beastLimit < 1 {
+			break
+		}
+	}
+}
+
+func (bc *BattleContext) readyFightList(side []*Fighter) {
+	initProt(side)
+	bc.initAttackDefense(side)
+}
+
+func initProt(side []*Fighter) {
+	leadPos := leadCharPos(side)
+	for i, f := range side {
+		f.Protects = -1
+		if f.Num <= 0 {
+			continue
+		}
+		if f.IsFort {
+			continue
+		}
+		if f.IsNoble {
+			if leadPos >= 0 && leadPos != i {
+				f.Protects = leadPos
+			}
+			continue
+		}
+		if isSiegeEngine(f.Item) {
+			continue
+		}
+		// Find owning noble slot immediately preceding this troop slot.
+		for j := i - 1; j >= 0; j-- {
+			if side[j].IsNoble && side[j].Unit == f.Unit {
+				f.Protects = j
+				break
+			}
+		}
+	}
+	for _, f := range side {
+		f.NProt = 0
+	}
+	for _, f := range side {
+		if f.Protects >= 0 && f.Num > 0 {
+			side[f.Protects].NProt++
+		}
+	}
+}
+
+func (bc *BattleContext) initAttackDefense(side []*Fighter) {
+	w := bc.World
+	for _, f := range side {
+		if f.IsFort {
+			f.Attack = 0
+			f.Missile = 0
+			f.Behind = 0
+			def := 0
+			if fe, ok := w.Get(f.Unit); ok && fe.Subloc != nil {
+				def = fe.Subloc.Defense
+			}
+			def += w.GetEffect(f.Unit, model.EffectImproveFort, 0)
+			f.Defense = def
+			continue
+		}
+		if f.IsNoble {
+			ent, ok := w.Get(f.Unit)
+			if !ok || ent.Char == nil {
+				continue
+			}
+			if ent.Char.UnitItem != id.Zero {
+				if it := bc.Engine.ItemDef(ent.Char.UnitItem); it != nil {
+					f.Attack = it.Attack
+					f.Defense = it.Defense
+					f.Missile = it.Missile
+				}
+			} else {
+				f.Attack = ent.Char.Attack
+				f.Defense = ent.Char.Defense
+				f.Missile = ent.Char.Missile
+			}
+			f.Behind = ent.Char.Behind
+			continue
+		}
+
+		it := bc.Engine.ItemDef(f.Item)
+		if it != nil {
+			f.Attack = it.Attack
+			f.Defense = it.Defense
+			f.Missile = it.Missile
+		}
+		if ent, ok := w.Get(f.Unit); ok && ent.Char != nil {
+			f.Behind = ent.Char.Behind
+		}
+
+		if (bc.Swampy || bc.Sea) &&
+			(f.Item == ItemEliteGuard || f.Item == ItemCavalier || f.Item == ItemKnight) {
+			f.Attack = max(1, f.Attack-50)
+			f.Defense = max(1, f.Defense-50)
+		}
+		if bc.Wind {
+			f.Missile /= 2
+		}
+		if bc.Rain && (f.Item == ItemArcher || f.Item == ItemHorseArcher || f.Item == ItemEliteArcher) {
+			f.Missile = 0
+		}
+		if f.Item == ItemPirate && w.IsShip(w.Subloc(f.Unit)) {
+			f.Attack *= 3
+			f.Defense *= 3
+		}
+	}
+}
+
+func (bc *BattleContext) setSecondWaits(side []*Fighter, alreadyWaiting id.EntityID) {
+	for _, f := range side {
+		if f.IsNoble && f.Unit != alreadyWaiting {
+			if ent, ok := bc.World.Get(f.Unit); ok {
+				if ent.Command == nil {
+					ent.Command = &model.Command{State: sim.StateDone}
+				}
+				ent.Command.SecondWait = true
+			}
+		}
+	}
+}
+
+func (bc *BattleContext) lookForAllies(side *[]*Fighter, where, def1, def2, attacker id.EntityID) bool {
+	w := bc.World
+	le, ok := w.Get(where)
+	if !ok {
+		return false
+	}
+	added := false
+	for _, child := range le.Here {
+		ce, ok := w.Get(child)
+		if !ok || ce.Kind != model.KindChar || ce.Char == nil {
+			continue
+		}
+		if child == def1 || child == def2 || child == attacker {
+			continue
+		}
+		if w.IsPrisoner(child) || w.StackLeader(child) != child {
+			continue
+		}
+		if w.Player(attacker) != id.Zero && w.Player(attacker) == w.Player(child) {
+			continue
+		}
+		if containsUnit(*side, child) {
+			continue
+		}
+		if !w.IsDefend(child, def1) && (def2 == id.Zero || !w.IsDefend(child, def2)) {
+			continue
+		}
+		bc.addFightStack(side, child, true, true)
+		added = true
+		bc.Engine.EmitTarget(child, def1, model.EventCombat, "combat_ally_join",
+			fmt.Sprintf("%s joins the battle in defense of %s!", entityName(w, child), entityName(w, def1)),
+			map[string]any{"ally": child.Code(), "defending": def1.Code()})
+	}
+	return added
+}
+
+func combatSum(f *Fighter) int {
+	if f.IsFort || isSiegeEngine(f.Item) {
+		return 0
+	}
+	return (max(f.Attack, f.Missile) + f.Defense) * f.Num
+}
+
+func totalCombatSum(side []*Fighter) int {
+	sum := 0
+	for _, f := range side {
+		sum += combatSum(f)
+	}
+	return sum
+}
+
+func specialCombatSum(f *Fighter) int {
+	if f.IsFort || isSiegeEngine(f.Item) {
+		return 0
+	}
+	if f.IsNoble {
+		return max(f.Attack, f.Missile) + f.Defense
+	}
+	return (max(f.Attack, f.Missile) + f.Defense) * f.SavNum
+}
+
+func specialTotalCombatSum(side []*Fighter) int {
+	sum := 0
+	for _, f := range side {
+		sum += specialCombatSum(f)
+	}
+	return sum
+}
+
+func charBreakPoint(w *world.World, who id.EntityID) int {
+	if ent, ok := w.Get(who); ok && ent.Char != nil {
+		return ent.Char.BreakPoint
+	}
+	return 50
+}
+
+func advanceBehind(side []*Fighter) bool {
+	least := 0
+	for _, f := range side {
+		if f.Behind > 0 && !f.IsFort && f.Num > 0 {
+			if least == 0 || f.Behind < least {
+				least = f.Behind
+			}
+		}
+	}
+	if least == 0 {
+		return false
+	}
+	for _, f := range side {
+		if f.Behind == least && !f.IsFort {
+			f.Behind = 0
+		}
+	}
+	return true
+}
+
+func numDefenders(f *Fighter, enemy []*Fighter, phase Phase) int {
+	if f.NProt > 0 {
+		return 0
+	}
+	if phase != PhaseSpecial && f.Behind > 0 {
+		return 0
+	}
+	if f.IsFort && f.Num > 0 {
+		return 1
+	}
+	if isSiegeEngine(f.Item) && !siegeEngineUseful(enemy) {
+		return 0
+	}
+	return f.Num
+}
+
+func totalDefenders(side, enemy []*Fighter, phase Phase) int {
+	sum := 0
+	for _, f := range side {
+		sum += numDefenders(f, enemy, phase)
+	}
+	for phase != PhaseSpecial && sum == 0 && advanceBehind(side) {
+		for _, f := range side {
+			sum += numDefenders(f, enemy, phase)
+		}
+	}
+	return sum
+}
+
+func findDefender(side []*Fighter, man int, enemy []*Fighter, phase Phase) *Fighter {
+	for _, f := range side {
+		man -= numDefenders(f, enemy, phase)
+		if man <= 0 {
+			return f
+		}
+	}
+	return nil
+}
+
+func numAttackers(f *Fighter, enemy []*Fighter, phase Phase) int {
+	if f.IsFort || f.Num <= 0 {
+		return 0
+	}
+	if f.Behind > 0 && phase == PhaseMelee {
+		return 0
+	}
+	if f.Behind == 0 && phase == PhaseMissile {
+		return 0
+	}
+	if phase == PhaseMelee && f.Attack <= 0 {
+		return 0
+	}
+	if phase == PhaseMissile && f.Missile <= 0 {
+		return 0
+	}
+	if isSiegeEngine(f.Item) && !siegeEngineUseful(enemy) {
+		return 0
+	}
+	return f.Num
+}
+
+func totalAttackers(side, enemy []*Fighter, phase Phase) int {
+	sum := 0
+	for _, f := range side {
+		sum += numAttackers(f, enemy, phase)
+	}
+	if phase == PhaseMelee && sum == 0 && advanceBehind(side) {
+		for _, f := range side {
+			sum += numAttackers(f, enemy, phase)
+		}
+	}
+	return sum
+}
+
+func findAttacker(side []*Fighter, man int, enemy []*Fighter, phase Phase) *Fighter {
+	for _, f := range side {
+		man -= numAttackers(f, enemy, phase)
+		if man <= 0 {
+			return f
+		}
+	}
+	return nil
+}
+
+func countSiegeTowers(side []*Fighter) int {
+	n := 0
+	for _, f := range side {
+		if f.Item == ItemSiegeTower {
+			n += f.Num
+		}
+	}
+	return n
+}
+
+func (bc *BattleContext) runCombat(sideAPtr, sideBPtr *[]*Fighter) (Outcome, int) {
+	w := bc.World
+	sideA := *sideAPtr
+	sideB := *sideBPtr
+	leadA := leadChar(sideA)
+	leadB := leadChar(sideB)
+
+	threshA := totalCombatSum(sideA) * charBreakPoint(w, leadA) / 100
+	threshB := totalCombatSum(sideB) * charBreakPoint(w, leadB) / 100
+
+	bc.Round = 0
+	bc.DefendersRef = sideB
+
+	// Defender gets an initial missile round (olympia/combat.c:3748).
+	if totalAttackers(sideB, sideA, PhaseMissile) > 0 {
+		hits := bc.attackRound(sideB, sideA, PhaseMissile)
+		bc.resolveDead(sideA)
+		if hits > 0 {
+			bc.Engine.EmitLocation(w.ViewLoc(w.Subloc(leadB)), leadB, model.EventCombat, "combat_initial_missile",
+				fmt.Sprintf("Initial missile round for %s: %d hit(s).", entityName(w, leadB), hits),
+				map[string]any{"hits": hits},
+				collectSidePlayers(w, sideA, sideB)...)
+		}
+	}
+
+	numA := totalCombatSum(sideA)
+	numB := totalCombatSum(sideB)
+
+	for numA > threshA && numB > threshB && bc.Round < maxCombatRounds {
+		bc.Round++
+
+		// On round 2, pull in co-located defenders' allies (olympia/combat.c:3775).
+		if bc.Round == 2 {
+			var added bool
+			if sideB[0].IsFort && len(sideB) > 1 {
+				if bc.lookForAllies(sideBPtr, w.Subloc(sideB[0].Unit), sideB[0].Unit, sideB[1].Unit, leadA) {
+					added = true
+				}
+				if bc.lookForAllies(sideBPtr, w.Subloc(sideB[1].Unit), sideB[0].Unit, sideB[1].Unit, leadA) {
+					added = true
+				}
+			} else {
+				added = bc.lookForAllies(sideBPtr, w.Subloc(sideB[0].Unit), sideB[0].Unit, id.Zero, leadA)
+			}
+			if added {
+				sideB = *sideBPtr
+				bc.DefendersRef = sideB
+				bc.readyFightList(sideB)
+				threshB = specialTotalCombatSum(sideB) * charBreakPoint(w, leadB) / 100
+			}
+		}
+
+		// Missile phase.
+		mHitsA := bc.attackRound(sideA, sideB, PhaseMissile)
+		mHitsB := bc.attackRound(sideB, sideA, PhaseMissile)
+		bc.resolveDead(sideA)
+		bc.resolveDead(sideB)
+
+		numA = totalCombatSum(sideA)
+		numB = totalCombatSum(sideB)
+		if numA <= threshA || numB <= threshB {
+			bc.emitRoundSummary(sideA, sideB, mHitsA, mHitsB, -1, -1)
+			break
+		}
+
+		// Melee phase.
+		hitsA := bc.attackRound(sideA, sideB, PhaseMelee)
+		hitsB := bc.attackRound(sideB, sideA, PhaseMelee)
+		bc.resolveDead(sideA)
+		bc.resolveDead(sideB)
+
+		bc.emitRoundSummary(sideA, sideB, mHitsA, mHitsB, hitsA, hitsB)
+
+		numA = totalCombatSum(sideA)
+		numB = totalCombatSum(sideB)
+
+		// If neither side could make any attack at all, avoid stalling.
+		if mHitsA < 0 && mHitsB < 0 && hitsA < 0 && hitsB < 0 {
+			break
+		}
+	}
+
+	if numA <= threshA && numB > threshB {
+		return OutcomeDefenderWon, bc.Round
+	}
+	if numB <= threshB && numA > threshA {
+		return OutcomeAttackerWon, bc.Round
+	}
+	return OutcomeTie, bc.Round
+}
+
+func (bc *BattleContext) emitRoundSummary(sideA, sideB []*Fighter, mA, mB, meleeA, meleeB int) {
+	w := bc.World
+	leadA := leadChar(sideA)
+	leadB := leadChar(sideB)
+	bc.Engine.EmitLocation(w.ViewLoc(w.Subloc(leadB)), leadA, model.EventCombat, "combat_round",
+		fmt.Sprintf("Round %d: %s vs %s.", bc.Round, entityName(w, leadA), entityName(w, leadB)),
+		map[string]any{
+			"round":       bc.Round,
+			"missile_a":   max(0, mA),
+			"missile_b":   max(0, mB),
+			"melee_a":     max(0, meleeA),
+			"melee_b":     max(0, meleeB),
+			"remaining_a": totalCombatSum(sideA),
+			"remaining_b": totalCombatSum(sideB),
+		},
+		collectSidePlayers(w, sideA, sideB)...)
+}
+
+func (bc *BattleContext) attackRound(sideA, sideB []*Fighter, phase Phase) int {
+	w := bc.World
+	numDefendA := totalDefenders(sideA, sideB, PhaseMelee)
+	orderSize := totalAttackers(sideA, sideB, phase)
+	if orderSize < 1 {
+		return -1
+	}
+
+	numDefendB := totalDefenders(sideB, sideA, phase)
+	if numDefendB < 1 {
+		return -1
+	}
+
+	totalAtt := orderSize
+	if phase == PhaseMissile && totalAtt > numDefendA {
+		totalAtt = numDefendA
+	}
+	if phase == PhaseMelee {
+		numDefendSpec := totalDefenders(sideB, sideA, PhaseSpecial)
+		if numDefendSpec-numDefendB > numDefendB {
+			numDefendB = numDefendSpec / 2
+		}
+		if numDefendB < 1 {
+			numDefendB = 1
+		}
+		if totalAtt > numDefendB*4 {
+			totalAtt = numDefendB * 4
+		}
+	}
+
+	// Deterministic Fisher-Yates shuffle of 1..orderSize (olympia/combat.c:2411).
+	order := make([]int, orderSize)
+	for i := range orderSize {
+		order[i] = i + 1
+	}
+	for i := 0; i < orderSize-1; i++ {
+		r, err := w.System.RNG.Range(i, orderSize-1)
+		if err == nil && r != i {
+			order[i], order[r] = order[r], order[i]
+		}
+	}
+
+	hits := 0
+	for i := range totalAtt {
+		hits += bc.doAttack(order[i], sideA, sideB, phase)
+	}
+	return hits
+}
+
+func (bc *BattleContext) doAttack(attackerNum int, sideA, sideB []*Fighter, phase Phase) int {
+	f := findAttacker(sideA, attackerNum, sideB, phase)
+	if f == nil {
+		return 0
+	}
+
+	var g *Fighter
+	man := -1
+	if isSiegeEngine(f.Item) && siegeEngineUseful(sideB) {
+		g = sideB[0]
+	} else {
+		numDef := totalDefenders(sideB, sideA, phase)
+		if numDef < 1 {
+			return 0
+		}
+		var err error
+		man, err = bc.World.System.RNG.Range(1, numDef)
+		if err != nil {
+			man = 1
+		}
+		g = findDefender(sideB, man, sideA, phase)
+	}
+	if g == nil {
+		return 0
+	}
+
+	att := f.Attack
+	if phase == PhaseMissile {
+		att = f.Missile
+	}
+	return bc.resolveHit(sideA, f, sideB, g, man, phase, att, g.Defense)
+}
+
+func (bc *BattleContext) resolveHit(sideA []*Fighter, f *Fighter, sideB []*Fighter, g *Fighter, man int, phase Phase, attack, defense int) int {
+	w := bc.World
+	attack *= 100
+	defense *= 100
+
+	// Attack bonuses.
+	if w.GetEffect(f.Unit, model.EffectEdgeOfKireus, 0) != 0 && phase == PhaseMelee &&
+		(f.Item == ItemSwordsman || f.Item == ItemHvyFoot || f.Item == ItemKnight ||
+			f.Item == ItemEliteGuard || f.Item == ItemCavalier || f.Item == ItemPirate) {
+		attack += 2500
+	}
+	if se := w.GetSkillEntry(f.Unit, SkillAttackTactics); se != nil && se.Know == model.SkillKnown {
+		mult := min(1.0+float64(se.Experience)*TacticsFactor, TacticsLimit)
+		attack = int(mult * float64(attack))
+	}
+
+	// Defense bonuses: fortification, moat, effects, tactics, terrain, pikemen.
+	if g.Inside && len(sideB) > 0 && sideB[0].IsFort && man >= 1 && man <= fortCovers(w, sideB[0].Unit) {
+		hp := 100.0
+		if fe, ok := w.Get(sideB[0].Unit); ok && fe.Subloc != nil && fe.Subloc.HP > 0 {
+			hp = float64(fe.Subloc.HP)
+		}
+		defBonus := int(float64(sideB[0].Defense*sideB[0].Num) / hp)
+		siegeTowers := countSiegeTowers(sideA) * siegeTowerFactor(w, sideB[0].Unit)
+		if siegeTowers > defBonus {
+			siegeTowers = defBonus
+		}
+		defBonus -= siegeTowers
+		// INTENT: olympia/combat.c:real_resolve_hit() scales attack and defense by 100
+		// at lines 1910-1911 but adds unscaled defense_bonus at line 2036, reducing a
+		// 50-defense castle to +0.5 defense. We scale defBonus by 100 to match TAG's
+		// documented fortification defense rating (r.texi "Fortifications").
+		defense += defBonus * 100
+
+		// Moat defense against non-siege missile attacks (olympia/combat.c:2044).
+		if phase == PhaseMissile && !isSiegeEngine(f.Item) {
+			if fe, ok := w.Get(sideB[0].Unit); ok && fe.Subloc != nil && fe.Subloc.Moat {
+				defense += 100 * 100
+			}
+		}
+	}
+
+	if effDef := w.GetEffect(g.Unit, model.EffectDefense, 0); effDef != 0 {
+		defense += effDef * 100
+	}
+	if se := w.GetSkillEntry(g.Unit, SkillDefenseTactics); se != nil && se.Know == model.SkillKnown {
+		mult := min(1.0+float64(se.Experience)*TacticsFactor, TacticsLimit)
+		defense = int(mult * float64(defense))
+	}
+
+	// Terrain defense bonus for the defending side (olympia/combat.c:2128).
+	if len(sideB) > 0 && len(bc.DefendersRef) > 0 && sideB[0] == bc.DefendersRef[0] && phase != PhaseSpecial {
+		if de, ok := w.Get(bc.DefLoc); ok {
+			switch de.Subkind {
+			case model.SubForest:
+				defense = int(float64(defense) * ForestDefenseBonus)
+			case model.SubMountain:
+				defense = int(float64(defense) * MountainDefenseBonus)
+			case model.SubCity:
+				defense = int(float64(defense) * CityDefenseBonus)
+			case model.SubSwamp:
+				defense = int(float64(defense) * SwampDefenseBonus)
+			}
+		}
+	}
+
+	// Pikemen double defense vs mounted troops (olympia/combat.c:2150).
+	if g.Item == ItemPikeman &&
+		(f.Item == ItemKnight || f.Item == ItemEliteGuard || f.Item == ItemCavalier || f.Item == ItemCentaur) {
+		defense *= 2
+	}
+
+	total := attack + defense
+	if total <= 0 {
+		return 0
+	}
+	roll, err := w.System.RNG.Range(1, total)
+	if err != nil || roll > attack {
+		return 0
+	}
+
+	bc.decrementNum(f, g)
+	return 1
+}
+
+func (bc *BattleContext) decrementNum(attacker, g *Fighter) {
+	w := bc.World
+	if g.Num <= 0 {
+		return
+	}
+	// Check if swing hit an already-dead member of the slot (olympia/combat.c:1329).
+	if roll, err := w.System.RNG.Range(1, g.Num); err == nil && roll <= g.TmpNum {
+		return
+	}
+	if g.IsFort {
+		if w.GetEffect(g.Unit, model.EffectBlessFort, 0) != 0 {
+			if roll, err := w.System.RNG.Range(1, 2); err == nil && roll == 2 {
+				return
+			}
+		}
+		hit := 1
+		if attacker != nil && isSiegeEngine(attacker.Item) {
+			if r, err := w.System.RNG.Range(5, 10); err == nil {
+				hit = r
+			}
+		}
+		g.TmpNum += hit
+		return
+	}
+	if g.Item == ItemBlessedSoldier {
+		if roll, err := w.System.RNG.Range(1, 2); err == nil && roll == 2 {
+			return
+		}
+	}
+	g.TmpNum++
+}
+
+func (bc *BattleContext) resolveDead(side []*Fighter) {
+	w := bc.World
+	for _, g := range side {
+		if g.Num <= 0 || g.TmpNum <= 0 {
+			continue
+		}
+		if g.TmpNum > g.Num {
+			g.TmpNum = g.Num
+		}
+		if g.IsFort {
+			g.Num -= g.TmpNum
+		} else if g.IsNoble {
+			dmg, err := w.System.RNG.Range(1, 100)
+			if err != nil {
+				dmg = 50
+			}
+			if se := w.GetSkillEntry(g.Unit, SkillAvoidWounds); se != nil && se.Know == model.SkillKnown && w.CountManItems(g.Unit) == 0 {
+				red := min(2*se.Experience, 80)
+				dmg -= (dmg * red) / 100
+			}
+			g.NewHealth = max(g.NewHealth-dmg, 0)
+
+			// Noble leaves battle on hit unless hero Personal Fight to the Death
+			// keeps them fighting above PersonalBreakPoint (olympia/combat.c:2613).
+			pbreak := 0
+			if ent, ok := w.Get(g.Unit); ok && ent.Char != nil {
+				pbreak = ent.Char.PersonalBreakPoint
+			}
+			staysInFight := w.HasSkill(g.Unit, SkillPersonalFTTD) == model.SkillKnown &&
+				w.CountManItems(g.Unit) == 0 &&
+				g.NewHealth > pbreak
+			if !staysInFight {
+				g.Num -= g.TmpNum
+			}
+		} else {
+			g.Num -= g.TmpNum
+			// Peasants, workers, and skirmishers may break and flee the battle (olympia/combat.c:2631).
+			if g.Item == ItemSkirmisher || g.Item == ItemPeasant || g.Item == ItemWorker {
+				limit := 2
+				if g.Item == ItemSkirmisher {
+					limit = 3
+				}
+				brk := 0
+				for range g.Num {
+					if r, err := w.System.RNG.Range(1, limit); err == nil && r == 1 {
+						brk++
+					}
+				}
+				g.Num -= brk
+			}
+		}
+		g.TmpNum = 0
+
+		if g.Num <= 0 && g.Protects >= 0 && side[g.Protects].NProt > 0 {
+			side[g.Protects].NProt--
+		}
+	}
+}
+
+func (bc *BattleContext) reconcile(outcome Outcome, rounds int, sideA, sideB []*Fighter) {
+	w := bc.World
+	leadA := leadChar(sideA)
+	leadB := leadChar(sideB)
+
+	var winner id.EntityID
+	var msg string
+	switch outcome {
+	case OutcomeAttackerWon:
+		winner = leadA
+		msg = fmt.Sprintf("%s is victorious over %s after %d round(s)!", entityName(w, leadA), entityName(w, leadB), rounds)
+	case OutcomeDefenderWon:
+		winner = leadB
+		msg = fmt.Sprintf("%s is victorious over %s after %d round(s)!", entityName(w, leadB), entityName(w, leadA), rounds)
+	default:
+		msg = fmt.Sprintf("Neither %s nor %s prevailed after %d round(s).", entityName(w, leadA), entityName(w, leadB), rounds)
+	}
+
+	bc.Engine.EmitLocation(w.ViewLoc(w.Subloc(leadB)), leadA, model.EventCombat, "combat_result", msg,
+		map[string]any{
+			"outcome":  outcome.String(),
+			"winner":   winner.Code(),
+			"attacker": leadA.Code(),
+			"defender": leadB.Code(),
+			"rounds":   rounds,
+		},
+		collectSidePlayers(w, sideA, sideB)...)
+
+	bc.deductDead(sideA)
+	bc.deductDead(sideB)
+	bc.applyStructureDamage(sideA)
+	bc.applyStructureDamage(sideB)
+}
+
+func (bc *BattleContext) deductDead(side []*Fighter) {
+	w := bc.World
+	for _, f := range side {
+		if f.Item != id.Zero {
+			lost := f.SavNum - f.Num
+			if lost > 0 {
+				w.SubItem(f.Unit, f.Item, lost)
+				bc.Engine.Emit(f.Unit, model.EventCombat, "combat_casualties",
+					fmt.Sprintf("%s lost %d %s.", entityName(w, f.Unit), lost, bc.Engine.ItemName(f.Item)),
+					map[string]any{"item": f.Item.Code(), "lost": lost})
+			}
+		}
+	}
+	for _, f := range side {
+		if !f.IsNoble {
+			continue
+		}
+		ent, ok := w.Get(f.Unit)
+		if !ok || ent.Char == nil {
+			continue
+		}
+		if f.NewHealth < ent.Char.Health {
+			ent.Char.Health = f.NewHealth
+			code := "combat_wounded"
+			msg := fmt.Sprintf("%s was wounded (health %d).", entityName(w, f.Unit), f.NewHealth)
+			if f.NewHealth == 0 {
+				code = "combat_slain"
+				msg = fmt.Sprintf("%s was slain in battle!", entityName(w, f.Unit))
+			}
+			bc.Engine.Emit(f.Unit, model.EventCombat, code, msg,
+				map[string]any{"health": f.NewHealth})
+		}
+	}
+}
+
+func (bc *BattleContext) applyStructureDamage(side []*Fighter) {
+	w := bc.World
+	if len(side) == 0 || !side[0].IsFort {
+		return
+	}
+	dmg := side[0].SavNum - side[0].Num
+	if dmg <= 0 {
+		return
+	}
+	ent, ok := w.Get(side[0].Unit)
+	if !ok {
+		return
+	}
+	if ent.Subloc == nil {
+		ent.Subloc = &model.Sublocation{}
+	}
+	ent.Subloc.Damage += dmg
+	if ent.Subloc.Damage > 100 {
+		ent.Subloc.Damage = 100
+	}
+	bc.Engine.EmitLocation(w.ViewLoc(ent.ID), ent.ID, model.EventCombat, "combat_structure_damage",
+		fmt.Sprintf("%s took %d damage (total %d%%).", entityName(w, ent.ID), dmg, ent.Subloc.Damage),
+		map[string]any{"structure": ent.ID.Code(), "damage": dmg, "total_damage": ent.Subloc.Damage})
+}
+
+func entityName(w *world.World, eid id.EntityID) string {
+	if e, ok := w.Get(eid); ok && e.Name != "" {
+		return fmt.Sprintf("%s [%s]", e.Name, eid.Code())
+	}
+	return fmt.Sprintf("[%s]", eid.Code())
+}
+
+func collectSidePlayers(w *world.World, sideA, sideB []*Fighter) []id.EntityID {
+	var pls []id.EntityID
+	add := func(side []*Fighter) {
+		for _, f := range side {
+			if f.IsNoble {
+				if pl := w.Player(f.Unit); pl != id.Zero && !slices.Contains(pls, pl) {
+					pls = append(pls, pl)
+				}
+			}
+		}
+	}
+	add(sideA)
+	add(sideB)
+	slices.Sort(pls)
+	return pls
+}
