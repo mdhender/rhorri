@@ -58,8 +58,15 @@ func TestRequirementAlternatives(t *testing.T) {
 // (olympia/use.c:v_use, olympia/loc.c:in_safe_now).
 func TestUseMagicInSafeHaven(t *testing.T) {
 	const spell = id.EntityID(2801)
+	prev, had := useTable[spell]
 	useTable[spell] = useEntry{start: func(ctx *sim.Context) (int, bool) { return 0, true }}
-	t.Cleanup(func() { delete(useTable, spell) })
+	t.Cleanup(func() {
+		if had {
+			useTable[spell] = prev
+		} else {
+			delete(useTable, spell)
+		}
+	})
 
 	sc := simtest.New(t, 1, 2, Register)
 	prov := sc.AddProvince(10000, model.SubPlain, "Plain")

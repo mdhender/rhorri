@@ -93,6 +93,7 @@ var useTable = map[id.EntityID]useEntry{
 	// Alchemy [1500]
 	1503: {start: useImplicit}, // collect rare elements
 	1530: {},                   // extract venom
+	1532: {start: startWriteSpell, finish: finishWriteSpell},
 	// Forestry [1600]
 	1601: {}, // construct battering ram
 	1602: bridge("wood"),
@@ -122,9 +123,52 @@ var useTable = map[id.EntityID]useEntry{
 	1930: bridge("catch"),
 	1931: bridge("make", strconv.Itoa(int(sim.ItemRidingHorse))),
 	1932: bridge("make", strconv.Itoa(int(sim.ItemWarmount))),
+	// Religion & weather scroll-scribing skills (olympia/use.c:v_write_spell)
+	2041: {start: startWriteSpell, finish: finishWriteSpell},
+	2138: {start: startWriteSpell, finish: finishWriteSpell},
+	2236: {start: startWriteSpell, finish: finishWriteSpell},
+	2337: {start: startWriteSpell, finish: finishWriteSpell},
+	2435: {start: startWriteSpell, finish: finishWriteSpell},
+	2535: {start: startWriteSpell, finish: finishWriteSpell},
+	2636: {start: startWriteSpell, finish: finishWriteSpell},
+	2734: {start: startWriteSpell, finish: finishWriteSpell},
+	// Basic magic [2800]
+	2801: {start: startMeditate, finish: finishMeditate},
+	2802: {start: startMageMenial, finish: finishMageMenial},
+	2803: {start: startAppearCommon},
+	2804: {start: startViewAura, finish: finishViewAura},
+	2830: {start: startQuickCast, finish: finishQuickCast},
+	2831: {start: startRevealMage, finish: finishRevealMage},
+	2832: {start: startTapHealth, finish: finishTapHealth},
+	2833: {start: startWriteSpell, finish: finishWriteSpell},
+	2834: {start: startShroudAbil, finish: finishShroudAbil},
+	2835: {start: startDetectAbil, finish: finishDetectAbil},
+	2836: {start: startDispelAbil, finish: finishDispelAbil},
+	2837: {start: startAdvMed, finish: finishAdvMed},
+	2838: {start: startHinderMed, finish: finishHinderMed},
+	2839: {start: startSaveQuick, finish: finishSaveQuick},
+	2840: {start: startUseCombatSpell},
+	2841: {start: startCreateDirtGolem, finish: finishCreateDirtGolem},
+	// Scrying [2900]
+	2932: {start: startWriteSpell, finish: finishWriteSpell},
+	2940: {start: startUseCombatSpell},
+	// Gatecraft [3000]
+	3037: {start: startWriteSpell, finish: finishWriteSpell},
+	3039: {start: startUseCombatSpell},
+	// Artifact construction [3100]
+	3138: {start: startWriteSpell, finish: finishWriteSpell},
 	// Necromancy [3200]
 	3201: {start: useImplicit}, // summon ghost warriors
+	3230: {start: startWriteSpell, finish: finishWriteSpell},
+	3236: {start: startUseCombatSpell},
 	3238: {start: useImplicit}, // transcend death
+	// Advanced sorcery [3300]
+	3330: {start: startTrance, finish: finishTrance},
+	3331: {start: startTeleportItem, finish: finishTeleportItem},
+	3332: {start: startUseCombatSpell},
+	3333: {start: startCreateIronGolem, finish: finishCreateIronGolem},
+	// Basic religion [3500]
+	3508: {start: startWriteSpell, finish: finishWriteSpell},
 }
 
 // useImplicit answers USE for skills that work automatically (v_implicit).
@@ -149,8 +193,8 @@ const (
 // cmdUseStart implements USE <skill|item> [args...] (olympia/use.c:v_use).
 //
 // SIMPLIFIED: v_use also checks religion prayers (priest of the right god,
-// piety, holy symbol and plant; #38), speeds spells with quick cast (#36),
-// and runs item use keys such as potions, orbs and artifacts (#36, #39, #45).
+// piety, holy symbol and plant; #38) and runs other item use keys such as
+// alchemy potions, orbs and artifacts (#39, #45).
 func cmdUseStart(ctx *sim.Context) (int, bool) {
 	e, w, who := ctx.Engine, ctx.World, ctx.Who
 	fail := func(code, msg string) (int, bool) {
@@ -190,7 +234,12 @@ func cmdUseStart(ctx *sim.Context) (int, bool) {
 	if !ok {
 		return fail("use_none", fmt.Sprintf("There's no way to use %s.", sk))
 	}
-	if isMagicSkill(e, sk) {
+	// INTENT: olympia/use.c:v_use checks safe-haven and skill_aura before
+	// dispatching to v_use_cs, even though USE <combat_spell> [rounds...] only
+	// configures which battle rounds a combat spell will fire (doc/r.texi
+	// "Selection of Spells"), costing 0 days and 0 aura. Skip those cast-time
+	// gates for combat-spell configuration; combat.go checks aura at battle time.
+	if isMagicSkill(e, sk) && def.Flags&model.FlagCombatSkill == 0 {
 		if inSafeNow(w, who) {
 			return fail("use_safe_haven", "Magic may not be used in safe havens.")
 		}
@@ -232,8 +281,10 @@ func cmdUseStart(ctx *sim.Context) (int, bool) {
 		if wait, ok = entry.start(ctx); !ok {
 			return 0, false
 		}
+		wait = magicallySpeedCasting(ctx, sk, wait)
 	case def.Produced != id.Zero:
 		wait = useSpeedups(ctx, sk, def.TimeToUse, level)
+		wait = magicallySpeedCasting(ctx, sk, wait)
 		e.Emit(who, model.EventSkill, "use_produce_start",
 			fmt.Sprintf("Work to produce one %s.", e.ItemName(def.Produced)), nil)
 	default:
@@ -435,7 +486,7 @@ func correctUseItem(e *sim.Engine, item id.EntityID) id.EntityID {
 }
 
 // useItem handles USE <item> for items with their own use
-// (olympia/use.c:v_use_item). No item uses are ported yet.
+// (olympia/use.c:v_use_item).
 func useItem(ctx *sim.Context, item id.EntityID) (int, bool) {
 	e := ctx.Engine
 	if ctx.World.HasItem(ctx.Who, item) < 1 {
@@ -450,6 +501,14 @@ func useItem(ctx *sim.Context, item id.EntityID) (int, bool) {
 	if key == 0 && ie.Subkind != model.SubSpecialStaff && artifactOf(e, item) == nil {
 		e.Emit(ctx.Who, model.EventSkill, "use_item_nothing", "Nothing special happens.", nil)
 		return 0, false
+	}
+	switch key {
+	case UseKeyQuickCast:
+		if inSafeNow(ctx.World, ctx.Who) {
+			e.Emit(ctx.Who, model.EventSkill, "use_safe_haven", "Magic may not be used in safe havens.", nil)
+			return 0, false
+		}
+		return useQuickCastPotion(ctx, item)
 	}
 	e.Emit(ctx.Who, model.EventSkill, "use_item_nothing", "Nothing happens.", nil)
 	return 0, false

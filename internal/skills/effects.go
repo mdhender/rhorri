@@ -12,14 +12,24 @@ import (
 
 // registerEffectTickers attaches the type-specific daily behavior of
 // olympia/effect.c:update_effects.
-//
-// SIMPLIFIED: update_effects also wounds a noble when EffectTapWound runs out
-// (add_char_damage); that ticker arrives with the tap health spell in #36.
 func registerEffectTickers(e *sim.Engine) {
 	e.OnEffectTick(model.EffectHideItem, tickHidden)
 	e.OnEffectTick(model.EffectHideMoney, tickHidden)
 	e.OnEffectTick(model.EffectKillDirtGolem, tickGolem(ItemDirtGolem, "dirt golem"))
 	e.OnEffectTick(model.EffectKillFleshGolem, tickGolem(ItemFleshGolem, "flesh golem"))
+	e.OnEffectTick(model.EffectTapWound, tickTapWound)
+}
+
+// tickTapWound inflicts the delayed wound from Tap health for aura [2832] on
+// the effect's last day (olympia/effect.c:232).
+func tickTapWound(e *sim.Engine, owner id.EntityID, ef *model.Effect) world.EffectTick {
+	if ef.Days <= 1 {
+		e.Emit(owner, model.EventSkill, "tap_wound",
+			"You feel an aura-rending blast hit your body!",
+			map[string]any{"damage": ef.Data})
+		e.AddCharDamage(owner, ef.Data, id.Zero)
+	}
+	return world.EffectCountdown
 }
 
 // tickHidden ages a hidden cache: its Days count up, and on every 30th day

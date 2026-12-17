@@ -45,6 +45,11 @@ const (
 	SkillAttackTactics  id.EntityID = 1131
 	SkillDefenseTactics id.EntityID = 1132
 	SkillUseBeasts      id.EntityID = 1195
+	SkillLightningBolt  id.EntityID = 2840
+	SkillForeseeDefense id.EntityID = 2940
+	SkillDrainMana      id.EntityID = 3039
+	SkillRaiseSoldiers  id.EntityID = 3236
+	SkillFireball       id.EntityID = 3332
 	SkillPersonalFTTD   id.EntityID = 3403
 	SkillAvoidWounds    id.EntityID = 3480
 )
@@ -111,6 +116,7 @@ type Fighter struct {
 	SavNum    int         // starting count, noble health, or fort remaining HP
 	Num       int         // current count (0/1 for nobles, remaining HP for forts)
 	TmpNum    int         // hits accumulated during current phase
+	TmpNum2   int         // temporarily raised soldiers (returned to dead after battle)
 	NewHealth int         // noble's health after wounds
 	Attack    int
 	Defense   int
@@ -1115,6 +1121,31 @@ func (bc *BattleContext) runCombat(sideAPtr, sideBPtr *[]*Fighter) (Outcome, int
 			}
 		}
 
+		// Special attacks phase (olympia/combat.c:3821, doc/r.texi "Combat Spells").
+		// Combat spells cannot be cast until round 2.
+		var specA, specB int
+		if bc.Round > 1 && (bc.sideHasSpecialAttacks(sideA) || bc.sideHasSpecialAttacks(sideB)) {
+			first, err := w.System.RNG.Range(1, 2)
+			if err != nil || first == 1 {
+				specA = bc.specialAttacks(sideA, sideB)
+				specB = bc.specialAttacks(sideB, sideA)
+			} else {
+				specB = bc.specialAttacks(sideB, sideA)
+				specA = bc.specialAttacks(sideA, sideB)
+			}
+			bc.resolveDead(sideA)
+			bc.resolveDead(sideB)
+
+			numA = totalCombatSum(sideA)
+			numB = totalCombatSum(sideB)
+			if numA <= threshA || numB <= threshB {
+				bc.clearScryOffense(sideA)
+				bc.clearScryOffense(sideB)
+				bc.emitRoundSummary(sideA, sideB, -1, -1, -1, -1)
+				break
+			}
+		}
+
 		// Missile phase.
 		mHitsA := bc.attackRound(sideA, sideB, PhaseMissile)
 		mHitsB := bc.attackRound(sideB, sideA, PhaseMissile)
@@ -1124,6 +1155,8 @@ func (bc *BattleContext) runCombat(sideAPtr, sideBPtr *[]*Fighter) (Outcome, int
 		numA = totalCombatSum(sideA)
 		numB = totalCombatSum(sideB)
 		if numA <= threshA || numB <= threshB {
+			bc.clearScryOffense(sideA)
+			bc.clearScryOffense(sideB)
 			bc.emitRoundSummary(sideA, sideB, mHitsA, mHitsB, -1, -1)
 			break
 		}
@@ -1139,11 +1172,20 @@ func (bc *BattleContext) runCombat(sideAPtr, sideBPtr *[]*Fighter) (Outcome, int
 		numA = totalCombatSum(sideA)
 		numB = totalCombatSum(sideB)
 
+		// Remove round-scoped Foresee Defense effects (olympia/combat.c:3910).
+		bc.clearScryOffense(sideA)
+		bc.clearScryOffense(sideB)
+
 		// If neither side could make any attack at all, avoid stalling.
-		if mHitsA < 0 && mHitsB < 0 && hitsA < 0 && hitsB < 0 {
+		if specA <= 0 && specB <= 0 && mHitsA < 0 && mHitsB < 0 && hitsA < 0 && hitsB < 0 {
 			break
 		}
 	}
+
+	// Any soldiers temporarily raised by Raise soldiers [3236] return to the
+	// dead at battle end before casualties are deducted (olympia/combat.c:3925).
+	returnRaisedSoldiers(sideA)
+	returnRaisedSoldiers(sideB)
 
 	if numA <= threshA && numB > threshB {
 		return OutcomeDefenderWon, bc.Round
@@ -1152,6 +1194,272 @@ func (bc *BattleContext) runCombat(sideAPtr, sideBPtr *[]*Fighter) (Outcome, int
 		return OutcomeAttackerWon, bc.Round
 	}
 	return OutcomeTie, bc.Round
+}
+
+func returnRaisedSoldiers(side []*Fighter) {
+	for _, f := range side {
+		if f.TmpNum2 > 0 {
+			drop := min(f.Num, f.TmpNum2)
+			f.Num -= drop
+			f.TmpNum2 = 0
+		}
+	}
+}
+
+func (bc *BattleContext) clearScryOffense(side []*Fighter) {
+	for _, f := range side {
+		if f.IsNoble {
+			bc.World.DeleteAllEffects(f.Unit, model.EffectScryOffense, 0)
+		}
+	}
+}
+
+func (bc *BattleContext) hasMagicCombatAttack(who id.EntityID) bool {
+	ent, ok := bc.World.Get(who)
+	if !ok || ent.Char == nil {
+		return false
+	}
+	for _, se := range ent.Char.Skills {
+		if se.Know != model.SkillKnown {
+			continue
+		}
+		if def := bc.Engine.SkillDef(se.Skill); def != nil && def.Flags&model.FlagCombatSkill != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func (bc *BattleContext) sideHasSpecialAttacks(side []*Fighter) bool {
+	for _, f := range side {
+		if f.IsNoble && f.Num > 0 && f.Behind > 0 && bc.hasMagicCombatAttack(f.Unit) {
+			return true
+		}
+	}
+	return false
+}
+
+func (bc *BattleContext) specialAttacks(sideA, sideB []*Fighter) int {
+	total := 0
+	for _, f := range sideA {
+		if f.IsNoble && f.Num > 0 && f.Behind > 0 && bc.hasMagicCombatAttack(f.Unit) {
+			total += bc.doMagicCombatAttacks(sideA, f, sideB)
+		}
+	}
+	return total
+}
+
+func (bc *BattleContext) doMagicCombatAttacks(sideA []*Fighter, f *Fighter, sideB []*Fighter) int {
+	ent, ok := bc.World.Get(f.Unit)
+	if !ok || ent.Char == nil {
+		return 0
+	}
+	sum := 0
+	for _, se := range ent.Char.Skills {
+		if se.Know != model.SkillKnown {
+			continue
+		}
+		def := bc.Engine.SkillDef(se.Skill)
+		if def == nil || def.Flags&model.FlagCombatSkill == 0 {
+			continue
+		}
+		sum += bc.doMagicCombatAttack(sideA, f, sideB, se.Skill, def.Piety)
+	}
+	return sum
+}
+
+func toughestDefender(side, enemy []*Fighter, phase Phase) *Fighter {
+	// Ensure behind units advance if front line is empty (olympia/combat.c:1526).
+	_ = totalDefenders(side, enemy, phase)
+	bestAttack := 0
+	var ret *Fighter
+	for _, f := range side {
+		if numDefenders(f, enemy, phase) > 0 && f.Attack > bestAttack {
+			bestAttack = f.Attack
+			ret = f
+		}
+	}
+	return ret
+}
+
+func containsPriest(w *world.World, side []*Fighter) bool {
+	for _, f := range side {
+		if f.IsNoble && f.Num > 0 && w.IsPriest(f.Unit) {
+			return true
+		}
+	}
+	return false
+}
+
+func containsMUOrUndead(w *world.World, side []*Fighter) bool {
+	for _, f := range side {
+		if f.IsFort || f.Num <= 0 {
+			continue
+		}
+		if f.IsNoble {
+			if ent, ok := w.Get(f.Unit); ok && ent.Char != nil && ent.Char.Magic != nil &&
+				ent.Char.Magic.Magician && ent.Char.Magic.HideMage == 0 {
+				return true
+			}
+			continue
+		}
+		if ie, ok := w.Get(f.Item); ok && (ie.Subkind == model.SubUndead || ie.Subkind == model.SubDemonLord) {
+			return true
+		}
+		if w.Catalog != nil {
+			if ie := w.Catalog.Item(f.Item); ie != nil && (ie.Subkind == model.SubUndead || ie.Subkind == model.SubDemonLord) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// doMagicCombatAttack executes a single combat spell for noble f during the
+// special attacks phase (olympia/combat.c:do_magic_combat_attack).
+func (bc *BattleContext) doMagicCombatAttack(sideA []*Fighter, f *Fighter, sideB []*Fighter, sk id.EntityID, cost int) int {
+	w := bc.World
+	if w.CurAura(f.Unit) < cost {
+		return 0
+	}
+	if !w.HasCombatSpellRound(f.Unit, sk, bc.Round) {
+		return 0
+	}
+
+	loc := w.ViewLoc(w.Subloc(leadChar(sideB)))
+	players := collectSidePlayers(w, sideA, sideB)
+
+	switch sk {
+	case SkillLightningBolt:
+		g := toughestDefender(sideB, sideA, PhaseMelee)
+		// INTENT: doc/r.texi "Lightning bolt [2840]" states the spell is only
+		// used if the toughest front-row defender has defense >= 80;
+		// olympia/combat.c:1597 charges 10 aura before checking g->defense < 80.
+		// Check g.Defense >= 80 before deducting aura.
+		if g == nil || g.Defense < 80 {
+			return 0
+		}
+		if !w.DeductAura(f.Unit, cost) {
+			return 0
+		}
+		sum := bc.resolveHit(sideA, f, sideB, g, 1, PhaseSpecial, 500, g.Defense)
+		bc.Engine.EmitLocation(loc, f.Unit, model.EventCombat, "combat_spell",
+			fmt.Sprintf("%s uses a lightning bolt, striking %d.", entityName(w, f.Unit), sum),
+			map[string]any{"skill": sk.Code(), "hits": sum, "round": bc.Round}, players...)
+		return sum
+
+	case SkillFireball:
+		if totalDefenders(sideB, sideA, PhaseMelee) < 10 && totalDefenders(sideA, sideB, PhaseMelee) > 10 {
+			return 0
+		}
+		if totalDefenders(sideB, sideA, PhaseMelee) < 1 {
+			return 0
+		}
+		if !w.DeductAura(f.Unit, cost) {
+			return 0
+		}
+		sum := 0
+		for range 50 {
+			numDef := totalDefenders(sideB, sideA, PhaseMelee)
+			if numDef < 1 {
+				break
+			}
+			man, err := w.System.RNG.Range(1, numDef)
+			if err != nil {
+				man = 1
+			}
+			g := findDefender(sideB, man, sideA, PhaseMelee)
+			if g == nil {
+				break
+			}
+			sum += bc.resolveHit(sideA, f, sideB, g, man, PhaseSpecial, 500, g.Defense)
+		}
+		bc.Engine.EmitLocation(loc, f.Unit, model.EventCombat, "combat_spell",
+			fmt.Sprintf("%s casts a fireball and engulfs %d victim(s)!", entityName(w, f.Unit), sum),
+			map[string]any{"skill": sk.Code(), "hits": sum, "round": bc.Round}, players...)
+		return sum
+
+	case SkillDrainMana:
+		// INTENT: doc/r.texi "Drain Mana [3039]" costs 10 aura, opens a gate
+		// only when opposing mages/priests/undead are present or on a 25% false
+		// positive, drains up to 10 aura or piety from each opposing mage or
+		// priest, and siphons 1/10 of the drained total; olympia/combat.c:1637
+		// skips charging the caster, prints the banner even when no gate opens,
+		// ignores priests' piety, and sums charge_aura()'s boolean (1 per
+		// noble) instead of drained amount before calling add_aura(sum/10).
+		roll, err := w.System.RNG.Range(1, 100)
+		if (err == nil && roll <= 75) && !containsMUOrUndead(w, sideB) && !containsPriest(w, sideB) {
+			return 0
+		}
+		if !w.DeductAura(f.Unit, cost) {
+			return 0
+		}
+		drained := 0
+		for _, g := range sideB {
+			if !g.IsNoble || g.Num <= 0 {
+				continue
+			}
+			if cur := w.CurAura(g.Unit); cur > 0 {
+				amt := min(cur, cost)
+				if w.DeductAura(g.Unit, amt) {
+					drained += amt
+				}
+			}
+			if ge, ok := w.Get(g.Unit); ok && ge.Char != nil && ge.Char.Religion != nil && ge.Char.Religion.Piety > 0 {
+				amt := min(ge.Char.Religion.Piety, cost)
+				ge.Char.Religion.Piety -= amt
+				drained += amt
+			}
+		}
+		siphoned := drained / 10
+		if siphoned > 0 {
+			w.AddAura(f.Unit, siphoned)
+		}
+		bc.Engine.EmitLocation(loc, f.Unit, model.EventCombat, "combat_spell",
+			fmt.Sprintf("%s opens a mana-draining gate!", entityName(w, f.Unit)),
+			map[string]any{"skill": sk.Code(), "drained": drained, "siphoned": siphoned, "round": bc.Round}, players...)
+		return max(drained, 1)
+
+	case SkillRaiseSoldiers:
+		if !w.DeductAura(f.Unit, cost) {
+			return 0
+		}
+		maxRaise := 10
+		for _, slot := range sideA {
+			if maxRaise <= 0 {
+				break
+			}
+			if slot.IsNoble || slot.IsFort || slot.Num >= slot.SavNum {
+				continue
+			}
+			n := min(slot.SavNum-slot.Num, maxRaise)
+			slot.Num += n
+			slot.TmpNum2 += n
+			maxRaise -= n
+		}
+		raised := 10 - maxRaise
+		if raised > 0 {
+			bc.Engine.EmitLocation(loc, f.Unit, model.EventCombat, "combat_spell",
+				fmt.Sprintf("%s raises %d fallen soldier(s).", entityName(w, f.Unit), raised),
+				map[string]any{"skill": sk.Code(), "raised": raised, "round": bc.Round}, players...)
+		}
+		return raised
+
+	case SkillForeseeDefense:
+		if !w.DeductAura(f.Unit, cost) {
+			return 0
+		}
+		// INTENT: doc/r.texi "Foresee Defense [2940]" grants +10% attack to
+		// the scryer's troops for the round; olympia/combat.c:1678 calls
+		// add_effect(..., ef_scry_offense, 0, 0, 0) with data=0 so get_effect
+		// always returns 0. Store Data=1 so the bonus takes effect.
+		_ = w.AddEffect(f.Unit, model.Effect{Type: model.EffectScryOffense, Days: -1, Data: 1})
+		bc.Engine.EmitLocation(loc, f.Unit, model.EventCombat, "combat_spell",
+			fmt.Sprintf("%s foresees the next moments of battle.", entityName(w, f.Unit)),
+			map[string]any{"skill": sk.Code(), "round": bc.Round}, players...)
+		return 1
+	}
+	return 0
 }
 
 func (bc *BattleContext) emitRoundSummary(sideA, sideB []*Fighter, mA, mB, meleeA, meleeB int) {
@@ -1268,6 +1576,10 @@ func (bc *BattleContext) resolveHit(sideA []*Fighter, f *Fighter, sideB []*Fight
 	if se := w.GetSkillEntry(f.Unit, SkillAttackTactics); se != nil && se.Know == model.SkillKnown {
 		mult := min(1.0+float64(se.Experience)*TacticsFactor, TacticsLimit)
 		attack = int(mult * float64(attack))
+	}
+	// Foresee Defense [2940] +10% attack bonus (olympia/combat.c:2006).
+	if w.GetEffect(f.Unit, model.EffectScryOffense, 0) != 0 {
+		attack = int(float64(attack) * 1.1)
 	}
 
 	// Defense bonuses: fortification, moat, effects, tactics, terrain, pikemen.

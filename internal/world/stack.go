@@ -352,7 +352,7 @@ func (w *World) containsMUUndead(who id.EntityID) bool {
 	if !ok || e.Kind != model.KindChar || e.Char == nil {
 		return false
 	}
-	if e.Char.Magic != nil && e.Char.Magic.Magician && !e.Char.Magic.HideMage {
+	if e.Char.Magic != nil && e.Char.Magic.Magician && e.Char.Magic.HideMage == 0 {
 		return true
 	}
 	if e.Char.UnitItem != id.Zero {

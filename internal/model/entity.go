@@ -136,8 +136,8 @@ type CharMagic struct {
 	ProjectCast      id.EntityID   `json:"project_cast,omitempty"`
 	QuickCast        int           `json:"quick_cast,omitempty"`
 	AbilityShroud    int           `json:"ability_shroud,omitempty"`
-	HideMage         bool          `json:"hide_mage,omitempty"`
-	HinderMeditation bool          `json:"hinder_meditation,omitempty"`
+	HideMage         int           `json:"hide_mage,omitempty"`
+	HinderMeditation int           `json:"hinder_meditation,omitempty"`
 	Magician         bool          `json:"magician,omitempty"`
 	AuraReflect      bool          `json:"aura_reflect,omitempty"`
 	HideSelf         bool          `json:"hide_self,omitempty"`

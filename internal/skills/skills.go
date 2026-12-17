@@ -41,6 +41,7 @@ const (
 	SkillInciteMob      id.EntityID = 1331
 	SkillGrowPop        id.EntityID = 1390
 	SkillConstruction   id.EntityID = 1400
+	SkillRecordSkill    id.EntityID = 1532
 	SkillForestry       id.EntityID = 1600
 	SkillImproveOpium   id.EntityID = 1631
 	SkillMining         id.EntityID = 1700
@@ -57,9 +58,46 @@ const (
 	SkillSpotHidden     id.EntityID = 1901
 	SkillArchery        id.EntityID = 1902
 	SkillProtectNoble   id.EntityID = 1990
+	SkillWriteWeather   id.EntityID = 2041
+	SkillWriteAnteus    id.EntityID = 2138
+	SkillWriteDol       id.EntityID = 2236
+	SkillWriteTimeid    id.EntityID = 2337
+	SkillWriteHam       id.EntityID = 2435
+	SkillWriteKireus    id.EntityID = 2535
+	SkillWriteHalon     id.EntityID = 2636
+	SkillWriteDomingo   id.EntityID = 2734
+	SkillBasicMagic     id.EntityID = 2800
+	SkillMeditate       id.EntityID = 2801
+	SkillMageMenial     id.EntityID = 2802
+	SkillAppearCommon   id.EntityID = 2803
+	SkillViewAura       id.EntityID = 2804
+	SkillQuickCast      id.EntityID = 2830
+	SkillRevealMage     id.EntityID = 2831
+	SkillTapHealth      id.EntityID = 2832
+	SkillWriteBasic     id.EntityID = 2833
+	SkillShroudAbil     id.EntityID = 2834
+	SkillDetectAbil     id.EntityID = 2835
+	SkillDispelAbil     id.EntityID = 2836
+	SkillAdvMed         id.EntityID = 2837
+	SkillHinderMed      id.EntityID = 2838
+	SkillSaveQuick      id.EntityID = 2839
+	SkillLightningBolt  id.EntityID = 2840
+	SkillDirtGolem      id.EntityID = 2841
+	SkillWriteScry      id.EntityID = 2932
+	SkillForeseeDefense id.EntityID = 2940
+	SkillWriteGate      id.EntityID = 3037
+	SkillDrainMana      id.EntityID = 3039
+	SkillWriteArt       id.EntityID = 3138
+	SkillWriteNecro     id.EntityID = 3230
+	SkillRaiseSoldiers  id.EntityID = 3236
 	SkillAdvSorcery     id.EntityID = 3300
+	SkillTrance         id.EntityID = 3330
+	SkillTeleportItem   id.EntityID = 3331
+	SkillFireball       id.EntityID = 3332
+	SkillIronGolem      id.EntityID = 3333
 	SkillPersonalFTTD   id.EntityID = 3403
 	SkillBasicReligion  id.EntityID = 3500
+	SkillWriteReligionB id.EntityID = 3508
 )
 
 // Item ids referred to by name (olympia/oly.h).
@@ -70,11 +108,17 @@ const (
 	ItemAngryPeasant id.EntityID = 23
 	ItemNinja        id.EntityID = 29
 	ItemAngel        id.EntityID = 30
+	ItemBlankScroll  id.EntityID = 84
 	ItemMobCookie    id.EntityID = 101
 	ItemPettyThief   id.EntityID = 294
 	ItemDirtGolem    id.EntityID = 311
 	ItemFleshGolem   id.EntityID = 312
 	ItemIronGolem    id.EntityID = 313
+)
+
+// Item magic use keys (use_* in olympia/oly.h).
+const (
+	UseKeyQuickCast = 6
 )
 
 // Experience levels returned by SkillLevel (exp_novice .. exp_grand in olympia/oly.h).
@@ -109,7 +153,11 @@ func Register(e *sim.Engine) {
 	// command while olympia/use.c:121 wires both v_incite and d_incite; both
 	// are attached here so standalone INCITE completes like USE 1331.
 	e.Register(sim.CommandSpec{Name: "incite", Priority: 3, Start: cmdInciteMobStart, Finish: cmdInciteMobFinish})
+	// Advanced sorcery standalone command (olympia/glob.c:255).
+	e.Register(sim.CommandSpec{Name: "trance", Priority: 3, Start: cmdTranceStart, Finish: finishTrance})
+	e.OnDailyEnd(dailyMagicHook)
 	e.OnPostMonth(resetMonthlyStudy)
+	e.OnPostMonth(monthlyMagicHook)
 	registerEffectTickers(e)
 }
 
