@@ -65,6 +65,28 @@ func TestCLIAddPlayerAndPlaythrough(t *testing.T) {
 	if err != nil {
 		t.Fatalf("store.Load: %v", err)
 	}
+	// Verify --allow-research sets World.System.AllowResearch when requested and defaults to false.
+	if w.System.AllowResearch {
+		t.Fatalf("expected AllowResearch default false")
+	}
+	resDir := filepath.Join(t.TempDir(), "world-research")
+	out.Reset()
+	errBuf.Reset()
+	if code := run(context.Background(), []string{
+		"mapgen", "--store", resDir, "--seed", "77",
+		"--width", "12", "--height", "12", "--islands", "2", "--island-size", "15", "--border", "1", "--shelf", "1",
+		"--allow-research",
+	}, &out, &errBuf); code != 0 {
+		t.Fatalf("mapgen --allow-research failed (%d): %s", code, errBuf.String())
+	}
+	rw, err := store.Load(resDir)
+	if err != nil {
+		t.Fatalf("store.Load(resDir): %v", err)
+	}
+	if !rw.System.AllowResearch {
+		t.Fatalf("expected AllowResearch true with --allow-research")
+	}
+
 	var playerID, nobleID id.EntityID
 	for _, pl := range w.ByKind(model.KindPlayer) {
 		if pl.Subkind == model.SubPlayerRegular && pl.Name == "House Atreides" {

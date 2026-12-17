@@ -39,6 +39,7 @@ type SystemConfig struct {
 	CloudRegion    id.EntityID    `json:"cloud_region,omitempty"`
 	PostHasRun     bool           `json:"post_has_run,omitempty"`
 	SeedHasRun     bool           `json:"seed_has_run,omitempty"`
+	AllowResearch  bool           `json:"allow_research,omitempty"`
 	RNG            *rng.RNG       `json:"rng"`
 }
 

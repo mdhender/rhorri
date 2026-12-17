@@ -13,19 +13,20 @@ import (
 
 // Config configures a complete world generation and bootstrap run.
 type Config struct {
-	Seed        uint64
-	Seed2       uint64 // defaults to Seed^0x9e3779b97f4a7c15 when 0
-	Width       int    // procedural grid width (default 24 when <= 0)
-	Height      int    // procedural grid height (default 24 when <= 0)
-	Islands     int    // procedural island count (default 4 when <= 0)
-	IslandSize  int    // target provinces per island (0 = random)
-	Border      int    // ocean border width (default 2)
-	Shelf       int    // continental shelf width (default 2)
-	MapFile     string // optional authored ASCII map file (overrides procedural grid)
-	RegionsFile string // optional Regions table file
-	CitiesFile  string // optional Cities list file
-	SkipPlanes  bool   // skip Faery/Hades/Cloudlands if true
-	SkipSeed    bool   // skip initial world seeding if true
+	Seed          uint64
+	Seed2         uint64 // defaults to Seed^0x9e3779b97f4a7c15 when 0
+	Width         int    // procedural grid width (default 24 when <= 0)
+	Height        int    // procedural grid height (default 24 when <= 0)
+	Islands       int    // procedural island count (default 4 when <= 0)
+	IslandSize    int    // target provinces per island (0 = random)
+	Border        int    // ocean border width (default 2)
+	Shelf         int    // continental shelf width (default 2)
+	MapFile       string // optional authored ASCII map file (overrides procedural grid)
+	RegionsFile   string // optional Regions table file
+	CitiesFile    string // optional Cities list file
+	SkipPlanes    bool   // skip Faery/Hades/Cloudlands if true
+	SkipSeed      bool   // skip initial world seeding if true
+	AllowResearch bool   // enable the GM-optional RESEARCH command
 }
 
 // GenerateWorld runs the complete Phase 2 pipeline:
@@ -36,6 +37,7 @@ func GenerateWorld(cfg Config) (*world.World, error) {
 		seed2 = cfg.Seed ^ 0x9e3779b97f4a7c15
 	}
 	w := world.New(cfg.Seed, seed2)
+	w.System.AllowResearch = cfg.AllowResearch
 
 	var g *Grid
 	var err error

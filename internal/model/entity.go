@@ -115,6 +115,7 @@ type SkillEntry struct {
 	DaysStudied  int         `json:"days_studied,omitempty"` // study credit in StudyUnitsPerDay units
 	Experience   int         `json:"experience,omitempty"`
 	ExpThisMonth bool        `json:"exp_this_month,omitempty"` // experience already gained this turn
+	Researched   bool        `json:"researched,omitempty"`     // unlocked via GM-optional RESEARCH
 	Know         SkillKnow   `json:"know"`
 }
 

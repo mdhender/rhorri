@@ -82,6 +82,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	mgMapFile := mapgenFlags.StringLong("map", "", "optional ASCII terrain map file")
 	mgRegionsFile := mapgenFlags.StringLong("regions", "", "optional Regions table file")
 	mgCitiesFile := mapgenFlags.StringLong("cities", "", "optional Cities list file")
+	mgAllowResearch := mapgenFlags.BoolLong("allow-research", "enable the GM-optional RESEARCH command")
 	mapgenCmd := &ff.Command{
 		Name:      "mapgen",
 		Usage:     "rhorri mapgen --store <dir> [flags]",
@@ -92,16 +93,17 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 				return fmt.Errorf("missing required flag --store")
 			}
 			w, err := mapgen.GenerateWorld(mapgen.Config{
-				Seed:        *mgSeed,
-				Width:       *mgWidth,
-				Height:      *mgHeight,
-				Islands:     *mgIslands,
-				IslandSize:  *mgIslandSize,
-				Border:      *mgBorder,
-				Shelf:       *mgShelf,
-				MapFile:     *mgMapFile,
-				RegionsFile: *mgRegionsFile,
-				CitiesFile:  *mgCitiesFile,
+				Seed:          *mgSeed,
+				Width:         *mgWidth,
+				Height:        *mgHeight,
+				Islands:       *mgIslands,
+				IslandSize:    *mgIslandSize,
+				Border:        *mgBorder,
+				Shelf:         *mgShelf,
+				MapFile:       *mgMapFile,
+				RegionsFile:   *mgRegionsFile,
+				CitiesFile:    *mgCitiesFile,
+				AllowResearch: *mgAllowResearch,
 			})
 			if err != nil {
 				return err

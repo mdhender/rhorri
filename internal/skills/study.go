@@ -69,7 +69,7 @@ func cmdStudyStart(ctx *sim.Context) (int, bool) {
 	if !checkStudy(ctx, sk, points != 0, true) {
 		return 0, false
 	}
-	if w.GetSkillEntry(who, sk) == nil && !beginStudy(ctx, sk) {
+	if entry := w.GetSkillEntry(who, sk); (entry == nil || entry.Know == model.SkillDont) && !beginStudy(ctx, sk) {
 		return 0, false
 	}
 	alone := 0
@@ -114,14 +114,15 @@ func cmdStudyFinish(ctx *sim.Context) (bool, bool) {
 	category := parent == sk
 	teachable := !category && slices.Contains(skillDef(e, parent).Offered, sk)
 	npc := w.IsNPC(who)
+	researched := w.System.AllowResearch && isResearched(w, who, sk)
 
 	bt, book, artifactBonus := beingTaught(e, who, sk)
-	if !npc && category && bt == notTaught {
+	if !npc && category && bt == notTaught && !researched {
 		e.Emit(who, model.EventSkill, "study_needs_teacher", "Category skills may only be learned with a teacher.", nil)
 		return true, false
 	}
 	if (teachable || category) && bt == taughtStudyPoints && ctx.Cmd.Data[dataStudyPoints] == 0 {
-		if category {
+		if category && !researched {
 			e.Emit(who, model.EventSkill, "study_needs_points_flag",
 				fmt.Sprintf("You have no source of instruction. To use study points, add a flag to your study command, e.g., study %s 1", sk), nil)
 			return true, false
@@ -206,6 +207,51 @@ func cmdStudyFinish(ctx *sim.Context) (bool, bool) {
 	return false, true
 }
 
+// checkSkillCompatibility enforces nation proscriptions and priest/mage/guild
+// compatibility rules shared by STUDY and RESEARCH (olympia/use.c:check_study).
+func checkSkillCompatibility(ctx *sim.Context, sk id.EntityID, prefix string) bool {
+	e, w, who := ctx.Engine, ctx.World, ctx.Who
+	fail := func(suffix, msg string) bool {
+		e.Emit(who, model.EventSkill, prefix+"_"+suffix, msg, nil)
+		return false
+	}
+	parent := skillSchool(e, sk)
+	if nation := w.NationDef(w.Nation(who)); nation != nil &&
+		(slices.Contains(nation.ProscribedSkills, sk) || slices.Contains(nation.ProscribedSkills, parent)) {
+		return fail("proscribed", fmt.Sprintf("%ss may not learn that skill.", nation.Citizen))
+	}
+	if sk == SkillBasicReligion || sk == SkillAdvSorcery {
+		return fail("forbidden", fmt.Sprintf("You cannot %s that skill.", prefix))
+	}
+	priest := priestOf(e, who)
+	religion := isReligionSkill(e, sk)
+	magic := isMagicSkill(e, sk)
+	if priest != id.Zero && religion && parent != SkillBasicReligion && parent != priest {
+		return fail("second_religion", "A priest may not learn a second religion.")
+	}
+	if religion && parent != SkillBasicReligion {
+		if g := guildMember(w, who); g != id.Zero {
+			if rel := religionDef(e, parent); rel != nil && g != rel.Strength {
+				return fail("guild_religion",
+					fmt.Sprintf("Because you're a member of the %s Guild, the %s will not accept you.", w.SkillName(g), w.SkillName(sk)))
+			}
+		}
+	}
+	if magic && priest != id.Zero {
+		return fail("priest_magic", "Priests may not study magic.")
+	}
+	if magic && followedPriest(w, who) != id.Zero {
+		return fail("follower_magic", "Your dedication to your god prevents you from learning magic.")
+	}
+	if rel := religionDef(e, priest); rel != nil && rel.Weakness == sk {
+		return fail("weakness", "Priests may not study their weakness skill.")
+	}
+	if religion && isWizard(e, who) {
+		return fail("mage_religion", "Magicians may not study religion.")
+	}
+	return true
+}
+
 // checkStudy reports whether who may study sk, explaining why not
 // (olympia/use.c:check_study). Instruction rules apply only when
 // requiresInstruction is set and who is not an NPC.
@@ -220,10 +266,6 @@ func checkStudy(ctx *sim.Context, sk id.EntityID, points, requiresInstruction bo
 		return fail("study_error", fmt.Sprintf("%s is not a valid skill.", ctx.Args[0]))
 	}
 	parent := skillSchool(e, sk)
-	if nation := w.NationDef(w.Nation(who)); nation != nil &&
-		(slices.Contains(nation.ProscribedSkills, sk) || slices.Contains(nation.ProscribedSkills, parent)) {
-		return fail("study_proscribed", fmt.Sprintf("%ss may not learn that skill.", nation.Citizen))
-	}
 	if parent != sk && SkillLevel(e, who, parent) < 1 {
 		return fail("study_missing_prereq",
 			fmt.Sprintf("%s must be learned before %s can be known.", w.SkillName(parent), sk))
@@ -231,34 +273,8 @@ func checkStudy(ctx *sim.Context, sk id.EntityID, points, requiresInstruction bo
 	if entry := w.GetSkillEntry(who, sk); entry != nil && entry.Know == model.SkillKnown {
 		return fail("study_already_known", fmt.Sprintf("Already know %s.", w.SkillName(sk)))
 	}
-	if sk == SkillBasicReligion || sk == SkillAdvSorcery {
-		return fail("study_forbidden", "You cannot study that skill.")
-	}
-	priest := priestOf(e, who)
-	religion := isReligionSkill(e, sk)
-	magic := isMagicSkill(e, sk)
-	if priest != id.Zero && religion && parent != SkillBasicReligion && parent != priest {
-		return fail("study_second_religion", "A priest may not learn a second religion.")
-	}
-	if religion && parent != SkillBasicReligion {
-		if g := guildMember(w, who); g != id.Zero {
-			if rel := religionDef(e, parent); rel != nil && g != rel.Strength {
-				return fail("study_guild_religion",
-					fmt.Sprintf("Because you're a member of the %s Guild, the %s will not accept you.", w.SkillName(g), w.SkillName(sk)))
-			}
-		}
-	}
-	if magic && priest != id.Zero {
-		return fail("study_priest_magic", "Priests may not study magic.")
-	}
-	if magic && followedPriest(w, who) != id.Zero {
-		return fail("study_follower_magic", "Your dedication to your god prevents you from learning magic.")
-	}
-	if rel := religionDef(e, priest); rel != nil && rel.Weakness == sk {
-		return fail("study_weakness", "Priests may not study their weakness skill.")
-	}
-	if religion && isWizard(e, who) {
-		return fail("study_mage_religion", "Magicians may not study religion.")
+	if !checkSkillCompatibility(ctx, sk, "study") {
+		return false
 	}
 	if w.IsNPC(who) || !requiresInstruction {
 		return true
@@ -271,12 +287,15 @@ func checkStudy(ctx *sim.Context, sk id.EntityID, points, requiresInstruction bo
 		teachable = slices.Contains(pdef.Offered, sk)
 		guild = slices.Contains(pdef.Guild, sk)
 	}
+	unteachable := !category && !teachable && !guild
+	researched := w.System.AllowResearch && isResearched(w, who, sk)
+
 	bt, _, _ := beingTaught(e, who, sk)
-	if category && bt == taughtStudyPoints && !points {
+	if category && !researched && bt == taughtStudyPoints && !points {
 		return fail("study_needs_points_flag",
 			fmt.Sprintf("You have no source of instruction. To use study points, add a flag to your study command, e.g., study %s 1", sk))
 	}
-	if category && bt == notTaught {
+	if category && !researched && bt == notTaught {
 		return fail("study_needs_teacher", "Category skills may only be learned with a teacher.")
 	}
 	if guild && guildMember(w, who) != parent {
@@ -285,7 +304,10 @@ func checkStudy(ctx *sim.Context, sk id.EntityID, points, requiresInstruction bo
 	if guild && guildOf(w, w.Subloc(who)) != parent {
 		return fail("study_guild_hall", "Guild skills may only be studied in a guild.")
 	}
-	if !category && !teachable && !guild && bt != notTaught {
+	if unteachable && w.System.AllowResearch && !researched {
+		return fail("study_needs_research", fmt.Sprintf("Must research %s before studying it.", w.SkillName(sk)))
+	}
+	if unteachable && bt != notTaught {
 		e.Emit(who, model.EventSkill, "study_unteachable",
 			fmt.Sprintf("Instruction does not benefit in learning %s.", w.SkillName(sk)), nil)
 	}
@@ -325,7 +347,7 @@ func studyNPs(e *sim.Engine, who, sk id.EntityID, knownOnly bool) int {
 	}
 	schools := 0
 	for _, s := range ch.Char.Skills {
-		if s.Skill == SkillBasicReligion || s.Skill == SkillAdvSorcery || (knownOnly && s.Know != model.SkillKnown) {
+		if s.Skill == SkillBasicReligion || s.Skill == SkillAdvSorcery || s.Know == model.SkillDont || (knownOnly && s.Know != model.SkillKnown) {
 			continue
 		}
 		if sd := skillDef(e, s.Skill); sd != nil && sd.RequiredSkill == id.Zero {

@@ -56,6 +56,7 @@ const (
 func Register(e *sim.Engine) {
 	e.Register(sim.CommandSpec{Name: "use", Priority: 3, Start: cmdUseStart, Finish: cmdUseFinish, Interrupt: cmdUseInterrupt})
 	e.Register(sim.CommandSpec{Name: "study", Priority: 3, Poll: true, Start: cmdStudyStart, Finish: cmdStudyFinish})
+	e.Register(sim.CommandSpec{Name: "research", Priority: 3, Start: cmdResearchStart, Finish: cmdResearchFinish})
 	e.Register(sim.CommandSpec{Name: "teach", Priority: 2, Start: cmdTeachStart})
 	e.Register(sim.CommandSpec{Name: "practice", Priority: 3, Start: cmdPracticeStart, Finish: cmdPracticeFinish})
 	e.Register(sim.CommandSpec{Name: "forget", Priority: 1, Start: cmdForget})
