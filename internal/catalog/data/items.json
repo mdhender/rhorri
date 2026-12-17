@@ -1,0 +1,2427 @@
+[
+  {
+    "id": "1",
+    "kind": "item",
+    "name": "gold",
+    "item": {
+      "plural_name": "gold",
+      "magic": {
+        "orb_use_count": -55
+      }
+    }
+  },
+  {
+    "id": "10",
+    "kind": "item",
+    "name": "peasant",
+    "item": {
+      "plural_name": "peasants",
+      "weight": 100,
+      "land_cap": 100,
+      "attack": 1,
+      "defense": 1,
+      "maintenance": 1,
+      "is_man_item": true,
+      "prominent": true,
+      "magic": {
+        "orb_use_count": -6
+      }
+    }
+  },
+  {
+    "id": "11",
+    "kind": "item",
+    "name": "worker",
+    "item": {
+      "plural_name": "workers",
+      "weight": 100,
+      "land_cap": 100,
+      "attack": 1,
+      "defense": 1,
+      "maintenance": 2,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "12",
+    "kind": "item",
+    "name": "soldier",
+    "item": {
+      "plural_name": "soldiers",
+      "weight": 100,
+      "land_cap": -1,
+      "attack": 5,
+      "defense": 5,
+      "maintenance": 2,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "13",
+    "kind": "item",
+    "name": "archer",
+    "item": {
+      "plural_name": "archers",
+      "weight": 100,
+      "land_cap": -1,
+      "attack": 1,
+      "defense": 1,
+      "missile": 35,
+      "maintenance": 3,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "14",
+    "kind": "item",
+    "name": "knight",
+    "item": {
+      "plural_name": "knights",
+      "weight": 400,
+      "land_cap": -1,
+      "ride_cap": -1,
+      "attack": 90,
+      "defense": 90,
+      "maintenance": 5,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "15",
+    "kind": "item",
+    "name": "paladin",
+    "item": {
+      "plural_name": "paladins",
+      "weight": 400,
+      "land_cap": -1,
+      "ride_cap": -1,
+      "attack": 180,
+      "defense": 180,
+      "maintenance": 2,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "16",
+    "kind": "item",
+    "name": "pikeman",
+    "item": {
+      "plural_name": "pikemen",
+      "weight": 100,
+      "land_cap": -1,
+      "attack": 5,
+      "defense": 20,
+      "maintenance": 3,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "17",
+    "kind": "item",
+    "name": "blessed soldier",
+    "item": {
+      "plural_name": "blessed soldiers",
+      "weight": 100,
+      "land_cap": -1,
+      "attack": 5,
+      "defense": 5,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "18",
+    "kind": "item",
+    "subkind": "undead",
+    "name": "ghost warrior",
+    "item": {
+      "plural_name": "ghost warriors",
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "19",
+    "kind": "item",
+    "name": "sailor",
+    "item": {
+      "plural_name": "sailors",
+      "weight": 100,
+      "land_cap": 100,
+      "attack": 1,
+      "defense": 1,
+      "maintenance": 2,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "20",
+    "kind": "item",
+    "name": "lt. foot",
+    "item": {
+      "plural_name": "lt. foot",
+      "weight": 100,
+      "land_cap": -1,
+      "attack": 30,
+      "defense": 30,
+      "maintenance": 3,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "21",
+    "kind": "item",
+    "name": "lt. xbowman",
+    "item": {
+      "plural_name": "lt. xbowmen",
+      "weight": 100,
+      "land_cap": -1,
+      "attack": 1,
+      "defense": 1,
+      "missile": 15,
+      "maintenance": 2,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "22",
+    "kind": "item",
+    "name": "elite archer",
+    "item": {
+      "plural_name": "elite archers",
+      "weight": 100,
+      "land_cap": -1,
+      "attack": 1,
+      "defense": 1,
+      "missile": 45,
+      "maintenance": 4,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "23",
+    "kind": "item",
+    "name": "angry peasant",
+    "item": {
+      "plural_name": "angry peasants",
+      "weight": 100,
+      "land_cap": 100,
+      "attack": 2,
+      "defense": 1,
+      "maintenance": 2,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "24",
+    "kind": "item",
+    "name": "pirate",
+    "item": {
+      "plural_name": "pirates",
+      "weight": 100,
+      "land_cap": -1,
+      "attack": 10,
+      "defense": 10,
+      "maintenance": 3,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "25",
+    "kind": "item",
+    "name": "elf",
+    "item": {
+      "plural_name": "elves",
+      "weight": 100,
+      "land_cap": 100,
+      "attack": 50,
+      "defense": 50,
+      "missile": 100,
+      "npc_split": 100,
+      "animal_part": "317",
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "26",
+    "kind": "item",
+    "subkind": "undead",
+    "name": "spirit",
+    "item": {
+      "plural_name": "spirits",
+      "weight": 100,
+      "land_cap": 100,
+      "attack": 50,
+      "defense": 50,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "27",
+    "kind": "item",
+    "name": "postulant",
+    "item": {
+      "plural_name": "postulants",
+      "weight": 100,
+      "land_cap": 100,
+      "attack": 1,
+      "defense": 1,
+      "is_man_item": true,
+      "prominent": true,
+      "ungiveable": true
+    }
+  },
+  {
+    "id": "28",
+    "kind": "item",
+    "name": "fanatic",
+    "item": {
+      "plural_name": "fanatics",
+      "weight": 100,
+      "land_cap": -1,
+      "attack": 10,
+      "defense": 5,
+      "is_man_item": true,
+      "prominent": true,
+      "ungiveable": true
+    }
+  },
+  {
+    "id": "29",
+    "kind": "item",
+    "name": "ninja",
+    "item": {
+      "plural_name": "ninjas",
+      "weight": 100,
+      "land_cap": -1,
+      "attack": 5,
+      "defense": 5,
+      "maintenance": 2,
+      "is_man_item": true,
+      "ungiveable": true
+    }
+  },
+  {
+    "id": "30",
+    "kind": "item",
+    "name": "angel",
+    "item": {
+      "plural_name": "angels",
+      "weight": 100,
+      "land_cap": 100,
+      "ride_cap": 100,
+      "fly_cap": 100,
+      "attack": 25,
+      "defense": 100,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "31",
+    "kind": "item",
+    "subkind": "undead",
+    "name": "undead",
+    "item": {
+      "plural_name": "undead",
+      "weight": 100,
+      "land_cap": 100,
+      "attack": 25,
+      "defense": 1,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "32",
+    "kind": "item",
+    "name": "savage",
+    "item": {
+      "plural_name": "savages",
+      "weight": 100,
+      "land_cap": 100,
+      "attack": 1,
+      "defense": 1,
+      "animal_part": "318",
+      "is_man_item": true,
+      "prominent": true,
+      "wild": 1
+    }
+  },
+  {
+    "id": "33",
+    "kind": "item",
+    "subkind": "undead",
+    "name": "skeleton",
+    "item": {
+      "plural_name": "skeletons",
+      "weight": 100,
+      "land_cap": 100,
+      "attack": 5,
+      "defense": 5,
+      "is_man_item": true,
+      "prominent": true,
+      "wild": 5
+    }
+  },
+  {
+    "id": "34",
+    "kind": "item",
+    "name": "barbarian",
+    "item": {
+      "plural_name": "barbarians",
+      "weight": 100,
+      "land_cap": 100,
+      "attack": 2,
+      "defense": 1,
+      "is_man_item": true,
+      "prominent": true,
+      "wild": 1
+    }
+  },
+  {
+    "id": "35",
+    "kind": "item",
+    "name": "wagon",
+    "item": {
+      "plural_name": "wagons",
+      "weight": 500,
+      "land_cap": 1000,
+      "ride_cap": 500,
+      "animal": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "36",
+    "kind": "item",
+    "name": "skirmisher",
+    "item": {
+      "plural_name": "skirmishers",
+      "weight": 100,
+      "land_cap": -1,
+      "attack": 3,
+      "defense": 3,
+      "maintenance": 1,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "37",
+    "kind": "item",
+    "name": "hvy. foot",
+    "item": {
+      "plural_name": "hvy. foot",
+      "weight": 100,
+      "land_cap": -1,
+      "attack": 60,
+      "defense": 60,
+      "maintenance": 4,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "38",
+    "kind": "item",
+    "name": "hvy. xbowman",
+    "item": {
+      "plural_name": "hvy. xbowmen",
+      "weight": 100,
+      "land_cap": -1,
+      "attack": 1,
+      "defense": 1,
+      "missile": 75,
+      "maintenance": 2,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "39",
+    "kind": "item",
+    "name": "elvish arrow",
+    "item": {
+      "plural_name": "elvish arrows",
+      "weight": 1
+    }
+  },
+  {
+    "id": "40",
+    "kind": "item",
+    "name": "hvy. crossbow",
+    "item": {
+      "plural_name": "hvy. crossbows",
+      "weight": 20
+    }
+  },
+  {
+    "id": "41",
+    "kind": "item",
+    "name": "horse archer",
+    "item": {
+      "plural_name": "horse archers",
+      "weight": 400,
+      "land_cap": -1,
+      "ride_cap": -1,
+      "attack": 1,
+      "defense": 20,
+      "missile": 40,
+      "maintenance": 3,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "42",
+    "kind": "item",
+    "name": "common task",
+    "item": {
+      "plural_name": "common tasks"
+    }
+  },
+  {
+    "id": "43",
+    "kind": "item",
+    "name": "cavalier",
+    "item": {
+      "plural_name": "cavaliers",
+      "weight": 400,
+      "land_cap": -1,
+      "ride_cap": -1,
+      "attack": 75,
+      "defense": 75,
+      "maintenance": 4,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "44",
+    "kind": "item",
+    "name": "wagon",
+    "item": {
+      "plural_name": "wagons",
+      "weight": 500,
+      "land_cap": 1000,
+      "ride_cap": 500,
+      "animal": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "45",
+    "kind": "item",
+    "name": "hvy. wagon",
+    "item": {
+      "plural_name": "hvy. wagons",
+      "weight": 1100,
+      "land_cap": 1800,
+      "ride_cap": 900,
+      "animal": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "46",
+    "kind": "item",
+    "name": "war wagon",
+    "item": {
+      "plural_name": "warwagons",
+      "weight": 1100,
+      "land_cap": 1800,
+      "ride_cap": 900,
+      "animal": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "51",
+    "kind": "item",
+    "name": "wild horse",
+    "item": {
+      "plural_name": "wild horses",
+      "weight": 300,
+      "land_cap": -1,
+      "ride_cap": -1,
+      "animal": true,
+      "prominent": true,
+      "base_price": 15
+    }
+  },
+  {
+    "id": "52",
+    "kind": "item",
+    "name": "riding horse",
+    "item": {
+      "plural_name": "riding horses",
+      "weight": 300,
+      "land_cap": 300,
+      "ride_cap": 150,
+      "animal": true,
+      "prominent": true,
+      "base_price": 25
+    }
+  },
+  {
+    "id": "53",
+    "kind": "item",
+    "name": "warmount",
+    "item": {
+      "plural_name": "warmounts",
+      "weight": 300,
+      "land_cap": 400,
+      "ride_cap": 200,
+      "animal": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "54",
+    "kind": "item",
+    "name": "winged horse",
+    "item": {
+      "plural_name": "winged horses",
+      "weight": 300,
+      "land_cap": 150,
+      "ride_cap": 150,
+      "fly_cap": 150,
+      "animal": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "55",
+    "kind": "item",
+    "name": "nazgul",
+    "item": {
+      "plural_name": "nazgul",
+      "weight": 300,
+      "land_cap": 150,
+      "ride_cap": 150,
+      "fly_cap": 150,
+      "attack": 360,
+      "defense": 360,
+      "npc_split": 3,
+      "animal_part": "319",
+      "animal": true,
+      "prominent": true,
+      "wild": 6
+    }
+  },
+  {
+    "id": "56",
+    "kind": "item",
+    "subkind": "undead",
+    "name": "zombie",
+    "item": {
+      "plural_name": "zombies",
+      "weight": 100,
+      "land_cap": 100,
+      "attack": 15,
+      "defense": 15,
+      "is_man_item": true,
+      "prominent": true,
+      "wild": 5
+    }
+  },
+  {
+    "id": "57",
+    "kind": "item",
+    "subkind": "undead",
+    "name": "wight",
+    "item": {
+      "plural_name": "wights",
+      "weight": 100,
+      "land_cap": 100,
+      "attack": 75,
+      "defense": 75,
+      "is_man_item": true,
+      "prominent": true,
+      "wild": 6
+    }
+  },
+  {
+    "id": "59",
+    "kind": "item",
+    "name": "flotsam",
+    "item": {
+      "plural_name": "flotsam",
+      "weight": 30
+    }
+  },
+  {
+    "id": "60",
+    "kind": "item",
+    "name": "battering ram",
+    "item": {
+      "plural_name": "battering rams",
+      "weight": 3000,
+      "attack": 30,
+      "defense": 250,
+      "prominent": true
+    }
+  },
+  {
+    "id": "61",
+    "kind": "item",
+    "name": "catapult",
+    "item": {
+      "plural_name": "catapults",
+      "weight": 3000,
+      "attack": 25,
+      "defense": 200,
+      "missile": 25,
+      "prominent": true
+    }
+  },
+  {
+    "id": "62",
+    "kind": "item",
+    "name": "siege tower",
+    "item": {
+      "plural_name": "siege towers",
+      "weight": 3000,
+      "defense": 100,
+      "prominent": true
+    }
+  },
+  {
+    "id": "63",
+    "kind": "item",
+    "name": "ratspider venom",
+    "item": {
+      "plural_name": "ratspider venom"
+    }
+  },
+  {
+    "id": "64",
+    "kind": "item",
+    "name": "lana bark",
+    "item": {
+      "plural_name": "lana bark",
+      "weight": 1,
+      "base_price": 23
+    }
+  },
+  {
+    "id": "65",
+    "kind": "item",
+    "name": "avinia leaf",
+    "item": {
+      "plural_name": "avinia leaves",
+      "weight": 1,
+      "base_price": 31
+    }
+  },
+  {
+    "id": "66",
+    "kind": "item",
+    "name": "spiny root",
+    "item": {
+      "plural_name": "spiny roots",
+      "weight": 1,
+      "base_price": 43
+    }
+  },
+  {
+    "id": "67",
+    "kind": "item",
+    "name": "farrenstone",
+    "item": {
+      "plural_name": "farrenstone",
+      "weight": 1,
+      "base_price": 47
+    }
+  },
+  {
+    "id": "68",
+    "kind": "item",
+    "name": "yew",
+    "item": {
+      "plural_name": "yew",
+      "weight": 3,
+      "base_price": 28
+    }
+  },
+  {
+    "id": "69",
+    "kind": "item",
+    "name": "elfstone",
+    "item": {
+      "plural_name": "elfstones",
+      "weight": 1,
+      "magic": {
+        "use_key": 16
+      }
+    }
+  },
+  {
+    "id": "70",
+    "kind": "item",
+    "name": "mallorn wood",
+    "item": {
+      "plural_name": "mallorn wood",
+      "weight": 30,
+      "base_price": 29
+    }
+  },
+  {
+    "id": "71",
+    "kind": "item",
+    "name": "pretus bones",
+    "item": {
+      "plural_name": "pretus bones",
+      "weight": 1,
+      "base_price": 18
+    }
+  },
+  {
+    "id": "72",
+    "kind": "item",
+    "name": "longbow",
+    "item": {
+      "plural_name": "longbows",
+      "weight": 3
+    }
+  },
+  {
+    "id": "73",
+    "kind": "item",
+    "name": "plate armor",
+    "item": {
+      "plural_name": "plate armor",
+      "weight": 5
+    }
+  },
+  {
+    "id": "74",
+    "kind": "item",
+    "name": "longsword",
+    "item": {
+      "plural_name": "longswords",
+      "weight": 5
+    }
+  },
+  {
+    "id": "75",
+    "kind": "item",
+    "name": "pike",
+    "item": {
+      "plural_name": "pikes",
+      "weight": 5
+    }
+  },
+  {
+    "id": "76",
+    "kind": "item",
+    "name": "ox",
+    "item": {
+      "plural_name": "oxen",
+      "weight": 1000,
+      "land_cap": 1500,
+      "ride_cap": -1,
+      "animal": true,
+      "prominent": true,
+      "base_price": 100
+    }
+  },
+  {
+    "id": "77",
+    "kind": "item",
+    "name": "wood",
+    "item": {
+      "plural_name": "wood",
+      "weight": 30,
+      "base_price": 13
+    }
+  },
+  {
+    "id": "78",
+    "kind": "item",
+    "name": "stone",
+    "item": {
+      "plural_name": "stone",
+      "weight": 100,
+      "base_price": 8
+    }
+  },
+  {
+    "id": "79",
+    "kind": "item",
+    "name": "iron",
+    "item": {
+      "plural_name": "iron",
+      "weight": 10,
+      "base_price": 30
+    }
+  },
+  {
+    "id": "80",
+    "kind": "item",
+    "name": "leather",
+    "item": {
+      "plural_name": "leather",
+      "weight": 30,
+      "base_price": 50
+    }
+  },
+  {
+    "id": "81",
+    "kind": "item",
+    "name": "ratspider",
+    "item": {
+      "plural_name": "ratspiders",
+      "weight": 1,
+      "attack": 5,
+      "defense": 5,
+      "npc_split": 15,
+      "capturable": true,
+      "wild": 5
+    }
+  },
+  {
+    "id": "82",
+    "kind": "item",
+    "name": "mithril",
+    "item": {
+      "plural_name": "mithril",
+      "weight": 5
+    }
+  },
+  {
+    "id": "83",
+    "kind": "item",
+    "name": "gate crystal",
+    "item": {
+      "plural_name": "gate crystals",
+      "weight": 1
+    }
+  },
+  {
+    "id": "84",
+    "kind": "item",
+    "name": "blank scroll",
+    "item": {
+      "plural_name": "blank scrolls",
+      "weight": 2
+    }
+  },
+  {
+    "id": "85",
+    "kind": "item",
+    "name": "lt. crossbow",
+    "item": {
+      "plural_name": "lt. crossbows",
+      "weight": 10
+    }
+  },
+  {
+    "id": "86",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "rug",
+    "item": {
+      "plural_name": "rugs",
+      "weight": 200,
+      "base_price": 125,
+      "trade_good": 80
+    }
+  },
+  {
+    "id": "87",
+    "kind": "item",
+    "name": "fish",
+    "item": {
+      "plural_name": "fish",
+      "weight": 2,
+      "base_price": 2
+    }
+  },
+  {
+    "id": "88",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "pepper",
+    "item": {
+      "plural_name": "pepper",
+      "weight": 5,
+      "base_price": 10,
+      "trade_good": 400
+    }
+  },
+  {
+    "id": "89",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "pipeweed",
+    "item": {
+      "plural_name": "pipeweed",
+      "weight": 10,
+      "base_price": 27,
+      "trade_good": 400
+    }
+  },
+  {
+    "id": "90",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "ale",
+    "item": {
+      "plural_name": "ale",
+      "weight": 50,
+      "base_price": 13,
+      "trade_good": 400
+    }
+  },
+  {
+    "id": "91",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "wool",
+    "item": {
+      "plural_name": "wool",
+      "weight": 200,
+      "base_price": 19,
+      "trade_good": 400
+    }
+  },
+  {
+    "id": "92",
+    "kind": "item",
+    "name": "jewels",
+    "item": {
+      "plural_name": "jewels",
+      "weight": 3
+    }
+  },
+  {
+    "id": "93",
+    "kind": "item",
+    "name": "opium",
+    "item": {
+      "plural_name": "opium",
+      "weight": 1
+    }
+  },
+  {
+    "id": "94",
+    "kind": "item",
+    "name": "woven basket",
+    "item": {
+      "plural_name": "woven baskets",
+      "weight": 1,
+      "base_price": 4
+    }
+  },
+  {
+    "id": "95",
+    "kind": "item",
+    "name": "clay pot",
+    "item": {
+      "plural_name": "clay pots",
+      "weight": 5,
+      "base_price": 7
+    }
+  },
+  {
+    "id": "96",
+    "kind": "item",
+    "name": "tax cookie",
+    "item": {
+      "plural_name": "tax cookies"
+    }
+  },
+  {
+    "id": "97",
+    "kind": "item",
+    "name": "fish oil",
+    "item": {
+      "plural_name": "fish oil",
+      "weight": 10
+    }
+  },
+  {
+    "id": "98",
+    "kind": "item",
+    "name": "drum",
+    "item": {
+      "plural_name": "drums",
+      "weight": 2,
+      "magic": {
+        "use_key": 7
+      }
+    }
+  },
+  {
+    "id": "99",
+    "kind": "item",
+    "name": "hide",
+    "item": {
+      "plural_name": "hides",
+      "weight": 50,
+      "base_price": 130
+    }
+  },
+  {
+    "id": "101",
+    "kind": "item",
+    "name": "mob cookie",
+    "item": {
+      "plural_name": "mob cookies"
+    }
+  },
+  {
+    "id": "102",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "lead",
+    "item": {
+      "plural_name": "lead",
+      "weight": 500,
+      "base_price": 10,
+      "trade_good": 400
+    }
+  },
+  {
+    "id": "103",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "fine cloak",
+    "item": {
+      "plural_name": "fine cloaks",
+      "weight": 15,
+      "base_price": 140,
+      "trade_good": 80
+    }
+  },
+  {
+    "id": "104",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "chocolate",
+    "item": {
+      "plural_name": "chocolate",
+      "weight": 25,
+      "base_price": 115,
+      "trade_good": 80
+    }
+  },
+  {
+    "id": "105",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "ivory",
+    "item": {
+      "plural_name": "ivory",
+      "weight": 100,
+      "base_price": 40,
+      "trade_good": 400
+    }
+  },
+  {
+    "id": "106",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "cardamom",
+    "item": {
+      "plural_name": "cardamom",
+      "weight": 5,
+      "base_price": 205,
+      "trade_good": 80
+    }
+  },
+  {
+    "id": "107",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "honey",
+    "item": {
+      "plural_name": "honey",
+      "weight": 100,
+      "base_price": 20,
+      "trade_good": 400
+    }
+  },
+  {
+    "id": "108",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "ink",
+    "item": {
+      "plural_name": "ink",
+      "weight": 50,
+      "base_price": 160,
+      "trade_good": 80
+    }
+  },
+  {
+    "id": "109",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "licorice",
+    "item": {
+      "plural_name": "licorice",
+      "weight": 50,
+      "base_price": 110,
+      "trade_good": 80
+    }
+  },
+  {
+    "id": "110",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "soap",
+    "item": {
+      "plural_name": "soap",
+      "weight": 50,
+      "base_price": 11,
+      "trade_good": 400
+    }
+  },
+  {
+    "id": "111",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "old book",
+    "item": {
+      "plural_name": "old books",
+      "weight": 25,
+      "base_price": 1200,
+      "trade_good": 8
+    }
+  },
+  {
+    "id": "112",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "jade idol",
+    "item": {
+      "plural_name": "jade idols",
+      "weight": 10,
+      "base_price": 1900,
+      "trade_good": 8
+    }
+  },
+  {
+    "id": "113",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "purple cloth",
+    "item": {
+      "plural_name": "purple cloth",
+      "weight": 100,
+      "base_price": 36,
+      "trade_good": 400
+    }
+  },
+  {
+    "id": "114",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "rose perfume",
+    "item": {
+      "plural_name": "rose perfume",
+      "weight": 3,
+      "base_price": 2150,
+      "trade_good": 8
+    }
+  },
+  {
+    "id": "115",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "silk",
+    "item": {
+      "plural_name": "silk",
+      "weight": 50,
+      "base_price": 35,
+      "trade_good": 400
+    }
+  },
+  {
+    "id": "116",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "incense",
+    "item": {
+      "plural_name": "incense",
+      "weight": 10,
+      "base_price": 185,
+      "trade_good": 80
+    }
+  },
+  {
+    "id": "117",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "ochre",
+    "item": {
+      "plural_name": "ochre",
+      "weight": 25,
+      "base_price": 195,
+      "trade_good": 80
+    }
+  },
+  {
+    "id": "118",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "jeweled egg",
+    "item": {
+      "plural_name": "jeweled eggs",
+      "weight": 2,
+      "base_price": 2200,
+      "trade_good": 8
+    }
+  },
+  {
+    "id": "119",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "obsidian",
+    "item": {
+      "plural_name": "obsidian",
+      "weight": 500,
+      "base_price": 31,
+      "trade_good": 400
+    }
+  },
+  {
+    "id": "251",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "orange",
+    "item": {
+      "plural_name": "oranges",
+      "weight": 100,
+      "base_price": 21,
+      "trade_good": 400
+    }
+  },
+  {
+    "id": "252",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "cinnabar",
+    "item": {
+      "plural_name": "cinnabar",
+      "weight": 50,
+      "base_price": 165,
+      "trade_good": 80
+    }
+  },
+  {
+    "id": "253",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "myrrh",
+    "item": {
+      "plural_name": "myrrh",
+      "weight": 4,
+      "base_price": 210,
+      "trade_good": 80
+    }
+  },
+  {
+    "id": "254",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "saffron",
+    "item": {
+      "plural_name": "saffron",
+      "weight": 1,
+      "base_price": 2250,
+      "trade_good": 8
+    }
+  },
+  {
+    "id": "255",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "dried fish",
+    "item": {
+      "plural_name": "dried fish",
+      "weight": 5,
+      "base_price": 8,
+      "trade_good": 400
+    }
+  },
+  {
+    "id": "256",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "tallow",
+    "item": {
+      "plural_name": "tallow",
+      "weight": 50,
+      "base_price": 35,
+      "trade_good": 80
+    }
+  },
+  {
+    "id": "257",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "candles",
+    "item": {
+      "plural_name": "candles",
+      "weight": 25,
+      "base_price": 85,
+      "trade_good": 80
+    }
+  },
+  {
+    "id": "258",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "wax",
+    "item": {
+      "plural_name": "wax",
+      "weight": 50,
+      "base_price": 45,
+      "trade_good": 80
+    }
+  },
+  {
+    "id": "259",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "sugar",
+    "item": {
+      "plural_name": "sugar",
+      "weight": 100,
+      "base_price": 6,
+      "trade_good": 400
+    }
+  },
+  {
+    "id": "260",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "salt",
+    "item": {
+      "plural_name": "salt",
+      "weight": 100,
+      "base_price": 5,
+      "trade_good": 400
+    }
+  },
+  {
+    "id": "261",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "pitch",
+    "item": {
+      "plural_name": "pitch",
+      "weight": 100,
+      "base_price": 50
+    }
+  },
+  {
+    "id": "262",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "linen",
+    "item": {
+      "plural_name": "linen",
+      "weight": 100,
+      "base_price": 18,
+      "trade_good": 400
+    }
+  },
+  {
+    "id": "263",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "beans",
+    "item": {
+      "plural_name": "beans",
+      "weight": 100,
+      "base_price": 14,
+      "trade_good": 400
+    }
+  },
+  {
+    "id": "264",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "walnuts",
+    "item": {
+      "plural_name": "walnuts",
+      "weight": 100,
+      "base_price": 145,
+      "trade_good": 80
+    }
+  },
+  {
+    "id": "265",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "flax",
+    "item": {
+      "plural_name": "flax",
+      "weight": 100,
+      "base_price": 12,
+      "trade_good": 400
+    }
+  },
+  {
+    "id": "266",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "flute",
+    "item": {
+      "plural_name": "flutes",
+      "weight": 5,
+      "base_price": 1500,
+      "trade_good": 8
+    }
+  },
+  {
+    "id": "267",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "cassava",
+    "item": {
+      "plural_name": "cassava",
+      "weight": 100,
+      "base_price": 170,
+      "trade_good": 80
+    }
+  },
+  {
+    "id": "268",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "plum wine",
+    "item": {
+      "plural_name": "plum wine",
+      "weight": 50,
+      "base_price": 130,
+      "trade_good": 80
+    }
+  },
+  {
+    "id": "269",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "vinegar",
+    "item": {
+      "plural_name": "vinegar",
+      "weight": 50,
+      "base_price": 80,
+      "trade_good": 80
+    }
+  },
+  {
+    "id": "270",
+    "kind": "item",
+    "subkind": "trade_good",
+    "name": "tea",
+    "item": {
+      "plural_name": "tea",
+      "weight": 25,
+      "base_price": 15,
+      "trade_good": 400
+    }
+  },
+  {
+    "id": "271",
+    "kind": "item",
+    "name": "centaur",
+    "item": {
+      "plural_name": "centaurs",
+      "weight": 300,
+      "land_cap": 150,
+      "ride_cap": 150,
+      "attack": 30,
+      "defense": 30,
+      "missile": 30,
+      "animal_part": "320",
+      "animal": true,
+      "prominent": true,
+      "capturable": true,
+      "wild": 6
+    }
+  },
+  {
+    "id": "272",
+    "kind": "item",
+    "name": "minotaur",
+    "item": {
+      "plural_name": "minotaurs",
+      "weight": 500,
+      "land_cap": -1,
+      "ride_cap": -1,
+      "attack": 30,
+      "defense": 5,
+      "npc_split": 15,
+      "animal_part": "321",
+      "animal": true,
+      "prominent": true,
+      "capturable": true,
+      "wild": 5
+    }
+  },
+  {
+    "id": "273",
+    "kind": "item",
+    "name": "undead cookie",
+    "item": {
+      "plural_name": "undead cookies"
+    }
+  },
+  {
+    "id": "274",
+    "kind": "item",
+    "name": "fog cookie",
+    "item": {
+      "plural_name": "fog cookies"
+    }
+  },
+  {
+    "id": "275",
+    "kind": "item",
+    "name": "wind cookie",
+    "item": {
+      "plural_name": "wind cookies"
+    }
+  },
+  {
+    "id": "276",
+    "kind": "item",
+    "name": "rain cookie",
+    "item": {
+      "plural_name": "rain cookies"
+    }
+  },
+  {
+    "id": "277",
+    "kind": "item",
+    "name": "mage menial cookie",
+    "item": {
+      "plural_name": "mage menial cookies"
+    }
+  },
+  {
+    "id": "278",
+    "kind": "item",
+    "name": "giant spider",
+    "item": {
+      "plural_name": "giant spiders",
+      "weight": 100,
+      "land_cap": -1,
+      "ride_cap": -1,
+      "attack": 150,
+      "defense": 100,
+      "npc_split": 25,
+      "animal_part": "322",
+      "animal": true,
+      "prominent": true,
+      "capturable": true,
+      "wild": 5
+    }
+  },
+  {
+    "id": "279",
+    "kind": "item",
+    "name": "rat",
+    "item": {
+      "plural_name": "rats",
+      "weight": 20,
+      "land_cap": -1,
+      "attack": 3,
+      "defense": 3,
+      "animal_part": "323",
+      "animal": true,
+      "prominent": true,
+      "capturable": true,
+      "wild": 5
+    }
+  },
+  {
+    "id": "280",
+    "kind": "item",
+    "name": "lion",
+    "item": {
+      "plural_name": "lions",
+      "weight": 300,
+      "land_cap": -1,
+      "ride_cap": -1,
+      "attack": 100,
+      "defense": 100,
+      "npc_split": 25,
+      "animal_part": "324",
+      "animal": true,
+      "prominent": true,
+      "capturable": true,
+      "wild": 5
+    }
+  },
+  {
+    "id": "281",
+    "kind": "item",
+    "name": "giant bird",
+    "item": {
+      "plural_name": "giant birds",
+      "weight": 100,
+      "land_cap": -1,
+      "ride_cap": -1,
+      "fly_cap": -1,
+      "attack": 300,
+      "defense": 250,
+      "animal_part": "325",
+      "animal": true,
+      "prominent": true,
+      "capturable": true,
+      "wild": 5
+    }
+  },
+  {
+    "id": "282",
+    "kind": "item",
+    "name": "giant lizard",
+    "item": {
+      "plural_name": "giant lizards",
+      "weight": 100,
+      "land_cap": -1,
+      "ride_cap": -1,
+      "attack": 80,
+      "defense": 80,
+      "npc_split": 10,
+      "animal_part": "326",
+      "animal": true,
+      "prominent": true,
+      "capturable": true,
+      "wild": 5
+    }
+  },
+  {
+    "id": "283",
+    "kind": "item",
+    "name": "bandit",
+    "item": {
+      "plural_name": "bandits",
+      "weight": 100,
+      "land_cap": 100,
+      "attack": 3,
+      "defense": 3,
+      "npc_split": 100,
+      "animal_part": "327",
+      "is_man_item": true,
+      "prominent": true,
+      "wild": 1
+    }
+  },
+  {
+    "id": "284",
+    "kind": "item",
+    "name": "chimera",
+    "item": {
+      "plural_name": "chimera",
+      "weight": 100,
+      "land_cap": -1,
+      "ride_cap": -1,
+      "attack": 250,
+      "defense": 250,
+      "npc_split": 5,
+      "animal_part": "328",
+      "animal": true,
+      "prominent": true,
+      "capturable": true,
+      "wild": 5
+    }
+  },
+  {
+    "id": "285",
+    "kind": "item",
+    "name": "harpie",
+    "item": {
+      "plural_name": "harpies",
+      "weight": 100,
+      "land_cap": -1,
+      "ride_cap": -1,
+      "fly_cap": -1,
+      "attack": 80,
+      "defense": 120,
+      "npc_split": 15,
+      "animal_part": "329",
+      "animal": true,
+      "prominent": true,
+      "capturable": true,
+      "wild": 5
+    }
+  },
+  {
+    "id": "286",
+    "kind": "item",
+    "name": "dragon",
+    "item": {
+      "plural_name": "dragons",
+      "weight": 5000,
+      "land_cap": -1,
+      "ride_cap": -1,
+      "fly_cap": 5000,
+      "attack": 1500,
+      "defense": 1500,
+      "npc_split": 10,
+      "animal_part": "330",
+      "animal": true,
+      "prominent": true,
+      "capturable": true
+    }
+  },
+  {
+    "id": "287",
+    "kind": "item",
+    "name": "orc",
+    "item": {
+      "plural_name": "orcs",
+      "weight": 100,
+      "land_cap": 100,
+      "ride_cap": -1,
+      "attack": 20,
+      "defense": 15,
+      "npc_split": 500,
+      "animal_part": "331",
+      "is_man_item": true,
+      "prominent": true,
+      "capturable": true,
+      "wild": 7
+    }
+  },
+  {
+    "id": "288",
+    "kind": "item",
+    "name": "gorgon",
+    "item": {
+      "plural_name": "gorgons",
+      "weight": 100,
+      "land_cap": -1,
+      "ride_cap": -1,
+      "attack": 10,
+      "defense": 20,
+      "npc_split": 10,
+      "animal_part": "332",
+      "animal": true,
+      "prominent": true,
+      "capturable": true,
+      "wild": 5
+    }
+  },
+  {
+    "id": "289",
+    "kind": "item",
+    "name": "wolf",
+    "item": {
+      "plural_name": "wolves",
+      "weight": 100,
+      "land_cap": -1,
+      "ride_cap": -1,
+      "attack": 5,
+      "defense": 5,
+      "npc_split": 10,
+      "animal_part": "333",
+      "animal": true,
+      "prominent": true,
+      "capturable": true,
+      "wild": 5
+    }
+  },
+  {
+    "id": "290",
+    "kind": "item",
+    "name": "crystal orb",
+    "item": {
+      "plural_name": "crystal orbs",
+      "weight": 1,
+      "magic": {
+        "use_key": 9,
+        "orb_use_count": 7
+      }
+    }
+  },
+  {
+    "id": "291",
+    "kind": "item",
+    "name": "cyclops",
+    "item": {
+      "plural_name": "cyclops",
+      "weight": 200,
+      "land_cap": 200,
+      "attack": 25,
+      "defense": 75,
+      "npc_split": 15,
+      "animal_part": "334",
+      "is_man_item": true,
+      "prominent": true,
+      "capturable": true,
+      "wild": 6
+    }
+  },
+  {
+    "id": "292",
+    "kind": "item",
+    "name": "giant",
+    "item": {
+      "plural_name": "giants",
+      "weight": 200,
+      "land_cap": 600,
+      "attack": 75,
+      "defense": 25,
+      "npc_split": 15,
+      "animal_part": "335",
+      "is_man_item": true,
+      "prominent": true,
+      "capturable": true,
+      "wild": 6
+    }
+  },
+  {
+    "id": "293",
+    "kind": "item",
+    "name": "faery",
+    "item": {
+      "plural_name": "faerie",
+      "weight": 10,
+      "land_cap": 10,
+      "attack": 1,
+      "defense": 1,
+      "missile": 1,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "294",
+    "kind": "item",
+    "name": "petty thief cookie",
+    "item": {
+      "plural_name": "petty thief cookies"
+    }
+  },
+  {
+    "id": "295",
+    "kind": "item",
+    "name": "golden seagrass",
+    "item": {
+      "plural_name": "golden seagrass",
+      "weight": 1
+    }
+  },
+  {
+    "id": "296",
+    "kind": "item",
+    "name": "firewort",
+    "item": {
+      "plural_name": "firewort",
+      "weight": 1
+    }
+  },
+  {
+    "id": "297",
+    "kind": "item",
+    "name": "beastnip",
+    "item": {
+      "plural_name": "beastnip",
+      "weight": 1
+    }
+  },
+  {
+    "id": "298",
+    "kind": "item",
+    "name": "elf poppy",
+    "item": {
+      "plural_name": "elf poppies",
+      "weight": 1
+    }
+  },
+  {
+    "id": "299",
+    "kind": "item",
+    "name": "ironwood",
+    "item": {
+      "plural_name": "ironwood",
+      "weight": 1
+    }
+  },
+  {
+    "id": "300",
+    "kind": "item",
+    "name": "king's fern",
+    "item": {
+      "plural_name": "king's ferns",
+      "weight": 1
+    }
+  },
+  {
+    "id": "301",
+    "kind": "item",
+    "name": "moon palm",
+    "item": {
+      "plural_name": "moon palms",
+      "weight": 1
+    }
+  },
+  {
+    "id": "302",
+    "kind": "item",
+    "name": "otter",
+    "item": {
+      "plural_name": "otters",
+      "weight": 10,
+      "land_cap": 20,
+      "attack": 10,
+      "defense": 10,
+      "npc_split": 5,
+      "animal": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "303",
+    "kind": "item",
+    "name": "mole",
+    "item": {
+      "plural_name": "moles",
+      "weight": 10,
+      "land_cap": 20,
+      "attack": 10,
+      "defense": 10,
+      "npc_split": 5,
+      "animal": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "304",
+    "kind": "item",
+    "name": "bull",
+    "item": {
+      "plural_name": "bulls",
+      "weight": 10,
+      "land_cap": 20,
+      "attack": 10,
+      "defense": 10,
+      "npc_split": 5,
+      "animal": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "305",
+    "kind": "item",
+    "name": "eagle",
+    "item": {
+      "plural_name": "eagles",
+      "weight": 10,
+      "land_cap": 20,
+      "attack": 10,
+      "defense": 10,
+      "npc_split": 5,
+      "animal": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "306",
+    "kind": "item",
+    "name": "monkey",
+    "item": {
+      "plural_name": "monkeys",
+      "weight": 10,
+      "land_cap": 20,
+      "attack": 10,
+      "defense": 10,
+      "npc_split": 5,
+      "animal": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "307",
+    "kind": "item",
+    "name": "hare",
+    "item": {
+      "plural_name": "hares",
+      "weight": 10,
+      "land_cap": 20,
+      "attack": 10,
+      "defense": 10,
+      "npc_split": 5,
+      "animal": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "308",
+    "kind": "item",
+    "name": "wardog",
+    "item": {
+      "plural_name": "wardogs",
+      "weight": 10,
+      "land_cap": 20,
+      "attack": 10,
+      "defense": 10,
+      "npc_split": 15,
+      "animal": true,
+      "prominent": true,
+      "wild": 5
+    }
+  },
+  {
+    "id": "309",
+    "kind": "item",
+    "name": "sand rat",
+    "item": {
+      "plural_name": "sand rats",
+      "weight": 10,
+      "land_cap": 20,
+      "attack": 10,
+      "defense": 10,
+      "npc_split": 5,
+      "animal": true,
+      "prominent": true,
+      "wild": 5
+    }
+  },
+  {
+    "id": "310",
+    "kind": "item",
+    "name": "balrog",
+    "item": {
+      "plural_name": "balrogs",
+      "weight": 1000,
+      "land_cap": -1,
+      "ride_cap": -1,
+      "fly_cap": 1000,
+      "attack": 1000,
+      "defense": 1000,
+      "npc_split": 5,
+      "animal_part": "336",
+      "animal": true,
+      "prominent": true,
+      "capturable": true
+    }
+  },
+  {
+    "id": "311",
+    "kind": "item",
+    "name": "dirt golem",
+    "item": {
+      "plural_name": "dirt golem",
+      "weight": 500,
+      "land_cap": 1000,
+      "attack": 125,
+      "defense": 125,
+      "prominent": true,
+      "capturable": true,
+      "ungiveable": true
+    }
+  },
+  {
+    "id": "312",
+    "kind": "item",
+    "name": "flesh golem",
+    "item": {
+      "plural_name": "flesh golems",
+      "weight": 750,
+      "land_cap": 2000,
+      "attack": 250,
+      "defense": 250,
+      "prominent": true,
+      "capturable": true,
+      "ungiveable": true
+    }
+  },
+  {
+    "id": "313",
+    "kind": "item",
+    "name": "iron golem",
+    "item": {
+      "plural_name": "iron golems",
+      "weight": 2500,
+      "land_cap": 5000,
+      "attack": 500,
+      "defense": 500,
+      "prominent": true,
+      "capturable": true,
+      "ungiveable": true
+    }
+  },
+  {
+    "id": "314",
+    "kind": "item",
+    "subkind": "undead",
+    "name": "lesser demon",
+    "item": {
+      "plural_name": "lesser demons",
+      "weight": 100,
+      "land_cap": 100,
+      "attack": 250,
+      "defense": 250,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "315",
+    "kind": "item",
+    "subkind": "undead",
+    "name": "greater demon",
+    "item": {
+      "plural_name": "greater demons",
+      "weight": 100,
+      "land_cap": 100,
+      "attack": 500,
+      "defense": 500,
+      "is_man_item": true,
+      "prominent": true
+    }
+  },
+  {
+    "id": "316",
+    "kind": "item",
+    "name": "green rose",
+    "item": {
+      "plural_name": "green roses",
+      "weight": 1
+    }
+  },
+  {
+    "id": "317",
+    "kind": "item",
+    "subkind": "animal-part",
+    "name": "elf ear",
+    "item": {
+      "plural_name": "elf ears",
+      "weight": 1,
+      "base_price": 2
+    }
+  },
+  {
+    "id": "318",
+    "kind": "item",
+    "subkind": "animal-part",
+    "name": "savage ear",
+    "item": {
+      "plural_name": "savage ears",
+      "weight": 1,
+      "base_price": 2
+    }
+  },
+  {
+    "id": "319",
+    "kind": "item",
+    "subkind": "animal-part",
+    "name": "nazgul tail",
+    "item": {
+      "plural_name": "nazgul tail",
+      "weight": 1,
+      "base_price": 40
+    }
+  },
+  {
+    "id": "320",
+    "kind": "item",
+    "subkind": "animal-part",
+    "name": "centaur hide",
+    "item": {
+      "plural_name": "centaur hides",
+      "weight": 10,
+      "base_price": 5
+    }
+  },
+  {
+    "id": "321",
+    "kind": "item",
+    "subkind": "animal-part",
+    "name": "minotaur hide",
+    "item": {
+      "plural_name": "minotaur hides",
+      "weight": 15,
+      "base_price": 5
+    }
+  },
+  {
+    "id": "322",
+    "kind": "item",
+    "subkind": "animal-part",
+    "name": "spider eye",
+    "item": {
+      "plural_name": "spider eyes",
+      "weight": 1,
+      "base_price": 2
+    }
+  },
+  {
+    "id": "323",
+    "kind": "item",
+    "subkind": "animal-part",
+    "name": "rat tail",
+    "item": {
+      "plural_name": "rat tails",
+      "weight": 1,
+      "base_price": 1
+    }
+  },
+  {
+    "id": "324",
+    "kind": "item",
+    "subkind": "animal-part",
+    "name": "lion mane",
+    "item": {
+      "plural_name": "lion manes",
+      "weight": 5,
+      "base_price": 5
+    }
+  },
+  {
+    "id": "325",
+    "kind": "item",
+    "subkind": "animal-part",
+    "name": "giant bird feather",
+    "item": {
+      "plural_name": "giant bird feathers",
+      "weight": 1,
+      "base_price": 10
+    }
+  },
+  {
+    "id": "326",
+    "kind": "item",
+    "subkind": "animal-part",
+    "name": "lizard tail",
+    "item": {
+      "plural_name": "lizard tails",
+      "weight": 5,
+      "base_price": 5
+    }
+  },
+  {
+    "id": "327",
+    "kind": "item",
+    "subkind": "animal-part",
+    "name": "bandit ear",
+    "item": {
+      "plural_name": "bandit ears",
+      "weight": 1,
+      "base_price": 1
+    }
+  },
+  {
+    "id": "328",
+    "kind": "item",
+    "subkind": "animal-part",
+    "name": "chimera eye",
+    "item": {
+      "plural_name": "chimera eyes",
+      "weight": 1,
+      "base_price": 10
+    }
+  },
+  {
+    "id": "329",
+    "kind": "item",
+    "subkind": "animal-part",
+    "name": "harpie feather",
+    "item": {
+      "plural_name": "harpie feathers",
+      "weight": 1,
+      "base_price": 5
+    }
+  },
+  {
+    "id": "330",
+    "kind": "item",
+    "subkind": "animal-part",
+    "name": "dragon scale",
+    "item": {
+      "plural_name": "dragon scales",
+      "weight": 50,
+      "base_price": 40
+    }
+  },
+  {
+    "id": "331",
+    "kind": "item",
+    "subkind": "animal-part",
+    "name": "orc scalp",
+    "item": {
+      "plural_name": "orc scalp",
+      "weight": 2,
+      "base_price": 4
+    }
+  },
+  {
+    "id": "332",
+    "kind": "item",
+    "subkind": "animal-part",
+    "name": "gorgon liver",
+    "item": {
+      "plural_name": "gorgon livers",
+      "weight": 2,
+      "base_price": 10
+    }
+  },
+  {
+    "id": "333",
+    "kind": "item",
+    "subkind": "animal-part",
+    "name": "wolf hide",
+    "item": {
+      "plural_name": "wolf hides",
+      "weight": 5,
+      "base_price": 3
+    }
+  },
+  {
+    "id": "334",
+    "kind": "item",
+    "subkind": "animal-part",
+    "name": "cyclops eye",
+    "item": {
+      "plural_name": "cyclops eyes",
+      "weight": 1,
+      "base_price": 8
+    }
+  },
+  {
+    "id": "335",
+    "kind": "item",
+    "subkind": "animal-part",
+    "name": "giant's tongue",
+    "item": {
+      "plural_name": "giants' tongues",
+      "weight": 10,
+      "base_price": 10
+    }
+  },
+  {
+    "id": "336",
+    "kind": "item",
+    "subkind": "animal-part",
+    "name": "balrog horn",
+    "item": {
+      "plural_name": "balrog horn",
+      "weight": 5,
+      "base_price": 300
+    }
+  }
+]

@@ -1,0 +1,68 @@
+[
+  {
+    "id": "900",
+    "kind": "nation",
+    "name": "Imperial Empire",
+    "nation": {
+      "name": "Imperial Empire",
+      "citizen": "Imperialist",
+      "proscribed_skills": [
+        "2800",
+        "2900",
+        "3000",
+        "3100",
+        "3200",
+        "3300"
+      ],
+      "jump_start": 14
+    }
+  },
+  {
+    "id": "901",
+    "kind": "nation",
+    "name": "Mandor Confederacy",
+    "nation": {
+      "name": "Mandor Confederacy",
+      "citizen": "Mandorean",
+      "proscribed_skills": [
+        "2000",
+        "2100",
+        "2200",
+        "2300",
+        "2400",
+        "2500",
+        "2600",
+        "2700"
+      ],
+      "jump_start": 14
+    }
+  },
+  {
+    "id": "902",
+    "kind": "nation",
+    "name": "Pen",
+    "nation": {
+      "name": "Pen",
+      "citizen": "Pen",
+      "proscribed_skills": [
+        "2000",
+        "2100",
+        "2200",
+        "2300",
+        "2400",
+        "2500",
+        "2600",
+        "2700",
+        "2800",
+        "2900",
+        "3000",
+        "3100",
+        "3200",
+        "3300"
+      ],
+      "player_limit": 5,
+      "jump_start": 14,
+      "neutral": true
+    }
+  }
+]

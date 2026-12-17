@@ -1,0 +1,3257 @@
+[
+  {
+    "id": "1000",
+    "kind": "skill",
+    "name": "Shipcraft",
+    "skill": {
+      "time_to_learn": 7,
+      "offered": [
+        "1001",
+        "1002",
+        "1004",
+        "1005",
+        "1006"
+      ],
+      "guild": [
+        "1090",
+        "1091",
+        "1092",
+        "1093",
+        "1094",
+        "1095",
+        "1096",
+        "1097",
+        "1098"
+      ]
+    }
+  },
+  {
+    "id": "1001",
+    "kind": "skill",
+    "name": "Sailing",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "required_skill": "1000"
+    }
+  },
+  {
+    "id": "1002",
+    "kind": "skill",
+    "name": "Build Hull",
+    "skill": {
+      "time_to_learn": 14,
+      "required_skill": "1000"
+    }
+  },
+  {
+    "id": "1004",
+    "kind": "skill",
+    "name": "Fishing",
+    "skill": {
+      "time_to_learn": 14,
+      "required_skill": "1000"
+    }
+  },
+  {
+    "id": "1005",
+    "kind": "skill",
+    "name": "Add Sails to Ship",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 3,
+      "required_skill": "1000"
+    }
+  },
+  {
+    "id": "1006",
+    "kind": "skill",
+    "name": "Add Rowing Ports to Ship",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 3,
+      "required_skill": "1000"
+    }
+  },
+  {
+    "id": "1090",
+    "kind": "skill",
+    "name": "Add Keel to Ship",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 5,
+      "required_skill": "1000"
+    }
+  },
+  {
+    "id": "1091",
+    "kind": "skill",
+    "name": "Add Fortification to Ship",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "1000"
+    }
+  },
+  {
+    "id": "1092",
+    "kind": "skill",
+    "name": "Remove Keel from Ship",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 5,
+      "required_skill": "1000"
+    }
+  },
+  {
+    "id": "1093",
+    "kind": "skill",
+    "name": "Remove Fortification from Ship",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "1000"
+    }
+  },
+  {
+    "id": "1094",
+    "kind": "skill",
+    "name": "Navigate Deep Seas",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "required_skill": "1001"
+    }
+  },
+  {
+    "id": "1095",
+    "kind": "skill",
+    "name": "Add ram to ship",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 10,
+      "required_skill": "1000"
+    }
+  },
+  {
+    "id": "1096",
+    "kind": "skill",
+    "name": "Remove Sails from Ship",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 3,
+      "required_skill": "1000"
+    }
+  },
+  {
+    "id": "1097",
+    "kind": "skill",
+    "name": "Remove Rowing Ports from Ship",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 3,
+      "required_skill": "1000"
+    }
+  },
+  {
+    "id": "1098",
+    "kind": "skill",
+    "name": "Remove Ram from Ship",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "1000"
+    }
+  },
+  {
+    "id": "1100",
+    "kind": "skill",
+    "name": "Combat",
+    "skill": {
+      "time_to_learn": 7,
+      "offered": [
+        "1102",
+        "1105",
+        "1106",
+        "1107",
+        "1108"
+      ],
+      "research": [
+        "1131",
+        "1132"
+      ],
+      "guild": [
+        "1190",
+        "1191",
+        "1192",
+        "1195",
+        "1194"
+      ]
+    }
+  },
+  {
+    "id": "1102",
+    "kind": "skill",
+    "name": "Fight to the death",
+    "skill": {
+      "time_to_learn": 28,
+      "required_skill": "1100",
+      "no_exp": true
+    }
+  },
+  {
+    "id": "1105",
+    "kind": "skill",
+    "name": "Train Swordsmen",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "1100"
+    }
+  },
+  {
+    "id": "1106",
+    "kind": "skill",
+    "name": "Weaponsmithing",
+    "skill": {
+      "time_to_learn": 14,
+      "required_skill": "1100"
+    }
+  },
+  {
+    "id": "1107",
+    "kind": "skill",
+    "name": "Control Men in Battle",
+    "skill": {
+      "time_to_learn": 28,
+      "required_skill": "1100",
+      "practice_cost": 3,
+      "practice_time": 3,
+      "practice_prog": 10
+    }
+  },
+  {
+    "id": "1108",
+    "kind": "skill",
+    "name": "Instill Combat Discipline",
+    "skill": {
+      "time_to_learn": 14,
+      "required_skill": "1100"
+    }
+  },
+  {
+    "id": "1131",
+    "kind": "skill",
+    "name": "Combat Tactics",
+    "skill": {
+      "time_to_learn": 28,
+      "required_skill": "1100",
+      "practice_time": 7
+    }
+  },
+  {
+    "id": "1132",
+    "kind": "skill",
+    "name": "Defense Tactics",
+    "skill": {
+      "time_to_learn": 28,
+      "required_skill": "1100",
+      "practice_time": 7
+    }
+  },
+  {
+    "id": "1190",
+    "kind": "skill",
+    "name": "Train Mounted",
+    "skill": {
+      "time_to_learn": 14,
+      "required_skill": "1100"
+    }
+  },
+  {
+    "id": "1191",
+    "kind": "skill",
+    "name": "Train Paladin",
+    "skill": {
+      "time_to_learn": 14,
+      "required_skill": "1100"
+    }
+  },
+  {
+    "id": "1192",
+    "kind": "skill",
+    "name": "Train Armored Troops",
+    "skill": {
+      "time_to_learn": 14,
+      "required_skill": "1100"
+    }
+  },
+  {
+    "id": "1194",
+    "kind": "skill",
+    "name": "Construct catapult",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 14,
+      "required_skill": "1100",
+      "produced": "61"
+    }
+  },
+  {
+    "id": "1195",
+    "kind": "skill",
+    "name": "Use beasts in battle",
+    "skill": {
+      "time_to_learn": 28,
+      "required_skill": "1100",
+      "practice_cost": 10,
+      "practice_time": 3,
+      "practice_prog": 10
+    }
+  },
+  {
+    "id": "1200",
+    "kind": "skill",
+    "name": "Stealth",
+    "skill": {
+      "time_to_learn": 14,
+      "offered": [
+        "1201",
+        "1202",
+        "1203",
+        "1204",
+        "1205"
+      ],
+      "research": [
+        "1230",
+        "1231",
+        "1232",
+        "1233"
+      ],
+      "guild": [
+        "1290",
+        "1291",
+        "1292"
+      ]
+    }
+  },
+  {
+    "id": "1201",
+    "kind": "skill",
+    "name": "Petty thievery",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "flags": 1,
+      "required_skill": "1200"
+    }
+  },
+  {
+    "id": "1202",
+    "kind": "skill",
+    "name": "Determine inventory of character",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "1200"
+    }
+  },
+  {
+    "id": "1203",
+    "kind": "skill",
+    "name": "Determine skills of character",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "1200"
+    }
+  },
+  {
+    "id": "1204",
+    "kind": "skill",
+    "name": "Determine character's lord",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "1200"
+    }
+  },
+  {
+    "id": "1205",
+    "kind": "skill",
+    "name": "Conceal faction",
+    "skill": {
+      "time_to_learn": 28,
+      "required_skill": "1200"
+    }
+  },
+  {
+    "id": "1230",
+    "kind": "skill",
+    "name": "Learn of richest nearby noble",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "1200"
+    }
+  },
+  {
+    "id": "1231",
+    "kind": "skill",
+    "name": "Torture prisoner",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "1200"
+    }
+  },
+  {
+    "id": "1232",
+    "kind": "skill",
+    "name": "Conceal identity of trader",
+    "skill": {
+      "time_to_learn": 14,
+      "required_skill": "1200"
+    }
+  },
+  {
+    "id": "1233",
+    "kind": "skill",
+    "name": "Sneak into structure",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 3,
+      "required_skill": "1200"
+    }
+  },
+  {
+    "id": "1290",
+    "kind": "skill",
+    "name": "Conceal self",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 3,
+      "required_skill": "1200",
+      "practice_cost": 35,
+      "practice_time": 7
+    }
+  },
+  {
+    "id": "1291",
+    "kind": "skill",
+    "name": "Conceal Nation",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "1200"
+    }
+  },
+  {
+    "id": "1292",
+    "kind": "skill",
+    "name": "Assassinate Noble",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "1200",
+      "practice_cost": 50,
+      "practice_time": 14
+    }
+  },
+  {
+    "id": "1300",
+    "kind": "skill",
+    "name": "Persuasion",
+    "skill": {
+      "time_to_learn": 14,
+      "offered": [
+        "1301",
+        "1302",
+        "1303",
+        "1304"
+      ],
+      "research": [
+        "1330",
+        "1331",
+        "1332",
+        "1333"
+      ],
+      "guild": [
+        "1390"
+      ]
+    }
+  },
+  {
+    "id": "1301",
+    "kind": "skill",
+    "name": "Bribe noble",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "1300"
+    }
+  },
+  {
+    "id": "1302",
+    "kind": "skill",
+    "name": "Raise peasant mob",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "1300"
+    }
+  },
+  {
+    "id": "1303",
+    "kind": "skill",
+    "name": "Rally peasant mob",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "1300"
+    }
+  },
+  {
+    "id": "1304",
+    "kind": "skill",
+    "name": "Train angry peasants",
+    "skill": {
+      "time_to_learn": 14,
+      "required_skill": "1300"
+    }
+  },
+  {
+    "id": "1330",
+    "kind": "skill",
+    "name": "Persuade oathbound noble",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "1300"
+    }
+  },
+  {
+    "id": "1331",
+    "kind": "skill",
+    "name": "Incite mob violence",
+    "skill": {
+      "time_to_learn": 28,
+      "required_skill": "1300"
+    }
+  },
+  {
+    "id": "1332",
+    "kind": "skill",
+    "name": "Summon wild men",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 1,
+      "required_skill": "1300"
+    }
+  },
+  {
+    "id": "1333",
+    "kind": "skill",
+    "name": "Persuade wild men to remain",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "1332"
+    }
+  },
+  {
+    "id": "1390",
+    "kind": "skill",
+    "name": "Encourage Population Growth",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "1300"
+    }
+  },
+  {
+    "id": "1400",
+    "kind": "skill",
+    "name": "Construction",
+    "skill": {
+      "time_to_learn": 7,
+      "offered": [
+        "1401",
+        "1402"
+      ],
+      "guild": [
+        "1490",
+        "1491",
+        "1492",
+        "1493",
+        "1494"
+      ]
+    }
+  },
+  {
+    "id": "1401",
+    "kind": "skill",
+    "name": "Construct siege tower",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 14,
+      "required_skill": "1400",
+      "produced": "62"
+    }
+  },
+  {
+    "id": "1402",
+    "kind": "skill",
+    "name": "Stone quarrying",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "flags": 1,
+      "required_skill": "1400"
+    }
+  },
+  {
+    "id": "1490",
+    "kind": "skill",
+    "name": "Build City",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "required_skill": "1400"
+    }
+  },
+  {
+    "id": "1491",
+    "kind": "skill",
+    "name": "Fortify Castle",
+    "skill": {
+      "time_to_learn": 21,
+      "time_to_use": -1,
+      "required_skill": "1400"
+    }
+  },
+  {
+    "id": "1492",
+    "kind": "skill",
+    "name": "Strengthen Castle Walls",
+    "skill": {
+      "time_to_learn": 21,
+      "time_to_use": -1,
+      "required_skill": "1400"
+    }
+  },
+  {
+    "id": "1493",
+    "kind": "skill",
+    "name": "Add Moat to Castle",
+    "skill": {
+      "time_to_learn": 21,
+      "time_to_use": -1,
+      "required_skill": "1400"
+    }
+  },
+  {
+    "id": "1494",
+    "kind": "skill",
+    "name": "Widen Entrance",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "1400"
+    }
+  },
+  {
+    "id": "1500",
+    "kind": "skill",
+    "name": "Alchemy",
+    "skill": {
+      "time_to_learn": 14,
+      "offered": [
+        "1501",
+        "1502",
+        "1503"
+      ],
+      "research": [
+        "1530",
+        "1531",
+        "1532",
+        "1533"
+      ],
+      "guild": [
+        "1590",
+        "1591"
+      ]
+    }
+  },
+  {
+    "id": "1501",
+    "kind": "skill",
+    "name": "Brew healing potion",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "1500"
+    }
+  },
+  {
+    "id": "1502",
+    "kind": "skill",
+    "name": "Brew potion of death",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 10,
+      "required_skill": "1500"
+    }
+  },
+  {
+    "id": "1503",
+    "kind": "skill",
+    "name": "Collect rare elements",
+    "skill": {
+      "time_to_learn": 14,
+      "required_skill": "1500"
+    }
+  },
+  {
+    "id": "1530",
+    "kind": "skill",
+    "name": "Extract venom from ratspider",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "1500",
+      "produced": "63"
+    }
+  },
+  {
+    "id": "1531",
+    "kind": "skill",
+    "name": "Make potion of slavery",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "1500"
+    }
+  },
+  {
+    "id": "1532",
+    "kind": "skill",
+    "name": "Record skill on scroll",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "1500"
+    }
+  },
+  {
+    "id": "1533",
+    "kind": "skill",
+    "name": "Turn lead into gold",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "1500"
+    }
+  },
+  {
+    "id": "1590",
+    "kind": "skill",
+    "name": "Make potion of weightlessness",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "1500"
+    }
+  },
+  {
+    "id": "1591",
+    "kind": "skill",
+    "name": "Make Potion of Fiery Death",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 14,
+      "required_skill": "1500"
+    }
+  },
+  {
+    "id": "1600",
+    "kind": "skill",
+    "name": "Forestry",
+    "skill": {
+      "time_to_learn": 7,
+      "offered": [
+        "1601",
+        "1602",
+        "1603",
+        "1604",
+        "1605"
+      ],
+      "research": [
+        "1630",
+        "1631"
+      ]
+    }
+  },
+  {
+    "id": "1601",
+    "kind": "skill",
+    "name": "Construct battering ram",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 14,
+      "required_skill": "1600",
+      "produced": "60"
+    }
+  },
+  {
+    "id": "1602",
+    "kind": "skill",
+    "name": "Harvest lumber",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "flags": 1,
+      "required_skill": "1600"
+    }
+  },
+  {
+    "id": "1603",
+    "kind": "skill",
+    "name": "Harvest yew",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "flags": 1,
+      "required_skill": "1600"
+    }
+  },
+  {
+    "id": "1604",
+    "kind": "skill",
+    "name": "Collect rare foliage",
+    "skill": {
+      "time_to_learn": 14,
+      "required_skill": "1600"
+    }
+  },
+  {
+    "id": "1605",
+    "kind": "skill",
+    "name": "Harvest opium",
+    "skill": {
+      "time_to_learn": 14,
+      "required_skill": "1600"
+    }
+  },
+  {
+    "id": "1630",
+    "kind": "skill",
+    "name": "Harvest mallorn wood",
+    "skill": {
+      "time_to_learn": 14,
+      "required_skill": "1600"
+    }
+  },
+  {
+    "id": "1631",
+    "kind": "skill",
+    "name": "Improve opium production",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "1605"
+    }
+  },
+  {
+    "id": "1700",
+    "kind": "skill",
+    "name": "Mining",
+    "skill": {
+      "time_to_learn": 7,
+      "offered": [
+        "1701",
+        "1702",
+        "1703"
+      ],
+      "research": [
+        "1730",
+        "1731"
+      ],
+      "guild": [
+        "1790",
+        "1791"
+      ]
+    }
+  },
+  {
+    "id": "1701",
+    "kind": "skill",
+    "name": "Mine iron",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "required_skill": "1700"
+    }
+  },
+  {
+    "id": "1702",
+    "kind": "skill",
+    "name": "Mine gold",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "required_skill": "1700"
+    }
+  },
+  {
+    "id": "1703",
+    "kind": "skill",
+    "name": "Build Mine Shaft",
+    "skill": {
+      "time_to_learn": 21,
+      "time_to_use": -1,
+      "required_skill": "1700"
+    }
+  },
+  {
+    "id": "1730",
+    "kind": "skill",
+    "name": "Mine mithril",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "required_skill": "1700"
+    }
+  },
+  {
+    "id": "1731",
+    "kind": "skill",
+    "name": "Mine gate crystal",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "required_skill": "1700"
+    }
+  },
+  {
+    "id": "1790",
+    "kind": "skill",
+    "name": "Add Wooden Shoring",
+    "skill": {
+      "time_to_learn": 21,
+      "time_to_use": 7,
+      "required_skill": "1700"
+    }
+  },
+  {
+    "id": "1791",
+    "kind": "skill",
+    "name": "Add Iron Shoring",
+    "skill": {
+      "time_to_learn": 21,
+      "time_to_use": 14,
+      "required_skill": "1700"
+    }
+  },
+  {
+    "id": "1800",
+    "kind": "skill",
+    "name": "Trading",
+    "skill": {
+      "time_to_learn": 7,
+      "offered": [
+        "1801",
+        "1802",
+        "1803",
+        "1804",
+        "1805"
+      ],
+      "research": [
+        "1830",
+        "1831",
+        "1832"
+      ],
+      "guild": [
+        "1890",
+        "1891"
+      ]
+    }
+  },
+  {
+    "id": "1801",
+    "kind": "skill",
+    "name": "Build Wagons",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "1800",
+      "produced": "35"
+    }
+  },
+  {
+    "id": "1802",
+    "kind": "skill",
+    "name": "Increase Demand",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "1800"
+    }
+  },
+  {
+    "id": "1803",
+    "kind": "skill",
+    "name": "Decrease Demand",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "1800"
+    }
+  },
+  {
+    "id": "1804",
+    "kind": "skill",
+    "name": "Increase Supply",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "1800"
+    }
+  },
+  {
+    "id": "1805",
+    "kind": "skill",
+    "name": "Decrease Supply",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "1800"
+    }
+  },
+  {
+    "id": "1830",
+    "kind": "skill",
+    "name": "Smuggle Goods",
+    "skill": {
+      "time_to_learn": 14,
+      "required_skill": "1800"
+    }
+  },
+  {
+    "id": "1831",
+    "kind": "skill",
+    "name": "Smuggle Men",
+    "skill": {
+      "time_to_learn": 14,
+      "required_skill": "1800"
+    }
+  },
+  {
+    "id": "1832",
+    "kind": "skill",
+    "name": "Avoid Taxes",
+    "skill": {
+      "time_to_learn": 14,
+      "required_skill": "1800"
+    }
+  },
+  {
+    "id": "1890",
+    "kind": "skill",
+    "name": "Hide Money",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 3,
+      "required_skill": "1800"
+    }
+  },
+  {
+    "id": "1891",
+    "kind": "skill",
+    "name": "Hide Item",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 3,
+      "required_skill": "1800"
+    }
+  },
+  {
+    "id": "1900",
+    "kind": "skill",
+    "name": "Ranger",
+    "skill": {
+      "time_to_learn": 7,
+      "offered": [
+        "1901",
+        "1902",
+        "1903"
+      ],
+      "research": [
+        "1930",
+        "1931",
+        "1932"
+      ],
+      "guild": [
+        "1990"
+      ]
+    }
+  },
+  {
+    "id": "1901",
+    "kind": "skill",
+    "name": "Spot Hidden Noble",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "required_skill": "1900",
+      "practice_cost": 21,
+      "practice_time": 7
+    }
+  },
+  {
+    "id": "1902",
+    "kind": "skill",
+    "name": "Archery",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "1900"
+    }
+  },
+  {
+    "id": "1903",
+    "kind": "skill",
+    "name": "Find Food in Wilderness",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "1900"
+    }
+  },
+  {
+    "id": "1930",
+    "kind": "skill",
+    "name": "Catch wild horses",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "flags": 1,
+      "required_skill": "1900"
+    }
+  },
+  {
+    "id": "1931",
+    "kind": "skill",
+    "name": "Train wild horse to riding horse",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 5,
+      "required_skill": "1900"
+    }
+  },
+  {
+    "id": "1932",
+    "kind": "skill",
+    "name": "Train wild horse to warmount",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 10,
+      "required_skill": "1900"
+    }
+  },
+  {
+    "id": "1990",
+    "kind": "skill",
+    "name": "Protect Noble",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "required_skill": "1900",
+      "practice_cost": 7,
+      "practice_time": 7
+    }
+  },
+  {
+    "id": "2000",
+    "kind": "skill",
+    "subkind": "religion",
+    "name": "Church of Eres",
+    "skill": {
+      "time_to_learn": 21,
+      "np_req": 1,
+      "research": [
+        "2030",
+        "2031",
+        "2032",
+        "2033",
+        "2034",
+        "2035",
+        "2036",
+        "2037",
+        "2038",
+        "2039",
+        "2040"
+      ],
+      "religion": {
+        "god_name": "Eres",
+        "strength": "1000",
+        "weakness": "1700",
+        "plant": "295",
+        "animal": "302",
+        "terrain": "ocean",
+        "bishops": [
+          "0",
+          "0"
+        ]
+      }
+    }
+  },
+  {
+    "id": "2030",
+    "kind": "skill",
+    "name": "Fierce wind",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 2,
+      "required_skill": "2000",
+      "piety": 1
+    }
+  },
+  {
+    "id": "2031",
+    "kind": "skill",
+    "name": "Dissipate storm",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 2,
+      "required_skill": "2000"
+    }
+  },
+  {
+    "id": "2032",
+    "kind": "skill",
+    "name": "Renew storm strength",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 3,
+      "flags": 2,
+      "required_skill": "2000"
+    }
+  },
+  {
+    "id": "2033",
+    "kind": "skill",
+    "name": "Storm Fury",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 6,
+      "required_skill": "2000"
+    }
+  },
+  {
+    "id": "2034",
+    "kind": "skill",
+    "name": "Seize control of storm",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 6,
+      "required_skill": "2000",
+      "piety": 5
+    }
+  },
+  {
+    "id": "2035",
+    "kind": "skill",
+    "name": "Fog of death",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 6,
+      "required_skill": "2000"
+    }
+  },
+  {
+    "id": "2036",
+    "kind": "skill",
+    "name": "Summon rain",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 6,
+      "required_skill": "2000"
+    }
+  },
+  {
+    "id": "2037",
+    "kind": "skill",
+    "name": "Summon wind",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 6,
+      "required_skill": "2000"
+    }
+  },
+  {
+    "id": "2038",
+    "kind": "skill",
+    "name": "Summon fog",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 6,
+      "required_skill": "2000"
+    }
+  },
+  {
+    "id": "2039",
+    "kind": "skill",
+    "name": "Direct storm",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 1,
+      "flags": 2,
+      "required_skill": "2000"
+    }
+  },
+  {
+    "id": "2040",
+    "kind": "skill",
+    "name": "Summon Water Elemental",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 6,
+      "required_skill": "2000",
+      "piety": 7
+    }
+  },
+  {
+    "id": "2100",
+    "kind": "skill",
+    "subkind": "religion",
+    "name": "Church of Anteus",
+    "skill": {
+      "time_to_learn": 21,
+      "np_req": 1,
+      "research": [
+        "2130",
+        "2131",
+        "2132",
+        "2133",
+        "2134",
+        "2135",
+        "2136",
+        "2137"
+      ],
+      "religion": {
+        "god_name": "Anteus",
+        "strength": "1700",
+        "weakness": "1000",
+        "plant": "296",
+        "animal": "303",
+        "terrain": "mountain",
+        "bishops": [
+          "0",
+          "0"
+        ]
+      }
+    }
+  },
+  {
+    "id": "2130",
+    "kind": "skill",
+    "name": "Find Mountain Trail",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 1,
+      "flags": 2,
+      "required_skill": "2100",
+      "piety": 1
+    }
+  },
+  {
+    "id": "2131",
+    "kind": "skill",
+    "name": "Obscure Mountain Trails",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "2100",
+      "piety": 5
+    }
+  },
+  {
+    "id": "2132",
+    "kind": "skill",
+    "name": "Improve Mining",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "2100",
+      "piety": 3
+    }
+  },
+  {
+    "id": "2133",
+    "kind": "skill",
+    "name": "Conceal Mine",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 30,
+      "required_skill": "2100",
+      "piety": 5
+    }
+  },
+  {
+    "id": "2134",
+    "kind": "skill",
+    "name": "Protect Mine",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "2100",
+      "piety": 3
+    }
+  },
+  {
+    "id": "2135",
+    "kind": "skill",
+    "name": "Bless Building",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "2100",
+      "piety": 3
+    }
+  },
+  {
+    "id": "2136",
+    "kind": "skill",
+    "name": "Weaken Building",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 3,
+      "required_skill": "2100"
+    }
+  },
+  {
+    "id": "2137",
+    "kind": "skill",
+    "name": "Boulder Trap",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "2100",
+      "piety": 7
+    }
+  },
+  {
+    "id": "2200",
+    "kind": "skill",
+    "subkind": "religion",
+    "name": "Church of Dol",
+    "skill": {
+      "time_to_learn": 21,
+      "np_req": 1,
+      "research": [
+        "2231",
+        "2232",
+        "2233",
+        "2234",
+        "2235"
+      ],
+      "religion": {
+        "god_name": "Dol",
+        "strength": "1500",
+        "weakness": "1600",
+        "plant": "297",
+        "animal": "304",
+        "terrain": "plain",
+        "bishops": [
+          "0",
+          "0"
+        ]
+      }
+    }
+  },
+  {
+    "id": "2231",
+    "kind": "skill",
+    "name": "Bird spy",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 3,
+      "flags": 2,
+      "required_skill": "2200",
+      "piety": 1
+    }
+  },
+  {
+    "id": "2232",
+    "kind": "skill",
+    "name": "Capture beasts",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 6,
+      "required_skill": "2200",
+      "no_exp": true
+    }
+  },
+  {
+    "id": "2233",
+    "kind": "skill",
+    "name": "Breed beasts",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 2,
+      "required_skill": "2200"
+    }
+  },
+  {
+    "id": "2234",
+    "kind": "skill",
+    "name": "Detect Beasts",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 3,
+      "flags": 2,
+      "required_skill": "2200",
+      "piety": 2
+    }
+  },
+  {
+    "id": "2235",
+    "kind": "skill",
+    "name": "Snake Trap",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 6,
+      "required_skill": "2200",
+      "piety": 7
+    }
+  },
+  {
+    "id": "2300",
+    "kind": "skill",
+    "subkind": "religion",
+    "name": "Church of Timeid",
+    "skill": {
+      "time_to_learn": 21,
+      "np_req": 1,
+      "research": [
+        "2330",
+        "2331",
+        "2332",
+        "2333",
+        "2334",
+        "2335",
+        "2336"
+      ],
+      "religion": {
+        "god_name": "Timeid",
+        "strength": "1600",
+        "weakness": "1500",
+        "plant": "316",
+        "animal": "305",
+        "terrain": "forest",
+        "bishops": [
+          "0",
+          "0"
+        ]
+      }
+    }
+  },
+  {
+    "id": "2330",
+    "kind": "skill",
+    "name": "Find Forest Trail",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 1,
+      "flags": 2,
+      "required_skill": "2300",
+      "piety": 1
+    }
+  },
+  {
+    "id": "2331",
+    "kind": "skill",
+    "name": "Obscure Forest Trails",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 2,
+      "required_skill": "2300",
+      "piety": 5
+    }
+  },
+  {
+    "id": "2332",
+    "kind": "skill",
+    "name": "Improve Forestry",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 6,
+      "required_skill": "2300",
+      "piety": 3
+    }
+  },
+  {
+    "id": "2333",
+    "kind": "skill",
+    "name": "Reveal Forest",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 2,
+      "required_skill": "2300",
+      "piety": 2
+    }
+  },
+  {
+    "id": "2334",
+    "kind": "skill",
+    "name": "Create Dense Thicket",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 6,
+      "required_skill": "2300",
+      "piety": 7
+    }
+  },
+  {
+    "id": "2335",
+    "kind": "skill",
+    "name": "Create Deadfall",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 6,
+      "required_skill": "2300",
+      "piety": 7
+    }
+  },
+  {
+    "id": "2336",
+    "kind": "skill",
+    "name": "Recruit Elves",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 2,
+      "required_skill": "2300",
+      "piety": 3
+    }
+  },
+  {
+    "id": "2400",
+    "kind": "skill",
+    "subkind": "religion",
+    "name": "Church of Ham",
+    "skill": {
+      "time_to_learn": 21,
+      "np_req": 1,
+      "research": [
+        "2430",
+        "2431",
+        "2432",
+        "2433",
+        "2434",
+        "2436"
+      ],
+      "religion": {
+        "god_name": "Ham",
+        "strength": "1300",
+        "weakness": "1400",
+        "plant": "298",
+        "animal": "306",
+        "terrain": "city",
+        "bishops": [
+          "0",
+          "0"
+        ]
+      }
+    }
+  },
+  {
+    "id": "2430",
+    "kind": "skill",
+    "name": "Enchant City Guards",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 6,
+      "required_skill": "2400",
+      "piety": 4
+    }
+  },
+  {
+    "id": "2431",
+    "kind": "skill",
+    "name": "Urchin Spy",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 1,
+      "flags": 2,
+      "required_skill": "2400",
+      "piety": 3
+    }
+  },
+  {
+    "id": "2432",
+    "kind": "skill",
+    "name": "Draw Crowds",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 6,
+      "required_skill": "2400",
+      "piety": 3
+    }
+  },
+  {
+    "id": "2433",
+    "kind": "skill",
+    "name": "Arrange Mugging",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 6,
+      "required_skill": "2400",
+      "piety": 7
+    }
+  },
+  {
+    "id": "2434",
+    "kind": "skill",
+    "name": "Receive vision",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 10,
+      "required_skill": "2400",
+      "piety": 3
+    }
+  },
+  {
+    "id": "2436",
+    "kind": "skill",
+    "name": "Shroud location from magical scry",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 3,
+      "required_skill": "2400"
+    }
+  },
+  {
+    "id": "2500",
+    "kind": "skill",
+    "subkind": "religion",
+    "name": "Church of Kireus",
+    "skill": {
+      "time_to_learn": 21,
+      "np_req": 1,
+      "research": [
+        "2530",
+        "2531",
+        "2532",
+        "2533",
+        "2534"
+      ],
+      "religion": {
+        "god_name": "Kireus",
+        "strength": "1400",
+        "weakness": "1300",
+        "plant": "299",
+        "animal": "307",
+        "terrain": "swamp",
+        "bishops": [
+          "0",
+          "0"
+        ]
+      }
+    }
+  },
+  {
+    "id": "2530",
+    "kind": "skill",
+    "name": "Improve Quarrying",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 6,
+      "required_skill": "2500",
+      "piety": 3
+    }
+  },
+  {
+    "id": "2531",
+    "kind": "skill",
+    "name": "Improve Smithing",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 6,
+      "required_skill": "2500",
+      "piety": 3
+    }
+  },
+  {
+    "id": "2532",
+    "kind": "skill",
+    "name": "Edge of Kireus",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 2,
+      "required_skill": "2500",
+      "piety": 5
+    }
+  },
+  {
+    "id": "2533",
+    "kind": "skill",
+    "name": "Create Mithril",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 20,
+      "flags": 2,
+      "required_skill": "2500",
+      "piety": 10
+    }
+  },
+  {
+    "id": "2534",
+    "kind": "skill",
+    "name": "Set Quicksand Trap",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "2500",
+      "piety": 7
+    }
+  },
+  {
+    "id": "2600",
+    "kind": "skill",
+    "subkind": "religion",
+    "name": "Church of Halon",
+    "skill": {
+      "time_to_learn": 21,
+      "np_req": 1,
+      "research": [
+        "2630",
+        "2631",
+        "2632",
+        "2633",
+        "2634",
+        "2635"
+      ],
+      "religion": {
+        "god_name": "Halon",
+        "strength": "1100",
+        "weakness": "1200",
+        "plant": "300",
+        "animal": "308",
+        "terrain": "city",
+        "bishops": [
+          "0",
+          "0"
+        ]
+      }
+    }
+  },
+  {
+    "id": "2630",
+    "kind": "skill",
+    "name": "Calm Angry Peasants",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 2,
+      "required_skill": "2600",
+      "piety": 2
+    }
+  },
+  {
+    "id": "2631",
+    "kind": "skill",
+    "name": "Improve Charisma",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 6,
+      "required_skill": "2600",
+      "piety": 3
+    }
+  },
+  {
+    "id": "2632",
+    "kind": "skill",
+    "name": "Mesmerize Crowd",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 1,
+      "flags": 2,
+      "required_skill": "2600",
+      "piety": 5
+    }
+  },
+  {
+    "id": "2633",
+    "kind": "skill",
+    "name": "Improve Taxes",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 2,
+      "required_skill": "2600",
+      "piety": 3
+    }
+  },
+  {
+    "id": "2634",
+    "kind": "skill",
+    "name": "Guard Loyalty",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 1,
+      "flags": 2,
+      "required_skill": "2600",
+      "piety": 2
+    }
+  },
+  {
+    "id": "2635",
+    "kind": "skill",
+    "name": "Instill Fanaticism",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 20,
+      "flags": 6,
+      "required_skill": "2600",
+      "piety": 6
+    }
+  },
+  {
+    "id": "2700",
+    "kind": "skill",
+    "subkind": "religion",
+    "name": "Church of Domingo",
+    "skill": {
+      "time_to_learn": 21,
+      "np_req": 1,
+      "research": [
+        "2730",
+        "2731",
+        "2732",
+        "2733"
+      ],
+      "religion": {
+        "god_name": "Domingo",
+        "strength": "1200",
+        "weakness": "1100",
+        "plant": "301",
+        "animal": "309",
+        "terrain": "graveyard",
+        "bishops": [
+          "0",
+          "0"
+        ]
+      }
+    }
+  },
+  {
+    "id": "2730",
+    "kind": "skill",
+    "name": "Find Hidden Location",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 2,
+      "required_skill": "2700",
+      "piety": 2
+    }
+  },
+  {
+    "id": "2731",
+    "kind": "skill",
+    "name": "Conceal Wilderness Location",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 30,
+      "flags": 6,
+      "required_skill": "2700",
+      "piety": 10
+    }
+  },
+  {
+    "id": "2732",
+    "kind": "skill",
+    "name": "Mists of Concealment",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 6,
+      "required_skill": "2700",
+      "piety": 5
+    }
+  },
+  {
+    "id": "2733",
+    "kind": "skill",
+    "name": "Train Ninjas",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 20,
+      "flags": 6,
+      "required_skill": "2700",
+      "piety": 6
+    }
+  },
+  {
+    "id": "2800",
+    "kind": "skill",
+    "subkind": "magic",
+    "name": "Magic",
+    "skill": {
+      "time_to_learn": 14,
+      "np_req": 1,
+      "offered": [
+        "2801",
+        "2802",
+        "2803",
+        "2804"
+      ],
+      "research": [
+        "2830",
+        "2831",
+        "2832",
+        "2833",
+        "2834",
+        "2835",
+        "2836",
+        "2837",
+        "2838",
+        "2839",
+        "2840",
+        "2841"
+      ]
+    }
+  },
+  {
+    "id": "2801",
+    "kind": "skill",
+    "name": "Meditate",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "flags": 1,
+      "required_skill": "2800"
+    }
+  },
+  {
+    "id": "2802",
+    "kind": "skill",
+    "name": "Perform common tasks for gold",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "flags": 1,
+      "required_skill": "2800"
+    }
+  },
+  {
+    "id": "2803",
+    "kind": "skill",
+    "name": "Appear common",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 1,
+      "required_skill": "2800"
+    }
+  },
+  {
+    "id": "2804",
+    "kind": "skill",
+    "name": "View current aura level of others",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "2800"
+    }
+  },
+  {
+    "id": "2830",
+    "kind": "skill",
+    "name": "Speed casting of next spell",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 4,
+      "required_skill": "2800"
+    }
+  },
+  {
+    "id": "2831",
+    "kind": "skill",
+    "name": "Reveal abilities of another mage",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "2800"
+    }
+  },
+  {
+    "id": "2832",
+    "kind": "skill",
+    "name": "Tap health for aura",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "2800"
+    }
+  },
+  {
+    "id": "2833",
+    "kind": "skill",
+    "name": "Modern magic script",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 1,
+      "required_skill": "2800"
+    }
+  },
+  {
+    "id": "2834",
+    "kind": "skill",
+    "name": "Shroud abilities from scry",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 3,
+      "required_skill": "2800"
+    }
+  },
+  {
+    "id": "2835",
+    "kind": "skill",
+    "name": "Detect ability scry",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "2800"
+    }
+  },
+  {
+    "id": "2836",
+    "kind": "skill",
+    "name": "Dispel ability shroud",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 3,
+      "required_skill": "2800"
+    }
+  },
+  {
+    "id": "2837",
+    "kind": "skill",
+    "name": "Advanced meditation",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 28,
+      "flags": 1,
+      "required_skill": "2800"
+    }
+  },
+  {
+    "id": "2838",
+    "kind": "skill",
+    "name": "Hinder meditation",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 10,
+      "required_skill": "2800"
+    }
+  },
+  {
+    "id": "2839",
+    "kind": "skill",
+    "name": "Save speeded cast",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "2830"
+    }
+  },
+  {
+    "id": "2840",
+    "kind": "skill",
+    "name": "Lightning bolt",
+    "skill": {
+      "time_to_learn": 28,
+      "flags": 8,
+      "required_skill": "2800",
+      "piety": 10
+    }
+  },
+  {
+    "id": "2841",
+    "kind": "skill",
+    "name": "Create Dirt Golem",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 14,
+      "required_skill": "2800",
+      "piety": 10
+    }
+  },
+  {
+    "id": "2900",
+    "kind": "skill",
+    "subkind": "magic",
+    "name": "Scrying",
+    "skill": {
+      "time_to_learn": 21,
+      "np_req": 1,
+      "offered": [
+        "2901"
+      ],
+      "research": [
+        "2930",
+        "2931",
+        "2932",
+        "2933",
+        "2934",
+        "2935",
+        "2936",
+        "2937",
+        "2938",
+        "2939",
+        "2940"
+      ]
+    }
+  },
+  {
+    "id": "2901",
+    "kind": "skill",
+    "name": "Scry location",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "2900"
+    }
+  },
+  {
+    "id": "2930",
+    "kind": "skill",
+    "name": "Shroud location from magical scry",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 3,
+      "required_skill": "2900"
+    }
+  },
+  {
+    "id": "2931",
+    "kind": "skill",
+    "name": "Dispel location shroud",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 3,
+      "required_skill": "2900"
+    }
+  },
+  {
+    "id": "2932",
+    "kind": "skill",
+    "name": "Ciphered writing of Areth-Pirn",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 1,
+      "required_skill": "2900"
+    }
+  },
+  {
+    "id": "2933",
+    "kind": "skill",
+    "name": "Create magical barrier",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 10,
+      "required_skill": "2900"
+    }
+  },
+  {
+    "id": "2934",
+    "kind": "skill",
+    "name": "Remove magical barrier",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "2900"
+    }
+  },
+  {
+    "id": "2935",
+    "kind": "skill",
+    "name": "Locate character",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 10,
+      "required_skill": "2900"
+    }
+  },
+  {
+    "id": "2936",
+    "kind": "skill",
+    "name": "Detect location scry",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "2900"
+    }
+  },
+  {
+    "id": "2937",
+    "kind": "skill",
+    "name": "Farcasting",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "2900"
+    }
+  },
+  {
+    "id": "2938",
+    "kind": "skill",
+    "name": "Save farcast state",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "2937"
+    }
+  },
+  {
+    "id": "2939",
+    "kind": "skill",
+    "name": "Banish undead",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "2900"
+    }
+  },
+  {
+    "id": "2940",
+    "kind": "skill",
+    "name": "Foresee Defense",
+    "skill": {
+      "time_to_learn": 28,
+      "flags": 8,
+      "required_skill": "2900",
+      "piety": 10
+    }
+  },
+  {
+    "id": "3000",
+    "kind": "skill",
+    "subkind": "magic",
+    "name": "Gatecraft",
+    "skill": {
+      "time_to_learn": 21,
+      "np_req": 1,
+      "offered": [
+        "3001",
+        "3002"
+      ],
+      "research": [
+        "3030",
+        "3031",
+        "3032",
+        "3033",
+        "3034",
+        "3035",
+        "3036",
+        "3037",
+        "3038",
+        "3039"
+      ]
+    }
+  },
+  {
+    "id": "3001",
+    "kind": "skill",
+    "name": "Detect gates",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "3000"
+    }
+  },
+  {
+    "id": "3002",
+    "kind": "skill",
+    "name": "Jump through gate",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 1,
+      "required_skill": "3000"
+    }
+  },
+  {
+    "id": "3030",
+    "kind": "skill",
+    "name": "Teleport",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 1,
+      "required_skill": "3000"
+    }
+  },
+  {
+    "id": "3031",
+    "kind": "skill",
+    "name": "Seal gate",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "3000"
+    }
+  },
+  {
+    "id": "3032",
+    "kind": "skill",
+    "name": "Unseal gate with key",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "3000"
+    }
+  },
+  {
+    "id": "3033",
+    "kind": "skill",
+    "name": "Notify if gate unsealed",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "3000"
+    }
+  },
+  {
+    "id": "3034",
+    "kind": "skill",
+    "name": "Forcefully unseal gate",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "3000"
+    }
+  },
+  {
+    "id": "3035",
+    "kind": "skill",
+    "name": "Reveal gate key",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "3000"
+    }
+  },
+  {
+    "id": "3036",
+    "kind": "skill",
+    "name": "Notify of gate jumps",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "3000"
+    }
+  },
+  {
+    "id": "3037",
+    "kind": "skill",
+    "name": "Language of the Ancients",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 1,
+      "required_skill": "3000"
+    }
+  },
+  {
+    "id": "3038",
+    "kind": "skill",
+    "name": "Reverse jump through gate",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 1,
+      "required_skill": "3000"
+    }
+  },
+  {
+    "id": "3039",
+    "kind": "skill",
+    "name": "Drain Mana",
+    "skill": {
+      "time_to_learn": 28,
+      "flags": 8,
+      "required_skill": "3000",
+      "piety": 10
+    }
+  },
+  {
+    "id": "3100",
+    "kind": "skill",
+    "subkind": "magic",
+    "name": "Artifact construction",
+    "skill": {
+      "time_to_learn": 28,
+      "np_req": 1,
+      "offered": [
+        "3101",
+        "3102",
+        "3103",
+        "3104"
+      ],
+      "research": [
+        "3130",
+        "3131",
+        "3132",
+        "3133",
+        "3134",
+        "3135",
+        "3136",
+        "3137",
+        "3138",
+        "3139"
+      ]
+    }
+  },
+  {
+    "id": "3101",
+    "kind": "skill",
+    "name": "Detect Artifact",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "3100",
+      "piety": 2
+    }
+  },
+  {
+    "id": "3102",
+    "kind": "skill",
+    "name": "Reveal Artifacts",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "3100",
+      "piety": 4
+    }
+  },
+  {
+    "id": "3103",
+    "kind": "skill",
+    "name": "Destroy artifact",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "3100",
+      "piety": 2
+    }
+  },
+  {
+    "id": "3104",
+    "kind": "skill",
+    "name": "Deep Identify",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "3100",
+      "piety": 4
+    }
+  },
+  {
+    "id": "3130",
+    "kind": "skill",
+    "name": "Forge auraculum",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 14,
+      "required_skill": "3100",
+      "no_exp": true
+    }
+  },
+  {
+    "id": "3131",
+    "kind": "skill",
+    "name": "Mutate Artifact",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 30,
+      "required_skill": "3100",
+      "piety": 8
+    }
+  },
+  {
+    "id": "3132",
+    "kind": "skill",
+    "name": "Conceal Artifacts",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "3100",
+      "piety": 4
+    }
+  },
+  {
+    "id": "3133",
+    "kind": "skill",
+    "name": "Obscure Artifact",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 14,
+      "required_skill": "3100",
+      "piety": 8
+    }
+  },
+  {
+    "id": "3134",
+    "kind": "skill",
+    "name": "Forge magical weapon",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "3100"
+    }
+  },
+  {
+    "id": "3135",
+    "kind": "skill",
+    "name": "Forge magical armor",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "3100"
+    }
+  },
+  {
+    "id": "3136",
+    "kind": "skill",
+    "name": "Forge magical bow",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "3100"
+    }
+  },
+  {
+    "id": "3137",
+    "kind": "skill",
+    "name": "Remove Obscurity",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "3100",
+      "piety": 4
+    }
+  },
+  {
+    "id": "3138",
+    "kind": "skill",
+    "name": "Arcane symbols",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 1,
+      "required_skill": "3100"
+    }
+  },
+  {
+    "id": "3139",
+    "kind": "skill",
+    "name": "Forge palantir",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 10,
+      "required_skill": "3100",
+      "piety": 8
+    }
+  },
+  {
+    "id": "3200",
+    "kind": "skill",
+    "subkind": "magic",
+    "name": "Necromancy",
+    "skill": {
+      "time_to_learn": 28,
+      "np_req": 1,
+      "offered": [
+        "3201",
+        "3202",
+        "3203"
+      ],
+      "research": [
+        "3230",
+        "3231",
+        "3232",
+        "3233",
+        "3234",
+        "3235",
+        "3236",
+        "3237",
+        "3238"
+      ]
+    }
+  },
+  {
+    "id": "3201",
+    "kind": "skill",
+    "name": "Summon ghost warriors",
+    "skill": {
+      "time_to_learn": 28,
+      "required_skill": "3200"
+    }
+  },
+  {
+    "id": "3202",
+    "kind": "skill",
+    "name": "Raise undead",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": -1,
+      "flags": 1,
+      "required_skill": "3200"
+    }
+  },
+  {
+    "id": "3203",
+    "kind": "skill",
+    "name": "Aura blast",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 1,
+      "required_skill": "3200"
+    }
+  },
+  {
+    "id": "3230",
+    "kind": "skill",
+    "name": "Runes of Evil",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "flags": 1,
+      "required_skill": "3200"
+    }
+  },
+  {
+    "id": "3231",
+    "kind": "skill",
+    "name": "Summon demon lord",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "3200"
+    }
+  },
+  {
+    "id": "3232",
+    "kind": "skill",
+    "name": "Renew demon bond",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "3200"
+    }
+  },
+  {
+    "id": "3233",
+    "kind": "skill",
+    "name": "Banish demon lord",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 7,
+      "required_skill": "3200"
+    }
+  },
+  {
+    "id": "3234",
+    "kind": "skill",
+    "name": "Eating of the dead",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 14,
+      "required_skill": "3200"
+    }
+  },
+  {
+    "id": "3235",
+    "kind": "skill",
+    "name": "Absorb aura blast",
+    "skill": {
+      "time_to_learn": 28,
+      "required_skill": "3200"
+    }
+  },
+  {
+    "id": "3236",
+    "kind": "skill",
+    "name": "Raise soldiers",
+    "skill": {
+      "time_to_learn": 28,
+      "flags": 8,
+      "required_skill": "3200",
+      "piety": 10
+    }
+  },
+  {
+    "id": "3237",
+    "kind": "skill",
+    "name": "Create Flesh Golem",
+    "skill": {
+      "time_to_learn": 21,
+      "time_to_use": 14,
+      "required_skill": "3200",
+      "piety": 15
+    }
+  },
+  {
+    "id": "3238",
+    "kind": "skill",
+    "name": "Transcend death",
+    "skill": {
+      "time_to_learn": 28,
+      "required_skill": "3200",
+      "np_req": 1
+    }
+  },
+  {
+    "id": "3300",
+    "kind": "skill",
+    "subkind": "magic",
+    "name": "Advanced sorcery",
+    "skill": {
+      "time_to_learn": 28,
+      "research": [
+        "3330",
+        "3331",
+        "3332",
+        "3333"
+      ]
+    }
+  },
+  {
+    "id": "3330",
+    "kind": "skill",
+    "name": "Trance",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 28,
+      "required_skill": "3300"
+    }
+  },
+  {
+    "id": "3331",
+    "kind": "skill",
+    "name": "Teleport items",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 3,
+      "required_skill": "3300"
+    }
+  },
+  {
+    "id": "3332",
+    "kind": "skill",
+    "name": "Fireball",
+    "skill": {
+      "time_to_learn": 28,
+      "flags": 8,
+      "required_skill": "3300",
+      "piety": 10
+    }
+  },
+  {
+    "id": "3333",
+    "kind": "skill",
+    "name": "Create Iron Golem",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 14,
+      "required_skill": "3300",
+      "piety": 20
+    }
+  },
+  {
+    "id": "3400",
+    "kind": "skill",
+    "name": "Heroism",
+    "skill": {
+      "time_to_learn": 14,
+      "np_req": 1,
+      "offered": [
+        "3401",
+        "3402",
+        "3403"
+      ],
+      "guild": [
+        "3480",
+        "3481",
+        "3482",
+        "3483",
+        "3484",
+        "3485",
+        "3486",
+        "3487",
+        "3488",
+        "3489",
+        "3490"
+      ]
+    }
+  },
+  {
+    "id": "3401",
+    "kind": "skill",
+    "name": "Swordplay",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 3,
+      "required_skill": "3400"
+    }
+  },
+  {
+    "id": "3402",
+    "kind": "skill",
+    "name": "Defense",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 3,
+      "required_skill": "3400"
+    }
+  },
+  {
+    "id": "3403",
+    "kind": "skill",
+    "name": "Personal Fight to the Death",
+    "skill": {
+      "time_to_learn": 14,
+      "required_skill": "3400"
+    }
+  },
+  {
+    "id": "3480",
+    "kind": "skill",
+    "name": "Avoid Wounds",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "required_skill": "3400",
+      "practice_cost": 10,
+      "practice_time": 7
+    }
+  },
+  {
+    "id": "3481",
+    "kind": "skill",
+    "name": "Avoid Illness",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "required_skill": "3400",
+      "practice_cost": 10,
+      "practice_time": 7
+    }
+  },
+  {
+    "id": "3482",
+    "kind": "skill",
+    "name": "Improved Recovery",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "required_skill": "3400",
+      "practice_cost": 10,
+      "practice_time": 7
+    }
+  },
+  {
+    "id": "3483",
+    "kind": "skill",
+    "name": "Survive fatal wound",
+    "skill": {
+      "time_to_learn": 14,
+      "required_skill": "3400",
+      "no_exp": true
+    }
+  },
+  {
+    "id": "3484",
+    "kind": "skill",
+    "name": "Forced March",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 1,
+      "required_skill": "3400"
+    }
+  },
+  {
+    "id": "3485",
+    "kind": "skill",
+    "name": "Extra Melee Attacks",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "required_skill": "3400",
+      "practice_cost": 50,
+      "practice_time": 7
+    }
+  },
+  {
+    "id": "3486",
+    "kind": "skill",
+    "name": "Extra Missile Attacks",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "required_skill": "3400",
+      "practice_cost": 50,
+      "practice_time": 7
+    }
+  },
+  {
+    "id": "3487",
+    "kind": "skill",
+    "name": "Acute Senses",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "required_skill": "3400",
+      "practice_time": 7
+    }
+  },
+  {
+    "id": "3488",
+    "kind": "skill",
+    "name": "Improved Explore",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "required_skill": "3400",
+      "practice_time": 7
+    }
+  },
+  {
+    "id": "3489",
+    "kind": "skill",
+    "name": "Uncanny Accuracy",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "required_skill": "3400"
+    }
+  },
+  {
+    "id": "3490",
+    "kind": "skill",
+    "name": "Blinding Speed",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "required_skill": "3400"
+    }
+  },
+  {
+    "id": "3500",
+    "kind": "skill",
+    "subkind": "religion",
+    "name": "Basic Religion",
+    "skill": {
+      "time_to_learn": 14,
+      "offered": [
+        "3501",
+        "3502",
+        "3503",
+        "3504",
+        "3505",
+        "3506",
+        "3507",
+        "3508",
+        "3509",
+        "3510"
+      ],
+      "research": [
+        "3530",
+        "3531",
+        "3532",
+        "3533"
+      ]
+    }
+  },
+  {
+    "id": "3501",
+    "kind": "skill",
+    "name": "Heal",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "flags": 4,
+      "required_skill": "3500",
+      "piety": 3
+    }
+  },
+  {
+    "id": "3502",
+    "kind": "skill",
+    "name": "Last rites",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "flags": 2,
+      "required_skill": "3500",
+      "piety": 5
+    }
+  },
+  {
+    "id": "3503",
+    "kind": "skill",
+    "name": "Create Holy Symbol",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 14,
+      "required_skill": "3500",
+      "np_req": 1,
+      "piety": 5
+    }
+  },
+  {
+    "id": "3504",
+    "kind": "skill",
+    "name": "Dedicate Temple",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "3500",
+      "piety": 5
+    }
+  },
+  {
+    "id": "3505",
+    "kind": "skill",
+    "name": "Devotional Prayer",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "3500"
+    }
+  },
+  {
+    "id": "3506",
+    "kind": "skill",
+    "name": "Bless Follower",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 1,
+      "required_skill": "3500",
+      "piety": 1
+    }
+  },
+  {
+    "id": "3507",
+    "kind": "skill",
+    "name": "Gather Holy Plant",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "3500",
+      "piety": 1
+    }
+  },
+  {
+    "id": "3508",
+    "kind": "skill",
+    "name": "Create Holy Instruction",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "flags": 1,
+      "required_skill": "3500"
+    }
+  },
+  {
+    "id": "3509",
+    "kind": "skill",
+    "name": "Proselytise",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "flags": 1,
+      "required_skill": "3500",
+      "piety": 3
+    }
+  },
+  {
+    "id": "3510",
+    "kind": "skill",
+    "name": "Banish undead",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "3500"
+    }
+  },
+  {
+    "id": "3530",
+    "kind": "skill",
+    "name": "Resurrect dead noble",
+    "skill": {
+      "time_to_learn": 28,
+      "time_to_use": 30,
+      "flags": 6,
+      "required_skill": "3500"
+    }
+  },
+  {
+    "id": "3531",
+    "kind": "skill",
+    "name": "Protection from Aura Blast",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": -1,
+      "required_skill": "3500"
+    }
+  },
+  {
+    "id": "3532",
+    "kind": "skill",
+    "name": "Hinder Meditation",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "3500",
+      "piety": 3
+    }
+  },
+  {
+    "id": "3533",
+    "kind": "skill",
+    "name": "Vision of Holy Terrain",
+    "skill": {
+      "time_to_learn": 14,
+      "time_to_use": 7,
+      "required_skill": "3500",
+      "piety": 3
+    }
+  }
+]
