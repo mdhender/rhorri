@@ -191,13 +191,75 @@ func TestWeightsSkillsEffects(t *testing.T) {
 	if w.GetEffect(c1, model.EffectFastMove, 0) != 1 {
 		t.Fatalf("expected active fast move effect")
 	}
-	w.TickEffects()
+	w.TickEffects(nil)
 	if w.GetEffect(c1, model.EffectFastMove, 0) != 1 {
 		t.Fatalf("effect should still be active after 1 tick")
 	}
-	w.TickEffects()
+	w.TickEffects(nil)
 	if w.GetEffect(c1, model.EffectFastMove, 0) != 0 {
 		t.Fatalf("effect should expire after 2 ticks")
+	}
+}
+
+// Effects stack and are removed the way olympia/effect.c does it: add_effect
+// appends, get_all_effects sums, delete_effect removes the newest match, and
+// update_effects runs type-specific tickers before the countdown.
+func TestEffectsStackDeleteAndTick(t *testing.T) {
+	w, _, _, c1, _, _ := setupStackWorld(t)
+	add := func(ef model.Effect) {
+		t.Helper()
+		if err := w.AddEffect(c1, ef); err != nil {
+			t.Fatalf("AddEffect: %v", err)
+		}
+	}
+	add(model.Effect{Type: model.EffectFastMove, Days: 3, Data: 1})
+	add(model.Effect{Type: model.EffectFastMove, Days: 1, Data: 2})
+	add(model.Effect{Type: model.EffectImproveProduction, Subtype: 77, Days: -1, Data: 5})
+	add(model.Effect{Type: model.EffectImproveProduction, Subtype: 78, Days: 10, Data: 7})
+
+	if got := w.GetEffect(c1, model.EffectFastMove, 0); got != 1 {
+		t.Fatalf("GetEffect = %d, want 1 (first added)", got)
+	}
+	if got := w.GetAllEffects(c1, model.EffectFastMove, 0); got != 3 {
+		t.Fatalf("GetAllEffects = %d, want 3", got)
+	}
+	if got := w.GetAllEffects(c1, model.EffectImproveProduction, 78); got != 7 {
+		t.Fatalf("GetAllEffects subtype 78 = %d, want 7", got)
+	}
+
+	// The 1-day fast move expires on the first tick; the permanent one stays.
+	ticked := 0
+	w.TickEffects(map[model.EffectType]EffectTicker{
+		model.EffectImproveProduction: func(owner id.EntityID, ef *model.Effect) EffectTick {
+			ticked++
+			if ef.Subtype == 78 {
+				return EffectExpire
+			}
+			return EffectCountdown
+		},
+	})
+	if ticked != 2 {
+		t.Fatalf("ticker ran %d times, want 2", ticked)
+	}
+	if got := w.GetAllEffects(c1, model.EffectFastMove, 0); got != 1 {
+		t.Fatalf("after tick GetAllEffects = %d, want 1", got)
+	}
+	if got := w.GetEffect(c1, model.EffectImproveProduction, 78); got != 0 {
+		t.Fatalf("expired ticker effect still present: %d", got)
+	}
+	if got := w.GetEffect(c1, model.EffectImproveProduction, 77); got != 5 {
+		t.Fatalf("permanent effect = %d, want 5", got)
+	}
+
+	add(model.Effect{Type: model.EffectFastMove, Days: 5, Data: 4})
+	w.DeleteEffect(c1, model.EffectFastMove, 0)
+	if got := w.GetAllEffects(c1, model.EffectFastMove, 0); got != 1 {
+		t.Fatalf("DeleteEffect should remove the newest match, sum = %d, want 1", got)
+	}
+	w.DeleteAllEffects(c1, model.EffectFastMove, 0)
+	w.DeleteAllEffects(c1, model.EffectImproveProduction, 0)
+	if e, _ := w.Get(c1); e.Effects != nil {
+		t.Fatalf("effects left after DeleteAllEffects: %+v", e.Effects)
 	}
 }
 

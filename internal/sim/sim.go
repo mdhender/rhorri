@@ -73,6 +73,7 @@ type Engine struct {
 	autoAttackHooks []HookFunc
 	dailyEndHooks   []HookFunc
 	postMonthHooks  []HookFunc
+	effectTickers   map[model.EffectType]world.EffectTicker
 
 	// Cross-package subsystem callbacks wired by external packages (e.g. internal/combat).
 	AttackTarget      func(attacker, target id.EntityID, seizeSlot bool) bool
@@ -152,9 +153,36 @@ func (e *Engine) OnPostMonth(fn HookFunc) {
 	}
 }
 
+// EffectTickFunc gives one timed effect type its own daily behavior, such as
+// a golem crumbling when its effect runs out (olympia/effect.c:update_effects).
+// It runs at the end of each day before the generic countdown, and its result
+// tells the engine whether to count the effect down, keep it, or remove it.
+type EffectTickFunc func(e *Engine, owner id.EntityID, ef *model.Effect) world.EffectTick
+
+// OnEffectTick registers fn as the daily ticker for effects of type t,
+// replacing any earlier ticker for that type.
+func (e *Engine) OnEffectTick(t model.EffectType, fn EffectTickFunc) {
+	if fn == nil {
+		return
+	}
+	if e.effectTickers == nil {
+		e.effectTickers = make(map[model.EffectType]world.EffectTicker)
+	}
+	e.effectTickers[t] = func(owner id.EntityID, ef *model.Effect) world.EffectTick {
+		return fn(e, owner, ef)
+	}
+}
+
 // Register adds or replaces a command specification in the engine.
 func (e *Engine) Register(spec CommandSpec) {
 	e.commands[spec.Name] = spec
+}
+
+// Command returns the registered specification for name, so subsystems can
+// run an existing command on a unit's behalf (e.g. USE <skill> running MINE).
+func (e *Engine) Command(name string) (CommandSpec, bool) {
+	spec, ok := e.commands[name]
+	return spec, ok
 }
 
 // RunTurn executes a complete 30-day Olympia turn on e.World (olympia/input.c:process_orders
@@ -540,7 +568,7 @@ func (e *Engine) dailyEvents() {
 		e.weeklyPrisonerEscapeCheck()
 	}
 
-	w.TickEffects()
+	w.TickEffects(e.effectTickers)
 	for _, fn := range e.dailyEndHooks {
 		fn(e)
 	}

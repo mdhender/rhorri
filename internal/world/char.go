@@ -173,6 +173,12 @@ func (w *World) SetSkill(who, skillID id.EntityID, know model.SkillKnow, daysStu
 	return nil
 }
 
+// matchEffect reports whether ef has type effType and, when subtype is
+// non-zero, that subtype (the !st test in olympia/effect.c).
+func matchEffect(ef model.Effect, effType model.EffectType, subtype int) bool {
+	return ef.Type == effType && (subtype == 0 || ef.Subtype == subtype)
+}
+
 // GetEffect returns the Data value of the first matching active effect on who,
 // or 0 if not present (olympia/effect.c:get_effect).
 func (w *World) GetEffect(who id.EntityID, effType model.EffectType, subtype int) int {
@@ -181,53 +187,118 @@ func (w *World) GetEffect(who id.EntityID, effType model.EffectType, subtype int
 		return 0
 	}
 	for _, ef := range e.Effects {
-		if ef.Type == effType && (subtype == 0 || ef.Subtype == subtype) {
+		if matchEffect(ef, effType, subtype) {
 			return ef.Data
 		}
 	}
 	return 0
 }
 
-// AddEffect attaches or refreshes a timed effect on who.
+// GetAllEffects returns the sum of the Data values of every matching active
+// effect on who, for effects that stack (olympia/effect.c:get_all_effects).
+func (w *World) GetAllEffects(who id.EntityID, effType model.EffectType, subtype int) int {
+	e, ok := w.Get(who)
+	if !ok {
+		return 0
+	}
+	sum := 0
+	for _, ef := range e.Effects {
+		if matchEffect(ef, effType, subtype) {
+			sum += ef.Data
+		}
+	}
+	return sum
+}
+
+// AddEffect appends a timed effect to who. Effects of the same type stack, as
+// in olympia/effect.c:add_effect; Days < 0 makes the effect permanent.
 func (w *World) AddEffect(who id.EntityID, eff model.Effect) error {
 	e, ok := w.Get(who)
 	if !ok {
 		return fmt.Errorf("world: add_effect: entity %s not found", who)
 	}
-	for i := range e.Effects {
-		if e.Effects[i].Type == eff.Type && e.Effects[i].Subtype == eff.Subtype {
-			e.Effects[i].Days = eff.Days
-			e.Effects[i].Data = eff.Data
-			return nil
-		}
-	}
 	e.Effects = append(e.Effects, eff)
 	return nil
 }
 
-// TickEffects decrements all timed effects across the world by 1 day and
-// removes expired effects (Days <= 0, ignoring permanent effects with Days < 0).
-func (w *World) TickEffects() {
+// DeleteEffect removes one matching effect from who, searching from the most
+// recently added (olympia/effect.c:delete_effect).
+func (w *World) DeleteEffect(who id.EntityID, effType model.EffectType, subtype int) {
+	e, ok := w.Get(who)
+	if !ok {
+		return
+	}
+	for i := len(e.Effects) - 1; i >= 0; i-- {
+		if matchEffect(e.Effects[i], effType, subtype) {
+			e.Effects = slices.Delete(e.Effects, i, i+1)
+			break
+		}
+	}
+	if len(e.Effects) == 0 {
+		e.Effects = nil
+	}
+}
+
+// DeleteAllEffects removes every matching effect from who
+// (olympia/effect.c:delete_all_effects).
+func (w *World) DeleteAllEffects(who id.EntityID, effType model.EffectType, subtype int) {
+	e, ok := w.Get(who)
+	if !ok {
+		return
+	}
+	e.Effects = slices.DeleteFunc(e.Effects, func(ef model.Effect) bool {
+		return matchEffect(ef, effType, subtype)
+	})
+	if len(e.Effects) == 0 {
+		e.Effects = nil
+	}
+}
+
+// EffectTick tells TickEffects what to do with an effect after its type's
+// ticker has run.
+type EffectTick int
+
+const (
+	EffectCountdown EffectTick = iota // apply the generic one-day countdown
+	EffectKeep                        // keep the effect as the ticker left it
+	EffectExpire                      // remove the effect now
+)
+
+// EffectTicker runs once a day for each effect of the type it is registered
+// for, before the generic countdown. It may change ef but must not add or
+// remove effects on owner.
+type EffectTicker func(owner id.EntityID, ef *model.Effect) EffectTick
+
+// TickEffects advances every timed effect in the world by one day
+// (olympia/effect.c:update_effects). Entities are visited in ID order and each
+// entity's effects newest first, as in C. tickers gives type-specific daily
+// behavior; other effects count down, and an effect expires when its Days
+// reaches 0. Effects with Days < 0 are permanent.
+func (w *World) TickEffects(tickers map[model.EffectType]EffectTicker) {
 	for _, eid := range w.IDs() {
 		e := w.entities[eid]
-		if len(e.Effects) == 0 {
-			continue
-		}
-		kept := e.Effects[:0]
-		for _, ef := range e.Effects {
-			if ef.Days < 0 {
-				kept = append(kept, ef)
+		for i := len(e.Effects) - 1; i >= 0; i-- {
+			action := EffectCountdown
+			if tick := tickers[e.Effects[i].Type]; tick != nil {
+				action = tick(eid, &e.Effects[i])
+			}
+			ef := &e.Effects[i]
+			switch action {
+			case EffectKeep:
 				continue
+			case EffectCountdown:
+				if ef.Days < 0 {
+					continue
+				}
+				ef.Days--
+				if ef.Days > 0 {
+					continue
+				}
 			}
-			ef.Days--
-			if ef.Days > 0 {
-				kept = append(kept, ef)
-			}
+			e.Effects = slices.Delete(e.Effects, i, i+1)
 		}
-		if len(kept) == 0 {
+		if len(e.Effects) == 0 {
 			e.Effects = nil
-		} else {
-			e.Effects = kept
 		}
 	}
 }
