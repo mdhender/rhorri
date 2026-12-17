@@ -115,6 +115,17 @@ func evalWaitCondition(ctx *Context, args []string) (bool, error) {
 	case "top":
 		matched = ctx.World.StackParent(ctx.Who) == id.Zero
 
+	case "gold":
+		qty := 1
+		if len(rest) >= 1 {
+			q, err := strconv.Atoi(rest[0])
+			if err != nil || q < 0 {
+				return false, fmt.Errorf("wait gold: invalid qty %q", rest[0])
+			}
+			qty = q
+		}
+		matched = ctx.World.HasItem(ctx.Who, ItemGold) >= qty
+
 	case "item":
 		if len(rest) < 1 {
 			return false, fmt.Errorf("wait item requires an item id")

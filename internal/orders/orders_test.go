@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"rhorri/internal/model"
+	"rhorri/internal/store"
 	"rhorri/internal/world"
 )
 
@@ -125,5 +126,18 @@ func TestEatOrdersAndQueue(t *testing.T) {
 	top, ok := PopOrder(w, p1.ID, u1.ID)
 	if !ok || top != "stop" {
 		t.Fatalf("PopOrder = %q (%v), want stop", top, ok)
+	}
+
+	// Verify queued orders survive JSON store save/reload round-trip.
+	dir := t.TempDir()
+	if err := store.Save(dir, w); err != nil {
+		t.Fatalf("store.Save: %v", err)
+	}
+	reloaded, err := store.Load(dir)
+	if err != nil {
+		t.Fatalf("store.Load: %v", err)
+	}
+	if gotAfter := UnitOrders(reloaded, p1.ID, u1.ID); !slices.Equal(gotAfter, want) {
+		t.Fatalf("reloaded UnitOrders = %v, want %v", gotAfter, want)
 	}
 }
