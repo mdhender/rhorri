@@ -1562,6 +1562,27 @@ func (bc *BattleContext) doAttack(attackerNum int, sideA, sideB []*Fighter, phas
 	return bc.resolveHit(sideA, f, sideB, g, man, phase, att, g.Defense)
 }
 
+// artifactPart returns the combat artifact part (world.CA*) that improves a
+// noble's own attack or defense, or his men's, in phase.
+func artifactPart(noble bool, phase Phase, defense bool) int {
+	var part int
+	switch phase {
+	case PhaseMelee:
+		part = world.CANMelee
+	case PhaseMissile:
+		part = world.CANMissile
+	default:
+		part = world.CANSpecial
+	}
+	if !noble {
+		part <<= 3 // CAN* to CAM*
+	}
+	if defense {
+		part <<= 6 // attack parts to defense parts
+	}
+	return part
+}
+
 func (bc *BattleContext) resolveHit(sideA []*Fighter, f *Fighter, sideB []*Fighter, g *Fighter, man int, phase Phase, attack, defense int) int {
 	w := bc.World
 	attack *= 100
@@ -1577,6 +1598,16 @@ func (bc *BattleContext) resolveHit(sideA []*Fighter, f *Fighter, sideB []*Fight
 		(f.Item == ItemSwordsman || f.Item == ItemHvyFoot || f.Item == ItemKnight ||
 			f.Item == ItemEliteGuard || f.Item == ItemCavalier || f.Item == ItemPirate) {
 		attack += 2500
+	}
+	// Combat artifacts held by the noble add to his own attack (N parts) or
+	// to the men he commands (M parts) (olympia/combat.c:1956).
+	attack += 100 * w.CombatArtifactBonus(f.Unit, artifactPart(f.IsNoble, phase, false))
+	// Improved Attack helps one kind of soldier; a noble's own slot never
+	// matches, as FK_noble is no item (olympia/combat.c:1986).
+	if !f.IsNoble && f.Item != id.Zero {
+		if _, p := w.BestArtifact(f.Unit, model.ArtImprvAtt, int(f.Item)); p > 0 {
+			attack += 100 * p
+		}
 	}
 	if se := w.GetSkillEntry(f.Unit, SkillAttackTactics); se != nil && se.Know == model.SkillKnown {
 		mult := min(1.0+float64(se.Experience)*TacticsFactor, TacticsLimit)
@@ -1618,6 +1649,24 @@ func (bc *BattleContext) resolveHit(sideA []*Fighter, f *Fighter, sideB []*Fight
 	if effDef := w.GetEffect(g.Unit, model.EffectDefense, 0); effDef != 0 &&
 		(!w.System.MPAntipathy || !w.ContainsMUUndead(g.Unit)) {
 		defense += effDef * 100
+	}
+	// INTENT: doc/r.texi "Combat Artifacts" grants defense bonuses to the
+	// noble bearing the artifact or the men he commands, and "Improved
+	// Defense" helps "a specific type of soldier in the owner's control";
+	// olympia/combat.c:2070-2100 reads the attacker's artifacts (f->unit) and
+	// the attacker's soldier kind (f->kind) instead. We use the defender's.
+	defense += 100 * w.CombatArtifactBonus(g.Unit, artifactPart(g.IsNoble, phase, true))
+	if !g.IsNoble && g.Item != id.Zero {
+		if _, p := w.BestArtifact(g.Unit, model.ArtImprvDef, int(g.Item)); p > 0 {
+			defense += 100 * p
+		}
+	}
+	// Defensive Terrain Enchantment multiplies defense in one kind of
+	// terrain (olympia/combat.c:2110).
+	if de, ok := w.Get(bc.DefLoc); ok {
+		if _, p := w.BestArtifact(g.Unit, model.ArtTerrain, int(de.Subkind)); p > 0 {
+			defense = (100 + p) * defense / 100
+		}
 	}
 	if se := w.GetSkillEntry(g.Unit, SkillDefenseTactics); se != nil && se.Know == model.SkillKnown {
 		mult := min(1.0+float64(se.Experience)*TacticsFactor, TacticsLimit)

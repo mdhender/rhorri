@@ -850,6 +850,11 @@ func (e *Engine) unitMaintCost(ch *model.Entity) int {
 			cost = 0
 		}
 	}
+	// A Reduced Maintenance artifact cuts the rest by its percentage
+	// (olympia/day.c:unit_maint_cost).
+	if _, pct := e.World.BestArtifact(ch.ID, model.ArtMaintenance, 0); pct > 0 {
+		cost -= min(cost*pct/100, cost)
+	}
 	return cost
 }
 

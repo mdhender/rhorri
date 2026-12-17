@@ -176,12 +176,18 @@ func cmdMakeFinish(ctx *Context) (bool, bool) {
 	got := ctx.Cmd.Data["got"]
 	improved := ctx.World.GetEffect(ctx.Who, model.EffectImproveMake, int(itemID)) > 0 ||
 		ctx.World.GetEffect(ctx.Who, model.EffectImproveMake, 0) > 0
+	// A Fast Training artifact for the item doubles the work done
+	// (olympia/make.c:d_generic_make).
+	trained := ctx.World.HasArtifact(ctx.Who, model.ArtTraining, int(itemID), 0, false) != id.Zero
 
 	// Multi-day recipe: accumulate progress days.
 	if recipe.days > 1 {
 		step := 1
 		if improved {
-			step = 2
+			step *= 2
+		}
+		if trained {
+			step *= 2
 		}
 		ctx.Cmd.Data["progress"] += step
 		if ctx.Cmd.Data["progress"] < recipe.days {
@@ -222,6 +228,9 @@ func cmdMakeFinish(ctx *Context) (bool, bool) {
 		qty = ctx.World.HasItem(ctx.Who, recipe.worker)
 	}
 	if improved {
+		qty *= 2
+	}
+	if trained {
 		qty *= 2
 	}
 	for _, inp := range recipe.inputs {

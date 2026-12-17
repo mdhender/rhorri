@@ -190,6 +190,8 @@ func Register(e *sim.Engine) {
 	// Necromancy optional EXHUME command (disabled under #if 0 in olympia/necro.c:395,
 	// enabled via World.System.AllowExhume).
 	e.Register(sim.CommandSpec{Name: "exhume", Priority: 3, Start: cmdExhumeStart, Finish: cmdExhumeFinish})
+	// Artifacts (olympia/glob.c:161, artifacts.c:v_identify).
+	e.Register(sim.CommandSpec{Name: "identify", Priority: 3, Start: cmdIdentifyStart})
 	// Religion: a noble dedicates himself to a priest (olympia/glob.c:101, c2.c).
 	e.Register(sim.CommandSpec{Name: "dedicate", Priority: 3, Start: cmdDedicateStart, Finish: cmdDedicateFinish})
 	// Optional UNBLESS (olympia/relig.c:v_remove_bless, unreachable in C;
@@ -306,44 +308,20 @@ func SkillLevel(e *sim.Engine, who, sk id.EntityID) int {
 
 // artifactOf returns the artifact properties of item, or nil.
 func artifactOf(e *sim.Engine, item id.EntityID) *model.Artifact {
-	if ent := entity(e, item); ent != nil && ent.Item != nil {
-		return ent.Item.Artifact
-	}
-	return nil
+	return e.World.ArtifactOf(item)
 }
 
 // hasArtifact returns the first artifact who carries of type t whose Param1
 // and Param2 match p1 and p2 (zero matches anything) (olympia/artifacts.c:has_artifact).
 func hasArtifact(e *sim.Engine, who id.EntityID, t model.ArtifactType, p1, p2 int) id.EntityID {
-	ent, ok := e.World.Get(who)
-	if !ok {
-		return id.Zero
-	}
-	for _, it := range ent.Items {
-		a := artifactOf(e, it.Item)
-		if a != nil && a.Type == t && (p1 == 0 || a.Param1 == p1) && (p2 == 0 || a.Param2 == p2) {
-			return it.Item
-		}
-	}
-	return id.Zero
+	return e.World.HasArtifact(who, t, p1, p2, false)
 }
 
 // bestArtifact returns the artifact of type t with the largest Param1 that
 // who carries, restricted to Param2 == p2 when p2 is non-zero
 // (olympia/artifacts.c:best_artifact).
 func bestArtifact(e *sim.Engine, who id.EntityID, t model.ArtifactType, p2 int) (id.EntityID, int) {
-	ent, ok := e.World.Get(who)
-	if !ok {
-		return id.Zero, 0
-	}
-	best, bestVal := id.Zero, 0
-	for _, it := range ent.Items {
-		a := artifactOf(e, it.Item)
-		if a != nil && a.Type == t && a.Param1 > bestVal && (p2 == 0 || a.Param2 == p2) {
-			best, bestVal = it.Item, a.Param1
-		}
-	}
-	return best, bestVal
+	return e.World.BestArtifact(who, t, p2)
 }
 
 // hasSubskill returns the first known skill of who whose entity subkind is

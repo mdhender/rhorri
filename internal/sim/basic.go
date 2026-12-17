@@ -309,20 +309,32 @@ func cmdTrainStart(ctx *Context) (int, bool) {
 		}
 	}
 	ctx.Cmd.Target = itemID
+	ctx.Cmd.Data = map[string]int{"want": want, "per_day": 1}
+	// A Fast Training artifact for the troop doubles a day's training
+	// (TRAIN is MAKE in olympia/glob.c:253; make.c:d_generic_make).
+	if ctx.World.HasArtifact(ctx.Who, model.ArtTraining, int(itemID), 0, false) != id.Zero {
+		ctx.Cmd.Data["per_day"] = 2
+		return (want + 1) / 2, true
+	}
 	return want, true
 }
 
 func cmdTrainFinish(ctx *Context) (bool, bool) {
 	itemID := ctx.Cmd.Target
-	if ctx.World.HasItem(ctx.Who, ItemPeasant) <= 0 {
-		return true, true
+	if ctx.Cmd.Data == nil {
+		ctx.Cmd.Data = map[string]int{"want": ctx.Cmd.Wait, "per_day": 1}
 	}
-	ctx.World.SubItem(ctx.Who, ItemPeasant, 1)
-	_ = ctx.World.AddItem(ctx.Who, itemID, 1)
-	if ctx.Cmd.DaysExecuting >= ctx.Cmd.Wait || ctx.World.HasItem(ctx.Who, ItemPeasant) <= 0 {
+	n := min(ctx.Cmd.Data["per_day"], ctx.Cmd.Data["want"]-ctx.Cmd.Data["got"], ctx.World.HasItem(ctx.Who, ItemPeasant))
+	if n > 0 {
+		ctx.World.SubItem(ctx.Who, ItemPeasant, n)
+		_ = ctx.World.AddItem(ctx.Who, itemID, n)
+		ctx.Cmd.Data["got"] += n
+	}
+	got := ctx.Cmd.Data["got"]
+	if n <= 0 || ctx.Cmd.DaysExecuting >= ctx.Cmd.Wait || got >= ctx.Cmd.Data["want"] || ctx.World.HasItem(ctx.Who, ItemPeasant) <= 0 {
 		ctx.Engine.emit(ctx.Who, model.EventGeneral, "train",
-			fmt.Sprintf("Trained %d %s.", ctx.Cmd.DaysExecuting, ctx.Engine.itemName(itemID)),
-			map[string]any{"item": itemID.Code(), "qty": ctx.Cmd.DaysExecuting})
+			fmt.Sprintf("Trained %d %s.", got, ctx.Engine.itemName(itemID)),
+			map[string]any{"item": itemID.Code(), "qty": got})
 		return true, true
 	}
 	return false, true

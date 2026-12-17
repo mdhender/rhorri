@@ -490,7 +490,22 @@ func (e *Engine) attemptTrade(where id.EntityID, buyer, seller tradeRef, minCost
 			}
 		}
 	case sellerEnt.Kind == model.KindLoc:
+		// A Bargaining artifact earns a discount from a market
+		// (olympia/buy.c:380).
+		if art := w.HasArtifact(buyer.who, model.ArtBargain, 0, 0, false); art != id.Zero {
+			discount := totalCost * w.ArtifactOf(art).Param1 / 100
+			totalCost -= discount
+			e.emit(buyer.who, model.EventTrade, "trade_bargain",
+				fmt.Sprintf("The merchant admires your artifact and gives you a %d discount.", discount),
+				map[string]any{"discount": discount})
+		}
 		w.SubItem(buyer.who, ItemGold, totalCost)
+		// A market's unique item (a book or ring) moves to the buyer
+		// (move_item in olympia/buy.c).
+		if ie, ok := w.Get(itemID); ok && ie.Item != nil && ie.Item.WhoHas == seller.who {
+			w.SubItem(seller.who, itemID, qty)
+			ie.Item.WhoHas = buyer.who
+		}
 		_ = w.AddItem(buyer.who, itemID, qty)
 	default:
 		w.SubItem(buyer.who, ItemGold, totalCost)
@@ -619,8 +634,69 @@ func UpdateMarkets(w *world.World) {
 
 		updateMarket(w, city)
 		opiumMarketDelta(w, city)
+
+		reg := w.Region(city.ID)
+		faery := reg != id.Zero && reg == w.System.FaeryRegion
+		clouds := reg != id.Zero && reg == w.System.CloudRegion
+		hades := reg != id.Zero && reg == w.System.HadesRegion
+		if faery || clouds {
+			tradeSuffuseRing(w, city)
+		}
+		if !faery && !clouds && !hades {
+			addScrolls(w, city)
+		}
 	}
 }
+
+// tradeSuffuseRing offers a one-charge Destroy Monster ring in a city of
+// Faery or the Cloudlands, one month in three, when none is for sale
+// (olympia/buy.c:trade_suffuse_ring).
+func tradeSuffuseRing(w *world.World, city *model.Entity) {
+	for _, t := range city.Trades {
+		if a := w.ArtifactOf(t.Item); a != nil && a.Type == model.ArtDestroy && t.Kind == model.TradeSell && t.Qty > 0 {
+			return
+		}
+	}
+	if roll, _ := w.System.RNG.Range(1, 3); roll < 3 {
+		return
+	}
+	ring, err := w.NewSuffuseRing(city.ID)
+	if err != nil {
+		return
+	}
+	step, _ := w.System.RNG.Range(0, 12)
+	city.Trades = append(city.Trades, model.Trade{Kind: model.TradeSell, Item: ring.ID, Qty: 1, Cost: 450 + step*50})
+}
+
+// addScrolls offers a new book of instruction in a city half the time,
+// while it sells fewer than the game's NumBooks (olympia/buy.c:add_scrolls).
+// NumBooks defaults to 0, which offers none, as options.num_books does.
+func addScrolls(w *world.World, city *model.Entity) {
+	found := 0
+	for _, t := range city.Trades {
+		if def := w.ItemDef(t.Item); def != nil && def.Magic != nil && len(def.Magic.MayStudy) > 0 {
+			found++
+		}
+	}
+	if found >= w.System.NumBooks {
+		return
+	}
+	if roll, _ := w.System.RNG.Range(1, 100); roll > scrollChance {
+		return
+	}
+	book, err := w.MakeTeachBook(city.ID, false, true, model.SubBook)
+	if err != nil {
+		return
+	}
+	step, _ := w.System.RNG.Range(0, 6)
+	cost := 100 + book.Item.Magic.OrbUseCount*25 + step*50
+	book.Item.BasePrice = cost
+	city.Trades = append(city.Trades, model.Trade{Kind: model.TradeSell, Item: book.ID, Qty: 1, Cost: cost})
+}
+
+// scrollChance is the percent chance a book appears in a city each month
+// (SCROLL_CHANCE in olympia/oly3.h).
+const scrollChance = 50
 
 func itemBasePrice(w *world.World, itemID id.EntityID, fallback int) int {
 	if it := w.ItemDef(itemID); it != nil && it.BasePrice > 0 {

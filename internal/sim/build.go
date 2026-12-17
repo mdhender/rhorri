@@ -958,6 +958,11 @@ func (e *Engine) monthlyBuildingUpkeep() {
 		if prov, ok := w.Get(provID); ok && prov.Subloc != nil && prov.Subloc.Loot > 0 {
 			base /= 2
 		}
+		// An Increased Income artifact for inns raises the take
+		// (olympia/day.c:inn_income).
+		if _, pct := w.BestArtifact(owner, model.ArtIncome, int(model.SubInn)); pct > 0 {
+			base += base * pct / 100
+		}
 		if base > 0 {
 			_ = w.AddItem(owner, ItemGold, base)
 			e.emit(owner, model.EventGeneral, "inn_income",
@@ -995,6 +1000,12 @@ func (e *Engine) monthlyBuildingUpkeep() {
 			peasants = w.HasItem(provID, ItemPeasant)
 		}
 		income := min(100, peasants/10)
+		// An Increased Income artifact for temples raises the offerings
+		// above the 100-gold cap (olympia/day.c:temple_income, doc/r.texi
+		// "Temples").
+		if _, pct := w.BestArtifact(owner, model.ArtIncome, int(model.SubTemple)); pct > 0 {
+			income += income * pct / 100
+		}
 		if income > 0 {
 			_ = w.AddItem(owner, ItemGold, income)
 			e.emit(owner, model.EventGeneral, "temple_income",

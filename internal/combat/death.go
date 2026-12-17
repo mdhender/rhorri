@@ -98,6 +98,17 @@ func KillChar(e *sim.Engine, who, inherit id.EntityID, status DeathStatus) {
 	willTranscend := ent.Kind == model.KindChar && ent.Subkind == model.SubNone &&
 		status != DeathNothing && w.HasSkill(who, SkillTranscendDeath) == model.SkillKnown
 
+	// Restore Life resurrects a noble who carries it (olympia/kill.c:505).
+	// INTENT: doc/r.texi "Restore Life" says the artifact "restores a noble to
+	// life after his death"; kill.c:kill_char tests has_artifact only after
+	// take_unit_items has already given the artifact away, so it almost never
+	// fires. We find it before the inventory drops and the noble keeps it.
+	restoreArt := id.Zero
+	if ent.Kind == model.KindChar && ent.Subkind == model.SubNone && status != DeathNothing &&
+		!willTranscend {
+		restoreArt = w.HasArtifact(who, model.ArtRestore, 0, 0, true)
+	}
+
 	// Non-standard characters (garrisons, NPCs with subkinds, dead bodies)
 	// transition directly to nothing unless explicitly converted to a soul.
 	if ent.Kind == model.KindChar && ent.Subkind != model.SubNone && status == DeathBody {
@@ -149,6 +160,9 @@ func KillChar(e *sim.Engine, who, inherit id.EntityID, status DeathStatus) {
 			if keepAuraculum != id.Zero && entry.Item == keepAuraculum {
 				continue
 			}
+			if restoreArt != id.Zero && entry.Item == restoreArt {
+				continue
+			}
 			it := e.ItemDef(entry.Item)
 			if it != nil && it.Ungiveable {
 				w.SubItem(who, entry.Item, entry.Qty)
@@ -196,6 +210,27 @@ func KillChar(e *sim.Engine, who, inherit id.EntityID, status DeathStatus) {
 			e.Emit(who, model.EventCombat, "transcend_death",
 				fmt.Sprintf("%s transcends death and appears at %s.", entityName(w, who), entityName(w, dest)),
 				map[string]any{"unit": who.Code(), "dest": dest.Code()})
+			return
+		}
+
+		if restoreArt != id.Zero {
+			if ent.Char != nil {
+				ent.Char.Sick = false
+				ent.Char.Health = 100
+			}
+			dest := pickRestoreCity(w, who)
+			if dest != id.Zero {
+				_ = w.SetWhere(who, dest)
+			}
+			w.TouchLoc(who)
+			e.Emit(who, model.EventCombat, "restore_life",
+				fmt.Sprintf("%s uses %s and appears at %s.", entityName(w, who), entityName(w, restoreArt), entityName(w, dest)),
+				map[string]any{"unit": who.Code(), "artifact": restoreArt.Code(), "dest": dest.Code()})
+			if w.UseArtifactCharge(who, restoreArt) {
+				e.Emit(who, model.EventCombat, "artifact_vanishes",
+					fmt.Sprintf("%s vanishes.", entityName(w, restoreArt)),
+					map[string]any{"artifact": restoreArt.Code()})
+			}
 			return
 		}
 
@@ -332,6 +367,24 @@ func convertToSoul(w *world.World, oldPl, who id.EntityID) {
 	if dest != id.Zero {
 		_ = w.SetWhere(who, dest)
 	}
+}
+
+// pickRestoreCity returns where Restore Life brings a noble back: his
+// nation's capital (olympia/add.c:pick_starting_city).
+// SIMPLIFIED: nations are not live yet (#40), so a noble without a nation
+// capital returns to the first safe-haven city, or stays where he died.
+func pickRestoreCity(w *world.World, who id.EntityID) id.EntityID {
+	if nat := w.NationDef(w.Nation(who)); nat != nil && nat.Capital != id.Zero {
+		if _, ok := w.Get(nat.Capital); ok {
+			return nat.Capital
+		}
+	}
+	for _, loc := range w.ByKind(model.KindLoc) {
+		if loc.Subkind == model.SubCity && loc.Subloc != nil && loc.Subloc.Safe {
+			return loc.ID
+		}
+	}
+	return id.Zero
 }
 
 func pickHadesDest(w *world.World) id.EntityID {

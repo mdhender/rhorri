@@ -49,7 +49,10 @@ type SystemConfig struct {
 	PietyLimit           int      `json:"piety_limit,omitempty"`
 	HeadPriestPietyLimit int      `json:"head_priest_piety_limit,omitempty"`
 	Clergy               []Clergy `json:"clergy,omitempty"`
-	RNG                  *rng.RNG `json:"rng"`
+	// NumBooks is how many books of instruction a city may offer at once;
+	// 0 offers none (options.num_books in olympia/oly.h).
+	NumBooks int      `json:"num_books,omitempty"`
+	RNG      *rng.RNG `json:"rng"`
 }
 
 // World is the complete, explicit state of an Olympia: TAG game.

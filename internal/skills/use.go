@@ -215,8 +215,8 @@ const (
 
 // cmdUseStart implements USE <skill|item> [args...] (olympia/use.c:v_use).
 //
-// SIMPLIFIED: v_use also runs other item use keys such as alchemy potions,
-// orbs and artifacts (#39, #45).
+// SIMPLIFIED: v_use also runs other item use keys such as alchemy potions
+// and the old orbs (#45).
 func cmdUseStart(ctx *sim.Context) (int, bool) {
 	e, w, who := ctx.Engine, ctx.World, ctx.Who
 	fail := func(code, msg string) (int, bool) {
@@ -534,6 +534,12 @@ func useItem(ctx *sim.Context, item id.EntityID) (int, bool) {
 	if key == 0 && ie.Subkind != model.SubSpecialStaff && artifactOf(e, item) == nil {
 		e.Emit(ctx.Who, model.EventSkill, "use_item_nothing", "Nothing special happens.", nil)
 		return 0, false
+	}
+	if key == 0 && ie.Subkind == model.SubSpecialStaff {
+		return useSpecialStaff(ctx)
+	}
+	if a := artifactOf(e, item); key == 0 && a != nil {
+		return useArtifact(ctx, item, a)
 	}
 	switch key {
 	case UseKeyQuickCast:

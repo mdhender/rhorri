@@ -368,3 +368,87 @@ func TestTranscendDeathHook(t *testing.T) {
 		t.Fatalf("world.Check failed after TranscendDeath tests: %v", diags)
 	}
 }
+
+// INTENT: doc/r.texi "Restore Life" brings the noble back to life in a
+// starting city with no possessions, spending a charge; kill.c:kill_char
+// looks for the artifact only after take_unit_items gave it away, so the
+// artifact is found first and stays with the noble.
+func TestRestoreLifeArtifact(t *testing.T) {
+	sc := simtest.New(t, 921, 922, combat.Register)
+	prov := sc.AddProvince(10000, model.SubPlain, "Battlefield")
+	home := sc.AddProvince(10001, model.SubPlain, "Home")
+	city := sc.AddSubloc(56000, model.SubCity, "Haven", home.ID)
+	city.Subloc.Safe = true
+	p1 := sc.AddPlayer(500, "Lucky", 5)
+	hero := sc.AddNoble(5000, p1.ID, prov.ID, "Hero")
+	sc.Give(hero.ID, sim.ItemGold, 300)
+	art, err := sc.World.CreateUniqueItem(hero.ID, model.SubMagicArtifact, "Amulet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	art.Item.Artifact = &model.Artifact{Type: model.ArtRestore, Uses: 2}
+	hero.Char.Sick = true
+	hero.Char.Health = 5
+
+	combat.KillChar(sc.Engine, hero.ID, id.Zero, combat.DeathBody)
+	if hero.Kind != model.KindChar || hero.Char.Health != 100 || hero.Char.Sick {
+		t.Fatalf("restored hero: kind %v health %d sick %v", hero.Kind, hero.Char.Health, hero.Char.Sick)
+	}
+	if got := sc.World.Subloc(hero.ID); got != city.ID {
+		t.Fatalf("restored hero at %s, want safe haven %s", got, city.ID)
+	}
+	if sc.World.HasItem(hero.ID, sim.ItemGold) != 0 || sc.World.HasItem(prov.ID, sim.ItemGold) != 300 {
+		t.Fatalf("restored hero kept his gold: hero=%d prov=%d", sc.World.HasItem(hero.ID, sim.ItemGold), sc.World.HasItem(prov.ID, sim.ItemGold))
+	}
+	if sc.World.HasItem(hero.ID, art.ID) != 1 || art.Item.Artifact.Uses != 1 {
+		t.Fatalf("artifact after one use: held=%d uses=%d", sc.World.HasItem(hero.ID, art.ID), art.Item.Artifact.Uses)
+	}
+	if diags := world.Check(sc.World); len(diags) > 0 {
+		t.Fatalf("world.Check: %v", diags)
+	}
+
+	// The last charge saves him once more, and the artifact vanishes.
+	combat.KillChar(sc.Engine, hero.ID, id.Zero, combat.DeathBody)
+	if hero.Kind != model.KindChar || sc.World.Subloc(hero.ID) != city.ID {
+		t.Fatalf("second restore failed: kind %v at %s", hero.Kind, sc.World.Subloc(hero.ID))
+	}
+	if _, ok := sc.World.Get(art.ID); ok {
+		t.Fatal("artifact survived its last charge")
+	}
+	sc.RunTurn()
+
+	// Without the artifact he dies.
+	combat.KillChar(sc.Engine, hero.ID, id.Zero, combat.DeathBody)
+	if hero.Kind == model.KindChar && hero.Subkind == model.SubNone {
+		t.Fatal("hero without an artifact did not die")
+	}
+	if diags := world.Check(sc.World); len(diags) > 0 {
+		t.Fatalf("world.Check: %v", diags)
+	}
+}
+
+// A spent Restore Life artifact does nothing, and DeathNothing (removal from
+// play) is never undone.
+func TestRestoreLifeRefusals(t *testing.T) {
+	sc := simtest.New(t, 923, 924, combat.Register)
+	prov := sc.AddProvince(10000, model.SubPlain, "Battlefield")
+	p1 := sc.AddPlayer(500, "Unlucky", 5)
+	for i, tc := range []struct {
+		uses   int
+		status combat.DeathStatus
+	}{{0, combat.DeathBody}, {1, combat.DeathNothing}} {
+		n := sc.AddNoble(id.EntityID(5000+i), p1.ID, prov.ID, "Doomed")
+		art, err := sc.World.CreateUniqueItem(n.ID, model.SubMagicArtifact, "Amulet")
+		if err != nil {
+			t.Fatal(err)
+		}
+		art.Item.Artifact = &model.Artifact{Type: model.ArtRestore, Uses: tc.uses}
+		combat.KillChar(sc.Engine, n.ID, id.Zero, tc.status)
+		if e, ok := sc.World.Get(n.ID); ok && e.Kind == model.KindChar && e.Subkind == model.SubNone {
+			t.Fatalf("case %d: noble survived", i)
+		}
+	}
+	if diags := world.Check(sc.World); len(diags) > 0 {
+		t.Fatalf("world.Check: %v", diags)
+	}
+}
