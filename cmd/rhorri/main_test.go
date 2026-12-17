@@ -75,7 +75,7 @@ func TestCLIAddPlayerAndPlaythrough(t *testing.T) {
 	if code := run(context.Background(), []string{
 		"mapgen", "--store", resDir, "--seed", "77",
 		"--width", "12", "--height", "12", "--islands", "2", "--island-size", "15", "--border", "1", "--shelf", "1",
-		"--allow-research",
+		"--allow-research", "--lost-artifact-ties", "transfer",
 	}, &out, &errBuf); code != 0 {
 		t.Fatalf("mapgen --allow-research failed (%d): %s", code, errBuf.String())
 	}
@@ -85,6 +85,20 @@ func TestCLIAddPlayerAndPlaythrough(t *testing.T) {
 	}
 	if !rw.System.AllowResearch {
 		t.Fatalf("expected AllowResearch true with --allow-research")
+	}
+	// --lost-artifact-ties defaults to keep (the C behavior) and accepts only keep, release or transfer.
+	if w.System.LostArtifactTies != world.ArtifactTieKeep {
+		t.Fatalf("LostArtifactTies default = %q, want keep", w.System.LostArtifactTies)
+	}
+	if rw.System.LostArtifactTies != world.ArtifactTieTransfer {
+		t.Fatalf("LostArtifactTies = %q with --lost-artifact-ties transfer", rw.System.LostArtifactTies)
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := run(context.Background(), []string{
+		"mapgen", "--store", filepath.Join(t.TempDir(), "bad"), "--lost-artifact-ties", "drop",
+	}, &out, &errBuf); code == 0 {
+		t.Fatalf("mapgen accepted --lost-artifact-ties drop")
 	}
 
 	var playerID, nobleID id.EntityID

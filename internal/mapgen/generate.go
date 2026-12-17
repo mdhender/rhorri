@@ -27,6 +27,9 @@ type Config struct {
 	SkipPlanes    bool   // skip Faery/Hades/Cloudlands if true
 	SkipSeed      bool   // skip initial world seeding if true
 	AllowResearch bool   // enable the GM-optional RESEARCH command
+	// LostArtifactTies says what a destroyed artifact does to a monster
+	// only it can defeat (zero value: keep the tie, as in the C).
+	LostArtifactTies world.ArtifactTieRule
 }
 
 // GenerateWorld runs the complete Phase 2 pipeline:
@@ -38,6 +41,7 @@ func GenerateWorld(cfg Config) (*world.World, error) {
 	}
 	w := world.New(cfg.Seed, seed2)
 	w.System.AllowResearch = cfg.AllowResearch
+	w.System.LostArtifactTies = cfg.LostArtifactTies
 
 	var g *Grid
 	var err error

@@ -455,6 +455,9 @@ func finishMutateArt(ctx *sim.Context) (bool, bool) {
 	e.Emit(who, model.EventSkill, "mutate_art_done",
 		fmt.Sprintf("%s mutates into %s!", entityName(w, target), entityName(w, art.ID)),
 		map[string]any{"from": target.Code(), "to": art.ID.Code()})
+	if w.System.LostArtifactTies == world.ArtifactTieTransfer {
+		w.RetieArtifact(target, art.ID)
+	}
 	w.DestroyUniqueItem(who, target)
 	return true, true
 }

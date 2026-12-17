@@ -404,3 +404,66 @@ func TestSeedSublocArtifactQuestsNoEligibleArtifact(t *testing.T) {
 	}
 	lairCheck(t, w)
 }
+
+// When a tied monster's artifact is destroyed, System.LostArtifactTies
+// decides its fate: keep leaves it tied to the vanished artifact, so it can
+// never be defeated, as olympia/u.c:destroy_unique_item does; release and
+// transfer free it (INTENT: owner's ruling on #53). A monster tied to a
+// different artifact keeps its tie.
+func TestLostArtifactTiesOnDestroy(t *testing.T) {
+	for _, tc := range []struct {
+		flag     string
+		wantFree bool
+	}{
+		{"keep", false},
+		{"release", true},
+		{"transfer", true},
+	} {
+		t.Run(tc.flag, func(t *testing.T) {
+			sc := simtest.New(t, 67, 68)
+			w := sc.World
+			rule, err := world.ParseArtifactTieRule(tc.flag)
+			if err != nil {
+				t.Fatal(err)
+			}
+			w.System.LostArtifactTies = rule
+			prov := sc.AddProvince(10000, model.SubForest, "Wood")
+			holder, art := lairWithArtifact(t, w, prov.ID)
+			_, other := lairWithArtifact(t, w, prov.ID)
+			tied, _ := lairWithArtifact(t, w, prov.ID)
+			tied.Misc = &model.Misc{OnlyVulnerable: art}
+			bystander, _ := lairWithArtifact(t, w, prov.ID)
+			bystander.Misc = &model.Misc{OnlyVulnerable: other}
+
+			w.DestroyUniqueItem(holder.ID, art)
+
+			want := art
+			if tc.wantFree {
+				want = id.Zero
+			}
+			if got := w.OnlyDefeatable(tied.ID); got != want {
+				t.Fatalf("tie after destroy = %s, want %s", got, want)
+			}
+			if got := w.OnlyDefeatable(bystander.ID); got != other {
+				t.Fatalf("monster tied to another artifact now tied to %s, want %s", got, other)
+			}
+		})
+	}
+}
+
+func TestParseArtifactTieRule(t *testing.T) {
+	for s, want := range map[string]world.ArtifactTieRule{
+		"keep":     world.ArtifactTieKeep,
+		"release":  world.ArtifactTieRelease,
+		"transfer": world.ArtifactTieTransfer,
+	} {
+		if got, err := world.ParseArtifactTieRule(s); err != nil || got != want {
+			t.Errorf("ParseArtifactTieRule(%q) = %q, %v; want %q", s, got, err, want)
+		}
+	}
+	for _, s := range []string{"", "Keep", "drop"} {
+		if _, err := world.ParseArtifactTieRule(s); err == nil {
+			t.Errorf("ParseArtifactTieRule(%q) accepted", s)
+		}
+	}
+}

@@ -57,6 +57,9 @@ type SystemConfig struct {
 	// monster is tied to an artifact, as in TAG, whose free_artifact never
 	// finds one.
 	LairArtifactQuests bool `json:"lair_artifact_quests,omitempty"`
+	// LostArtifactTies says what happens to a monster tied to an artifact
+	// when the artifact is destroyed. The zero value keeps the C behavior.
+	LostArtifactTies ArtifactTieRule `json:"lost_artifact_ties,omitempty"`
 	// OpenEnded games have no winner, so nation win conditions are not
 	// checked (options.open_ended in olympia/oly.h).
 	OpenEnded bool `json:"open_ended,omitempty"`

@@ -83,6 +83,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	mgRegionsFile := mapgenFlags.StringLong("regions", "", "optional Regions table file")
 	mgCitiesFile := mapgenFlags.StringLong("cities", "", "optional Cities list file")
 	mgAllowResearch := mapgenFlags.BoolLong("allow-research", "enable the GM-optional RESEARCH command")
+	mgLostArtifactTies := mapgenFlags.StringEnumLong("lost-artifact-ties",
+		"what a destroyed artifact does to a monster only it can defeat: keep (C: never defeatable), release, or transfer (release, but Mutate Artifact moves the tie)",
+		"keep", "release", "transfer")
 	mapgenCmd := &ff.Command{
 		Name:      "mapgen",
 		Usage:     "rhorri mapgen --store <dir> [flags]",
@@ -92,18 +95,23 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			if *mgStore == "" {
 				return fmt.Errorf("missing required flag --store")
 			}
+			lostTies, err := world.ParseArtifactTieRule(*mgLostArtifactTies)
+			if err != nil {
+				return err
+			}
 			w, err := mapgen.GenerateWorld(mapgen.Config{
-				Seed:          *mgSeed,
-				Width:         *mgWidth,
-				Height:        *mgHeight,
-				Islands:       *mgIslands,
-				IslandSize:    *mgIslandSize,
-				Border:        *mgBorder,
-				Shelf:         *mgShelf,
-				MapFile:       *mgMapFile,
-				RegionsFile:   *mgRegionsFile,
-				CitiesFile:    *mgCitiesFile,
-				AllowResearch: *mgAllowResearch,
+				Seed:             *mgSeed,
+				Width:            *mgWidth,
+				Height:           *mgHeight,
+				Islands:          *mgIslands,
+				IslandSize:       *mgIslandSize,
+				Border:           *mgBorder,
+				Shelf:            *mgShelf,
+				MapFile:          *mgMapFile,
+				RegionsFile:      *mgRegionsFile,
+				CitiesFile:       *mgCitiesFile,
+				AllowResearch:    *mgAllowResearch,
+				LostArtifactTies: lostTies,
 			})
 			if err != nil {
 				return err

@@ -305,6 +305,48 @@ func (w *World) OnlyDefeatable(who id.EntityID) id.EntityID {
 	return id.Zero
 }
 
+// ArtifactTieRule says what happens to a monster tied to an artifact (see
+// OnlyDefeatable) when the artifact is destroyed.
+type ArtifactTieRule string
+
+const (
+	// ArtifactTieKeep leaves the tie in place, so the monster can never be
+	// defeated again, as in olympia/u.c:destroy_unique_item.
+	ArtifactTieKeep ArtifactTieRule = ""
+	// ArtifactTieRelease frees the monster: it can be defeated normally.
+	ArtifactTieRelease ArtifactTieRule = "release"
+	// ArtifactTieTransfer frees the monster as ArtifactTieRelease does,
+	// except that Mutate Artifact moves the tie to the new artifact, as
+	// olympia/artifacts.c:fix_quests does when it replaces an artifact.
+	ArtifactTieTransfer ArtifactTieRule = "transfer"
+)
+
+// ParseArtifactTieRule parses "keep", "release" or "transfer".
+func ParseArtifactTieRule(s string) (ArtifactTieRule, error) {
+	switch s {
+	case "keep":
+		return ArtifactTieKeep, nil
+	case string(ArtifactTieRelease), string(ArtifactTieTransfer):
+		return ArtifactTieRule(s), nil
+	}
+	return ArtifactTieKeep, fmt.Errorf("world: unknown artifact tie rule %q (want keep, release or transfer)", s)
+}
+
+// RetieArtifact moves every character defeatable only with from to to, or
+// frees them when to is id.Zero (olympia/artifacts.c:fix_quests).
+//
+// INTENT: olympia/u.c:destroy_unique_item never clears only_vulnerable, so
+// a monster whose artifact is destroyed can never be defeated. Callers use
+// this only when System.LostArtifactTies asks for it (owner's ruling on
+// #53; the default keeps the C behavior).
+func (w *World) RetieArtifact(from, to id.EntityID) {
+	for _, e := range w.ByKind(model.KindChar) {
+		if e.Misc != nil && e.Misc.OnlyVulnerable == from {
+			e.Misc.OnlyVulnerable = to
+		}
+	}
+}
+
 // freeArtifact picks a random magic artifact held by a lair monster other
 // than monster in monster's region, skipping monsters that are themselves
 // defeatable only by an artifact, or returns id.Zero

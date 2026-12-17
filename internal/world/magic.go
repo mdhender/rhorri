@@ -233,8 +233,12 @@ func (w *World) CreateUniqueItem(who id.EntityID, sub model.Subkind, name string
 }
 
 // DestroyUniqueItem removes a unique item from who's inventory and deletes its
-// entity from the world (olympia/u.c:destroy_unique_item).
+// entity from the world (olympia/u.c:destroy_unique_item). Unless
+// System.LostArtifactTies keeps them, monsters tied to item are freed.
 func (w *World) DestroyUniqueItem(who, item id.EntityID) {
+	if w.System.LostArtifactTies != ArtifactTieKeep {
+		w.RetieArtifact(item, id.Zero)
+	}
 	if who != id.Zero {
 		w.SubItem(who, item, 1)
 	}

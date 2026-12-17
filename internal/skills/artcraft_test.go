@@ -444,6 +444,42 @@ func TestMutateArtifact(t *testing.T) {
 	}
 }
 
+// Mutate Artifact [3131] on an artifact a monster is tied to: transfer
+// moves the tie to the new artifact, as olympia/artifacts.c:fix_quests does
+// when it replaces one; release frees the monster; keep leaves it tied to
+// the vanished artifact, as in the C (INTENT: owner's ruling on #53).
+func TestMutateArtifactTie(t *testing.T) {
+	for _, rule := range []world.ArtifactTieRule{world.ArtifactTieKeep, world.ArtifactTieRelease, world.ArtifactTieTransfer} {
+		t.Run(string(rule), func(t *testing.T) {
+			sc := newScenario(t)
+			sc.World.System.LostArtifactTies = rule
+			prov := sc.AddProvince(10000, model.SubPlain, "Plain")
+			pl := sc.AddPlayer(500, "Changers", 10)
+			m := artMage(sc, 5000, pl.ID, prov.ID, 20, 20, 3131)
+			ring := giveArtifact(t, sc, m.ID, model.Artifact{Type: model.ArtCtlMen, Param1: 10})
+			beast := sc.AddNoble(5001, sc.AddPlayer(501, "Beasts", 0).ID, prov.ID, "Beast")
+			beast.Misc = &model.Misc{OnlyVulnerable: ring}
+
+			submitAll(sc, pl.ID, unitOrders(m.ID, "use 3131 "+ring.String()))
+			sc.RunTurn()
+
+			one(t, sc, m.ID, "mutate_art_done")
+			arts := heldArtifacts(sc, m.ID)
+			if len(arts) != 1 || arts[0] == ring {
+				t.Fatalf("mage artifacts = %v, want one new artifact", arts)
+			}
+			want := map[world.ArtifactTieRule]id.EntityID{
+				world.ArtifactTieKeep:     ring,
+				world.ArtifactTieRelease:  id.Zero,
+				world.ArtifactTieTransfer: arts[0],
+			}[rule]
+			if got := sc.World.OnlyDefeatable(beast.ID); got != want {
+				t.Fatalf("tie after mutate = %s, want %s", got, want)
+			}
+		})
+	}
+}
+
 // Obscure Artifact [3133] stops IDENTIFY and Deep Identify [3104] until
 // Remove Obscurity [3137] lifts it; Deep Identify reads an auraculum that
 // IDENTIFY cannot (doc/r.texi "Deep Identify", "Obscure Artifact").
