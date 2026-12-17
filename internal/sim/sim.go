@@ -1,0 +1,731 @@
+// Copyright (c) 2026 Michael D Henderson.
+// SPDX-License-Identifier: MIT
+
+// Package sim implements the Olympia: TAG 30-day turn engine, action
+// scheduler, basic orders, movement, and daily/monthly maintenance
+// (olympia/day.c, input.c, basic.c, c1.c, c2.c, move.c).
+package sim
+
+import (
+	"fmt"
+	"slices"
+
+	"rhorri/internal/catalog"
+	"rhorri/internal/id"
+	"rhorri/internal/model"
+	"rhorri/internal/orders"
+	"rhorri/internal/world"
+)
+
+// MonthDays is the number of simulated days in a single Olympia turn.
+const MonthDays = 30
+
+// Standard TAG item IDs (olympia/oly.h).
+const (
+	ItemGold    id.EntityID = 1
+	ItemPeasant id.EntityID = 10
+	ItemWorker  id.EntityID = 11
+	ItemSoldier id.EntityID = 12
+	ItemSailor  id.EntityID = 19
+	ItemWood    id.EntityID = 77
+	ItemStone   id.EntityID = 78
+)
+
+// Command execution states persisted in model.Command.State.
+const (
+	StateDone = "done"
+	StateLoad = "load"
+	StateRun  = "run"
+)
+
+// Context is passed to every command handler during execution.
+type Context struct {
+	Engine *Engine
+	World  *world.World
+	Who    id.EntityID
+	Cmd    *model.Command
+	Args   []string
+}
+
+// CommandSpec registers a command's scheduling metadata and lifecycle hooks.
+type CommandSpec struct {
+	Name      string
+	Priority  int  // 0 (highest) .. 4 (lowest)
+	Poll      bool // call Finish every evening while running
+	PlayerOK  bool // allowed on player entities during day 0
+	Start     func(ctx *Context) (waitDays int, ok bool)
+	Finish    func(ctx *Context) (done bool, ok bool)
+	Interrupt func(ctx *Context)
+}
+
+// Engine executes turns against a World with an explicit command table and
+// read-only Catalog.
+type Engine struct {
+	World    *world.World
+	Catalog  *catalog.Catalog
+	commands map[string]CommandSpec
+}
+
+// New creates a new simulation Engine bound to w and cat (if cat is nil, the
+// embedded TAG catalog is loaded automatically).
+func New(w *world.World, cat *catalog.Catalog) (*Engine, error) {
+	if w == nil {
+		return nil, fmt.Errorf("sim: nil world")
+	}
+	if cat == nil {
+		var err error
+		cat, err = catalog.Load()
+		if err != nil {
+			return nil, fmt.Errorf("sim: load catalog: %w", err)
+		}
+	}
+	e := &Engine{
+		World:    w,
+		Catalog:  cat,
+		commands: make(map[string]CommandSpec),
+	}
+	e.registerCoreCommands()
+	return e, nil
+}
+
+// Register adds or replaces a command specification in the engine.
+func (e *Engine) Register(spec CommandSpec) {
+	e.commands[spec.Name] = spec
+}
+
+// RunTurn executes a complete 30-day Olympia turn on e.World (olympia/input.c:process_orders
+// and olympia/day.c:pre_month, daily_events, post_month).
+func (e *Engine) RunTurn() error {
+	w := e.World
+	w.System.Clock.Turn++
+	w.System.Clock.Day = 0
+	w.System.PostHasRun = false
+
+	e.preMonth()
+	e.processInterruptedUnits()
+	e.initialCommandLoad()
+	e.processPlayerOrders()
+
+	for day := 1; day <= MonthDays; day++ {
+		w.System.Clock.Day = day
+		w.System.Clock.DaysSinceEpoch++
+
+		e.startPhase()
+		e.eveningPhase()
+		e.clearSecondWaits()
+		e.dailyEvents()
+	}
+
+	e.postMonth()
+	return nil
+}
+
+func (e *Engine) preMonth() {
+	w := e.World
+	for _, loc := range w.ByKind(model.KindLoc) {
+		if loc.Loc != nil {
+			loc.Loc.Recruited = 0
+		}
+	}
+	for _, ch := range w.ByKind(model.KindChar) {
+		if !w.IsPrisoner(ch.ID) {
+			w.TouchLoc(ch.ID)
+		}
+	}
+}
+
+func (e *Engine) processInterruptedUnits() {
+	w := e.World
+	for _, ch := range w.ByKind(model.KindChar) {
+		pl := w.Player(ch.ID)
+		if pl == id.Zero || !orders.HasStopOrder(w, pl, ch.ID) {
+			continue
+		}
+		_, _ = orders.PopOrder(w, pl, ch.ID)
+		if ch.Command != nil && ch.Command.State == StateRun {
+			e.emit(ch.ID, model.EventOrder, "order_stop", "Interrupt current order.", nil)
+			e.InterruptOrder(ch.ID)
+		} else {
+			e.emit(ch.ID, model.EventOrder, "order_stop_idle", "No order is currently executing.", nil)
+		}
+	}
+}
+
+// InterruptOrder cancels any currently running command on who (olympia/input.c:interrupt_order).
+func (e *Engine) InterruptOrder(who id.EntityID) {
+	ent, ok := e.World.Get(who)
+	if !ok {
+		return
+	}
+	if ent.Kind == model.KindChar && e.World.StackLeader(who) == who {
+		e.restoreStackMoving(who)
+	}
+	if ent.Command == nil || ent.Command.State != StateRun {
+		return
+	}
+	if spec, ok := e.commands[ent.Command.Line]; ok && spec.Interrupt != nil {
+		spec.Interrupt(&Context{
+			Engine: e,
+			World:  e.World,
+			Who:    who,
+			Cmd:    ent.Command,
+			Args:   ent.Command.Args,
+		})
+	}
+	e.finishAndReset(ent, false)
+	e.loadNextCommand(ent)
+}
+
+func (e *Engine) restoreStackMoving(leader id.EntityID) {
+	for _, member := range e.World.StackMembers(leader) {
+		if me, ok := e.World.Get(member); ok && me.Char != nil {
+			me.Char.Moving = 0
+		}
+	}
+}
+
+func (e *Engine) initialCommandLoad() {
+	w := e.World
+	for _, ch := range w.ByKind(model.KindChar) {
+		if ch.Command == nil || ch.Command.State == "" || ch.Command.State == StateDone {
+			e.loadNextCommand(ch)
+		}
+	}
+	for _, pl := range w.ByKind(model.KindPlayer) {
+		if pl.Command == nil || pl.Command.State == "" || pl.Command.State == StateDone {
+			e.loadNextCommand(pl)
+		}
+	}
+}
+
+func (e *Engine) loadNextCommand(ent *model.Entity) {
+	pl := e.World.Player(ent.ID)
+	if pl == id.Zero {
+		return
+	}
+	prevStatus := 1
+	if ent.Command != nil && ent.Command.Conditional == -1 {
+		prevStatus = 0
+	}
+
+	for {
+		raw, ok := orders.PopOrder(e.World, pl, ent.ID)
+		if !ok {
+			if ent.Command != nil {
+				ent.Command.State = StateDone
+				ent.Command.Line = ""
+				ent.Command.Args = nil
+				ent.Command.Wait = 0
+				ent.Command.DaysExecuting = 0
+				ent.Command.Poll = false
+			}
+			return
+		}
+		po, parsed := orders.ParseLine(raw)
+		if !parsed {
+			continue
+		}
+		if po.Conditional && prevStatus == 0 {
+			e.emit(ent.ID, model.EventOrder, "order_skipped", fmt.Sprintf("Skipped conditional order: %s", raw), nil)
+			continue
+		}
+		spec, exists := e.commands[po.Command]
+		if !exists {
+			e.emit(ent.ID, model.EventOrder, "order_unknown", fmt.Sprintf("Unknown command %q.", po.Command), nil)
+			prevStatus = 0
+			continue
+		}
+		if ent.Kind == model.KindPlayer && !spec.PlayerOK {
+			e.emit(ent.ID, model.EventOrder, "order_invalid_player", fmt.Sprintf("Command %q cannot be executed by a player entity.", po.Command), nil)
+			prevStatus = 0
+			continue
+		}
+		ent.Command = &model.Command{
+			State:         StateLoad,
+			Line:          po.Command,
+			Args:          po.Args,
+			Priority:      spec.Priority,
+			Poll:          spec.Poll,
+			DaysExecuting: 0,
+			Wait:          0,
+		}
+		if po.Conditional {
+			ent.Command.Conditional = 1
+		}
+		return
+	}
+}
+
+func (e *Engine) processPlayerOrders() {
+	for _, pl := range e.World.ByKind(model.KindPlayer) {
+		for pl.Command != nil && pl.Command.State == StateLoad {
+			e.execStart(pl)
+		}
+	}
+}
+
+func (e *Engine) startPhase() {
+	const maxPri = 5
+	for {
+		minPri := 99
+		for _, ch := range e.World.ByKind(model.KindChar) {
+			if e.isReadyToStart(ch) && ch.Command.Priority < minPri {
+				minPri = ch.Command.Priority
+			}
+		}
+		if minPri >= maxPri {
+			return
+		}
+
+		// Snapshot ready units at minPri in ascending EntityID order.
+		var ready []*model.Entity
+		for _, ch := range e.World.ByKind(model.KindChar) {
+			if e.isReadyToStart(ch) && ch.Command.Priority == minPri {
+				ready = append(ready, ch)
+			}
+		}
+		if len(ready) == 0 {
+			return
+		}
+
+		for _, ch := range ready {
+			if !e.isReadyToStart(ch) || ch.Command.Priority != minPri {
+				continue
+			}
+			e.execStart(ch)
+			e.checkAllWaits()
+		}
+	}
+}
+
+func (e *Engine) isReadyToStart(ch *model.Entity) bool {
+	if ch.Kind != model.KindChar || ch.Char == nil || ch.Command == nil {
+		return false
+	}
+	if ch.Command.State != StateLoad {
+		return false
+	}
+	if ch.Char.Prisoner || ch.Char.Moving > 0 || ch.Command.SecondWait {
+		return false
+	}
+	return true
+}
+
+func (e *Engine) execStart(ent *model.Entity) {
+	cmd := ent.Command
+	spec, ok := e.commands[cmd.Line]
+	if !ok || spec.Start == nil {
+		e.finishAndReset(ent, false)
+		e.loadNextCommand(ent)
+		return
+	}
+
+	ctx := &Context{
+		Engine: e,
+		World:  e.World,
+		Who:    ent.ID,
+		Cmd:    cmd,
+		Args:   slices.Clone(cmd.Args),
+	}
+
+	waitDays, succeeded := spec.Start(ctx)
+	if !succeeded {
+		e.finishAndReset(ent, false)
+		e.loadNextCommand(ent)
+		return
+	}
+	if waitDays == 0 {
+		e.finishAndReset(ent, true)
+		e.loadNextCommand(ent)
+		return
+	}
+
+	cmd.State = StateRun
+	cmd.Wait = waitDays
+	cmd.DaysExecuting = 0
+}
+
+func (e *Engine) eveningPhase() {
+	// Snapshot running chars in ascending EntityID order.
+	var running []*model.Entity
+	for _, ch := range e.World.ByKind(model.KindChar) {
+		if ch.Command != nil && ch.Command.State == StateRun && !ch.Command.SecondWait {
+			running = append(running, ch)
+		}
+	}
+
+	for _, ch := range running {
+		cmd := ch.Command
+		if cmd == nil || cmd.State != StateRun || cmd.SecondWait {
+			continue
+		}
+		if cmd.Line == "wait" {
+			cmd.DaysExecuting++
+			continue
+		}
+		cmd.DaysExecuting++
+		if cmd.Poll || (cmd.Wait > 0 && cmd.DaysExecuting >= cmd.Wait) {
+			spec, ok := e.commands[cmd.Line]
+			if !ok {
+				e.finishAndReset(ch, false)
+				e.loadNextCommand(ch)
+				continue
+			}
+			done := true
+			succeeded := true
+			if spec.Finish != nil {
+				done, succeeded = spec.Finish(&Context{
+					Engine: e,
+					World:  e.World,
+					Who:    ch.ID,
+					Cmd:    cmd,
+					Args:   slices.Clone(cmd.Args),
+				})
+			}
+			if done || !succeeded {
+				e.finishAndReset(ch, succeeded)
+				e.loadNextCommand(ch)
+			}
+		}
+	}
+
+	e.checkAllWaits()
+}
+
+func (e *Engine) checkAllWaits() {
+	for _, ch := range e.World.ByKind(model.KindChar) {
+		cmd := ch.Command
+		if cmd == nil || cmd.State != StateRun || cmd.Line != "wait" {
+			continue
+		}
+		spec, ok := e.commands["wait"]
+		if !ok || spec.Finish == nil {
+			continue
+		}
+		done, succeeded := spec.Finish(&Context{
+			Engine: e,
+			World:  e.World,
+			Who:    ch.ID,
+			Cmd:    cmd,
+			Args:   slices.Clone(cmd.Args),
+		})
+		if done || !succeeded {
+			e.finishAndReset(ch, succeeded)
+			e.loadNextCommand(ch)
+		}
+	}
+}
+
+func (e *Engine) clearSecondWaits() {
+	for _, ch := range e.World.ByKind(model.KindChar) {
+		if ch.Command != nil {
+			ch.Command.SecondWait = false
+		}
+	}
+}
+
+func (e *Engine) finishAndReset(ent *model.Entity, succeeded bool) {
+	if ent.Command == nil {
+		return
+	}
+	ent.Command.State = StateDone
+	ent.Command.Line = ""
+	ent.Command.Args = nil
+	ent.Command.Wait = 0
+	ent.Command.DaysExecuting = 0
+	ent.Command.Poll = false
+	if succeeded {
+		ent.Command.Conditional = 0
+	} else {
+		ent.Command.Conditional = -1
+	}
+}
+
+func (e *Engine) dailyEvents() {
+	w := e.World
+	e.shipCoastalDamage()
+
+	if w.System.Clock.Day%7 == 0 {
+		e.healCharacters()
+		e.weeklyPrisonerEscapeCheck()
+	}
+
+	w.TickEffects()
+}
+
+// NearRockyCoast classifies ocean proximity to coasts (olympia/day.c:near_rocky_coast):
+//
+//	0 = not on the ocean
+//	1 = near a regular coast
+//	2 = near a dangerous mountain coast
+//	3 = open ocean (not near a coast)
+//
+// INTENT: olympia/day.c:32 writes `if (subkind(l[i]->destination == sub_mountain))`
+// which passes a boolean (0 or 1) to subkind() and therefore never detects
+// mountain coasts. NearRockyCoast checks dest.Subkind == model.SubMountain directly.
+func NearRockyCoast(w *world.World, where id.EntityID) int {
+	loc, ok := w.Get(where)
+	if !ok || loc.Subkind != model.SubOcean {
+		return 0
+	}
+	ret := 3
+	for _, ex := range w.ExitsFromLocNSEW(id.Zero, where) {
+		dest, ok := w.Get(ex.Destination)
+		if !ok {
+			continue
+		}
+		if dest.Subkind != model.SubOcean {
+			if dest.Subkind == model.SubMountain {
+				return 2
+			}
+			ret = 1
+		}
+	}
+	return ret
+}
+
+func (e *Engine) shipCoastalDamage() {
+	w := e.World
+	for _, ship := range w.ByKind(model.KindShip) {
+		if !ship.Subkind.IsCompletedShip() {
+			continue
+		}
+		coast := NearRockyCoast(w, w.Subloc(ship.ID))
+		switch coast {
+		case 1:
+			roll, err := w.System.RNG.Range(1, 75)
+			if err == nil && roll == 1 {
+				dmg, _ := w.System.RNG.Range(3, 5)
+				e.applyShipCoastalHit(ship, dmg, "struck a coastal reef")
+			}
+		case 2:
+			roll, err := w.System.RNG.Range(1, 50)
+			if err == nil && roll == 1 {
+				dmg, _ := w.System.RNG.Range(6, 10)
+				e.applyShipCoastalHit(ship, dmg, "struck submerged rocks")
+			}
+		}
+	}
+}
+
+func (e *Engine) applyShipCoastalHit(ship *model.Entity, dmg int, cause string) {
+	if ship.Subloc == nil {
+		ship.Subloc = &model.Sublocation{}
+	}
+	if s := ship.Subloc.Ship; s != nil && s.Keels > 0 && s.Hulls > 0 {
+		reduction := int(float64(dmg) * (float64(s.Keels) / float64(s.Hulls)))
+		dmg -= reduction
+		if dmg < 0 {
+			dmg = 0
+		}
+	}
+	ship.Subloc.Damage += dmg
+	if ship.Subloc.Damage > 100 {
+		ship.Subloc.Damage = 100
+	}
+	e.emit(ship.ID, model.EventMove, "ship_coastal_damage",
+		fmt.Sprintf("%s %s (damage +%d, total %d%%).", ship.Name, cause, dmg, ship.Subloc.Damage),
+		map[string]any{"damage": dmg, "total_damage": ship.Subloc.Damage})
+}
+
+func (e *Engine) healCharacters() {
+	for _, ch := range e.World.ByKind(model.KindChar) {
+		if ch.Char == nil || ch.Char.Health <= 0 || ch.Char.Health >= 100 {
+			continue
+		}
+		if ch.Char.Sick {
+			continue
+		}
+		ch.Char.Health += 5
+		if ch.Char.Health > 100 {
+			ch.Char.Health = 100
+		}
+	}
+}
+
+func (e *Engine) weeklyPrisonerEscapeCheck() {
+	w := e.World
+	for _, ch := range w.ByKind(model.KindChar) {
+		if w.IsPrisoner(ch.ID) {
+			continue
+		}
+		sub := w.Subloc(ch.ID)
+		if se, ok := w.Get(sub); ok && se.Subkind == model.SubOcean {
+			continue
+		}
+		chance := 2
+		if w.LocDepth(sub) >= model.DepthBuild {
+			chance = 1
+		}
+		children := slices.Clone(ch.Here)
+		for _, child := range children {
+			if !w.IsPrisoner(child) {
+				continue
+			}
+			ce, ok := w.Get(child)
+			if !ok || ce.Char == nil {
+				continue
+			}
+			if ce.Char.Magic != nil && ce.Char.Magic.SwearOnRelease {
+				continue
+			}
+			roll, err := w.System.RNG.Range(1, 100)
+			if err == nil && roll <= chance {
+				ce.Char.Prisoner = false
+				_ = w.Unstack(child)
+				w.TouchLoc(child)
+				e.emit(ch.ID, model.EventGeneral, "prisoner_escaped",
+					fmt.Sprintf("Prisoner %s escaped!", child),
+					map[string]any{"prisoner": child.Code()})
+				e.emit(child, model.EventGeneral, "escaped", "We escaped!", nil)
+			}
+		}
+	}
+}
+
+func (e *Engine) postMonth() {
+	w := e.World
+	for _, pl := range w.ByKind(model.KindPlayer) {
+		if pl.Player == nil {
+			continue
+		}
+		pl.Player.SentOrders = false
+		if pl.Subkind == model.SubPlayerRegular {
+			pl.Player.NoblePoints++
+		}
+	}
+
+	e.chargeMaintenance()
+	w.System.PostHasRun = true
+}
+
+// chargeMaintenance deducts monthly upkeep for men carried by regular player
+// units (olympia/day.c:charge_maint_costs).
+//
+// SIMPLIFIED: Full TAG maintenance includes castle/garrison pay, loyalty
+// shifts, and partial desertion rolls; Phase 3 deducts gold per catalog
+// Item.Maintenance and deserts unpaid men deterministically.
+func (e *Engine) chargeMaintenance() {
+	w := e.World
+	for _, ch := range w.ByKind(model.KindChar) {
+		if ch.Char == nil || w.IsNPC(ch.ID) {
+			continue
+		}
+		totalCost := 0
+		for _, entry := range ch.Items {
+			it := e.itemDef(entry.Item)
+			if it != nil && it.Maintenance > 0 {
+				totalCost += it.Maintenance * entry.Qty
+			}
+		}
+		if totalCost == 0 {
+			continue
+		}
+		gold := w.HasItem(ch.ID, ItemGold)
+		if gold >= totalCost {
+			w.SubItem(ch.ID, ItemGold, totalCost)
+			e.emit(ch.ID, model.EventGeneral, "maintenance_paid",
+				fmt.Sprintf("Paid %d gold in maintenance.", totalCost),
+				map[string]any{"gold": totalCost})
+			continue
+		}
+		// Pay what we can, then desert remaining unpaid men in item order.
+		if gold > 0 {
+			w.SubItem(ch.ID, ItemGold, gold)
+		}
+		shortfall := totalCost - gold
+		entries := slices.Clone(ch.Items)
+		for _, entry := range entries {
+			if shortfall <= 0 {
+				break
+			}
+			it := e.itemDef(entry.Item)
+			if it == nil || it.Maintenance <= 0 {
+				continue
+			}
+			unpaid := (shortfall + it.Maintenance - 1) / it.Maintenance
+			if unpaid > entry.Qty {
+				unpaid = entry.Qty
+			}
+			w.SubItem(ch.ID, entry.Item, unpaid)
+			shortfall -= unpaid * it.Maintenance
+			e.emit(ch.ID, model.EventGeneral, "maintenance_desert",
+				fmt.Sprintf("%d unpaid %s deserted.", unpaid, e.itemName(entry.Item)),
+				map[string]any{"item": entry.Item.Code(), "qty": unpaid})
+		}
+	}
+}
+
+func (e *Engine) itemDef(itemID id.EntityID) *model.Item {
+	if ent, ok := e.World.Get(itemID); ok && ent.Item != nil {
+		return ent.Item
+	}
+	if e.Catalog != nil {
+		if ent := e.Catalog.Item(itemID); ent != nil {
+			return ent.Item
+		}
+	}
+	return nil
+}
+
+func (e *Engine) itemName(itemID id.EntityID) string {
+	if ent, ok := e.World.Get(itemID); ok && ent.Name != "" {
+		return ent.Name
+	}
+	if e.Catalog != nil {
+		if ent := e.Catalog.Item(itemID); ent != nil && ent.Name != "" {
+			return ent.Name
+		}
+	}
+	return itemID.Code()
+}
+
+func (e *Engine) skillDef(skillID id.EntityID) *model.Skill {
+	if ent, ok := e.World.Get(skillID); ok && ent.Skill != nil {
+		return ent.Skill
+	}
+	if e.Catalog != nil {
+		if ent := e.Catalog.Skill(skillID); ent != nil {
+			return ent.Skill
+		}
+	}
+	return nil
+}
+
+func (e *Engine) emit(actor id.EntityID, cat model.EventCategory, code, msg string, data map[string]any) {
+	loc := e.World.Subloc(actor)
+	var aud []id.EntityID
+	if pl := e.World.Player(actor); pl != id.Zero {
+		aud = []id.EntityID{pl}
+	}
+	e.World.Emit(model.Event{
+		Category: cat,
+		Code:     code,
+		Actor:    actor,
+		Location: loc,
+		Audience: aud,
+		Message:  msg,
+		Data:     data,
+	})
+}
+
+func (e *Engine) emitTarget(actor, target id.EntityID, cat model.EventCategory, code, msg string, data map[string]any) {
+	loc := e.World.Subloc(actor)
+	var aud []id.EntityID
+	if pl := e.World.Player(actor); pl != id.Zero {
+		aud = append(aud, pl)
+	}
+	if tpl := e.World.Player(target); tpl != id.Zero && !slices.Contains(aud, tpl) {
+		aud = append(aud, tpl)
+	}
+	e.World.Emit(model.Event{
+		Category: cat,
+		Code:     code,
+		Actor:    actor,
+		Target:   target,
+		Location: loc,
+		Audience: aud,
+		Message:  msg,
+		Data:     data,
+	})
+}

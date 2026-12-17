@@ -193,3 +193,99 @@ func assertDirsByteIdentical(t *testing.T, dirA, dirB string) {
 		}
 	}
 }
+
+func TestCLIEndToEndTurnLoopAndSaveReloadDeterminism(t *testing.T) {
+	buildStore := func(dir string) (id.EntityID, id.EntityID) {
+		t.Helper()
+		w := world.New(2026, 314159)
+		reg := &model.Entity{ID: 50000, Kind: model.KindLoc, Subkind: model.SubRegion, Name: "Provinia"}
+		p0 := &model.Entity{ID: 10000, Kind: model.KindLoc, Subkind: model.SubPlain, Name: "Greenfield", Loc: &model.Location{}}
+		p1 := &model.Entity{ID: 10001, Kind: model.KindLoc, Subkind: model.SubForest, Name: "Timberwood", Loc: &model.Location{}}
+		gold := &model.Entity{ID: 1, Kind: model.KindItem, Name: "gold", Item: &model.Item{PluralName: "gold"}}
+		peasant := &model.Entity{ID: 10, Kind: model.KindItem, Name: "peasant", Item: &model.Item{PluralName: "peasants", Weight: 100, LandCap: 100, IsManItem: true, Maintenance: 1}}
+		pl := &model.Entity{ID: 20001, Kind: model.KindPlayer, Subkind: model.SubPlayerRegular, Name: "House Stark", Player: &model.Player{NoblePoints: 5}}
+		for _, e := range []*model.Entity{reg, p0, p1, gold, peasant, pl} {
+			if err := w.Add(e); err != nil {
+				t.Fatalf("add %s: %v", e.ID, err)
+			}
+		}
+		_ = w.SetWhere(p0.ID, reg.ID)
+		_ = w.SetWhere(p1.ID, reg.ID)
+		_ = w.SetExit(p0.ID, model.DirEast, p1.ID)
+		_ = w.SetExit(p1.ID, model.DirWest, p0.ID)
+
+		u1, err := w.NewChar(model.SubNone, 0, p0.ID, 100, pl.ID, model.LoyOath, 2, "Eddard")
+		if err != nil {
+			t.Fatalf("NewChar: %v", err)
+		}
+		_ = w.AddItem(u1.ID, 1, 200)
+		if err := store.Save(dir, w); err != nil {
+			t.Fatalf("store.Save: %v", err)
+		}
+		return pl.ID, u1.ID
+	}
+
+	dirInMem := filepath.Join(t.TempDir(), "two-turns-at-once")
+	dirReload := filepath.Join(t.TempDir(), "one-plus-one")
+	plID, u1ID := buildStore(dirInMem)
+	buildStore(dirReload)
+
+	orderFile := filepath.Join(t.TempDir(), "orders.txt")
+	orderText := strings.Join([]string{
+		"begin " + plID.Code(),
+		"unit " + u1ID.Code(),
+		"  recruit 4",
+		"  move e",
+		"  study 1000 7",
+		"  move w",
+		"end",
+	}, "\n")
+	if err := os.WriteFile(orderFile, []byte(orderText), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var out, errBuf bytes.Buffer
+	// Path A: eat-orders then run-turn --turns 2 in one process.
+	if code := run(context.Background(), []string{"eat-orders", "--store", dirInMem, "--file", orderFile}, &out, &errBuf); code != 0 {
+		t.Fatalf("eat-orders A exit %d: %s", code, errBuf.String())
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := run(context.Background(), []string{"run-turn", "--store", dirInMem, "--turns", "2"}, &out, &errBuf); code != 0 {
+		t.Fatalf("run-turn A exit %d: %s", code, errBuf.String())
+	}
+
+	// Path B: eat-orders -> run-turn 1 -> reload -> run-turn 1.
+	out.Reset()
+	errBuf.Reset()
+	if code := run(context.Background(), []string{"eat-orders", "--store", dirReload, "--file", orderFile}, &out, &errBuf); code != 0 {
+		t.Fatalf("eat-orders B exit %d: %s", code, errBuf.String())
+	}
+	for turn := 1; turn <= 2; turn++ {
+		out.Reset()
+		errBuf.Reset()
+		if code := run(context.Background(), []string{"run-turn", "--store", dirReload}, &out, &errBuf); code != 0 {
+			t.Fatalf("run-turn B turn %d exit %d: %s", turn, code, errBuf.String())
+		}
+	}
+
+	// Both store directories must be byte-identical!
+	assertDirsByteIdentical(t, dirInMem, dirReload)
+
+	// Reports for both stores must be identical and contain expected turn 2 state.
+	var repA, repB bytes.Buffer
+	errBuf.Reset()
+	if code := run(context.Background(), []string{"report", "--store", dirInMem, "--player", plID.Code()}, &repA, &errBuf); code != 0 {
+		t.Fatalf("report A exit %d: %s", code, errBuf.String())
+	}
+	errBuf.Reset()
+	if code := run(context.Background(), []string{"report", "--store", dirReload, "--player", plID.Code()}, &repB, &errBuf); code != 0 {
+		t.Fatalf("report B exit %d: %s", code, errBuf.String())
+	}
+	if repA.String() != repB.String() {
+		t.Fatalf("reports differ between 2-turn in-memory and save/reload")
+	}
+	if !strings.Contains(repA.String(), "Turn 2") || !strings.Contains(repA.String(), "Greenfield") {
+		t.Fatalf("unexpected turn 2 report:\n%s", repA.String())
+	}
+}

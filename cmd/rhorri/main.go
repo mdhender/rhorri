@@ -15,7 +15,11 @@ import (
 	"github.com/peterbourgon/ff/v4/ffhelp"
 
 	"rhorri"
+	"rhorri/internal/id"
 	"rhorri/internal/mapgen"
+	"rhorri/internal/orders"
+	"rhorri/internal/report"
+	"rhorri/internal/sim"
 	"rhorri/internal/store"
 	"rhorri/internal/world"
 )
@@ -109,12 +113,128 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		},
 	}
 
+	eatFlags := ff.NewFlagSet("eat-orders")
+	eatStore := eatFlags.StringLong("store", "", "path to the JSON world store directory")
+	eatFile := eatFlags.StringLong("file", "", "path to order submission file (reads stdin if omitted)")
+	eatCmd := &ff.Command{
+		Name:      "eat-orders",
+		Usage:     "rhorri eat-orders --store <dir> [--file <path>]",
+		ShortHelp: "Ingest player orders into a JSON world store",
+		Flags:     eatFlags,
+		Exec: func(_ context.Context, _ []string) error {
+			if *eatStore == "" {
+				return fmt.Errorf("missing required flag --store")
+			}
+			w, err := store.Load(*eatStore)
+			if err != nil {
+				return err
+			}
+			var r io.Reader = os.Stdin
+			if *eatFile != "" {
+				f, err := os.Open(*eatFile)
+				if err != nil {
+					return err
+				}
+				defer f.Close()
+				r = f
+			}
+			res, err := orders.EatOrders(w, r)
+			if err != nil {
+				return err
+			}
+			for _, warn := range res.Warnings {
+				_, _ = fmt.Fprintf(stderr, "warning: %s\n", warn)
+			}
+			if err := store.Save(*eatStore, w); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(stdout, "queued %d order(s) for player %s (%d unit(s))\n",
+				res.OrdersQueued, res.PlayerID, len(res.UnitsUpdated))
+			return err
+		},
+	}
+
+	turnFlags := ff.NewFlagSet("run-turn")
+	turnStore := turnFlags.StringLong("store", "", "path to the JSON world store directory")
+	turnCount := turnFlags.IntLong("turns", 1, "number of 30-day turns to simulate")
+	turnCmd := &ff.Command{
+		Name:      "run-turn",
+		Usage:     "rhorri run-turn --store <dir> [--turns <n>]",
+		ShortHelp: "Simulate one or more 30-day Olympia turns",
+		Flags:     turnFlags,
+		Exec: func(_ context.Context, _ []string) error {
+			if *turnStore == "" {
+				return fmt.Errorf("missing required flag --store")
+			}
+			if *turnCount < 1 {
+				return fmt.Errorf("--turns must be >= 1")
+			}
+			w, err := store.Load(*turnStore)
+			if err != nil {
+				return err
+			}
+			eng, err := sim.New(w, nil)
+			if err != nil {
+				return err
+			}
+			for range *turnCount {
+				if err := eng.RunTurn(); err != nil {
+					return err
+				}
+			}
+			if diags := world.Check(w); len(diags) > 0 {
+				for _, d := range diags {
+					_, _ = fmt.Fprintln(stderr, d.String())
+				}
+				return fmt.Errorf("world check failed after turn %d with %d diagnostic(s)", w.System.Clock.Turn, len(diags))
+			}
+			if err := store.Save(*turnStore, w); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(stdout, "completed turn %d (%d events)\n", w.System.Clock.Turn, len(w.Events))
+			return err
+		},
+	}
+
+	reportFlags := ff.NewFlagSet("report")
+	repStore := reportFlags.StringLong("store", "", "path to the JSON world store directory")
+	repPlayer := reportFlags.StringLong("player", "", "player entity ID to render report for")
+	repTurn := reportFlags.IntLong("turn", 0, "turn number (0 = current turn)")
+	reportCmd := &ff.Command{
+		Name:      "report",
+		Usage:     "rhorri report --store <dir> --player <id> [--turn <n>]",
+		ShortHelp: "Render a player turn report from a JSON world store",
+		Flags:     reportFlags,
+		Exec: func(_ context.Context, _ []string) error {
+			if *repStore == "" {
+				return fmt.Errorf("missing required flag --store")
+			}
+			if *repPlayer == "" {
+				return fmt.Errorf("missing required flag --player")
+			}
+			pid, err := id.ParseBracketed(*repPlayer)
+			if err != nil {
+				return fmt.Errorf("invalid --player %q: %w", *repPlayer, err)
+			}
+			w, err := store.Load(*repStore)
+			if err != nil {
+				return err
+			}
+			text, err := report.RenderPlayerReport(w, pid, *repTurn)
+			if err != nil {
+				return err
+			}
+			_, err = io.WriteString(stdout, text)
+			return err
+		},
+	}
+
 	rootCmd := &ff.Command{
 		Name:        "rhorri",
 		Usage:       "rhorri <subcommand> [flags]",
 		ShortHelp:   "Olympia: The Age of Gods (TAG) engine",
 		Flags:       rootFlags,
-		Subcommands: []*ff.Command{versionCmd, checkCmd, mapgenCmd},
+		Subcommands: []*ff.Command{versionCmd, checkCmd, mapgenCmd, eatCmd, turnCmd, reportCmd},
 	}
 
 	err := rootCmd.ParseAndRun(ctx, args)

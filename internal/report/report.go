@@ -1,0 +1,160 @@
+// Copyright (c) 2026 Michael D Henderson.
+// SPDX-License-Identifier: MIT
+
+// Package report formats structured simulation events and world state into
+// deterministic human-readable Olympia: TAG turn reports (olympia/report.c).
+package report
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"rhorri/internal/id"
+	"rhorri/internal/model"
+	"rhorri/internal/world"
+)
+
+// RenderPlayerReport produces a deterministic plain-text turn report for
+// playerID covering the given turn (or the world's current turn when turn == 0).
+func RenderPlayerReport(w *world.World, playerID id.EntityID, turn int) (string, error) {
+	if w == nil {
+		return "", fmt.Errorf("report: nil world")
+	}
+	pe, ok := w.Get(playerID)
+	if !ok || pe.Kind != model.KindPlayer || pe.Player == nil {
+		return "", fmt.Errorf("report: player %s not found", playerID)
+	}
+	if turn == 0 {
+		turn = w.System.Clock.Turn
+	}
+
+	var b strings.Builder
+	name := pe.Name
+	if name == "" {
+		name = "Unnamed Faction"
+	}
+	fmt.Fprintf(&b, "Olympia: TAG Turn Report — %s %s\n", name, playerID.Bracketed())
+	fmt.Fprintf(&b, "Turn %d (Game %d)\n", turn, w.System.GameNumber)
+	fmt.Fprintf(&b, "Noble Points: %d\n", pe.Player.NoblePoints)
+	if pe.Player.Nation != id.Zero {
+		if nat, ok := w.Get(pe.Player.Nation); ok {
+			fmt.Fprintf(&b, "Nation: %s %s\n", nat.Name, nat.ID.Bracketed())
+		}
+	}
+
+	// Collect events visible to this player for the requested turn.
+	var playerEvents []model.Event
+	unitEvents := make(map[id.EntityID][]model.Event)
+	unitSet := make(map[id.EntityID]bool, len(pe.Player.Units))
+	for _, uid := range pe.Player.Units {
+		unitSet[uid] = true
+	}
+
+	for _, ev := range w.Events {
+		if ev.Turn != turn {
+			continue
+		}
+		if !slices.Contains(ev.Audience, playerID) {
+			continue
+		}
+		if unitSet[ev.Actor] {
+			unitEvents[ev.Actor] = append(unitEvents[ev.Actor], ev)
+		} else if unitSet[ev.Target] {
+			unitEvents[ev.Target] = append(unitEvents[ev.Target], ev)
+		} else {
+			playerEvents = append(playerEvents, ev)
+		}
+	}
+
+	if len(playerEvents) > 0 {
+		b.WriteString("\nFaction Events:\n")
+		for _, ev := range playerEvents {
+			fmt.Fprintf(&b, "  %2d: %s\n", ev.Day, ev.Message)
+		}
+	}
+
+	units := slices.Clone(pe.Player.Units)
+	id.Sort(units)
+
+	seenLocs := make(map[id.EntityID]bool)
+	var locOrder []id.EntityID
+
+	for _, uid := range units {
+		u, ok := w.Get(uid)
+		if !ok || u.Char == nil {
+			continue
+		}
+		b.WriteString("\n")
+		uName := u.Name
+		if uName == "" {
+			uName = "Unnamed"
+		}
+		fmt.Fprintf(&b, "%s %s\n", uName, u.ID.Bracketed())
+		if u.Misc != nil && u.Misc.Banner != "" {
+			fmt.Fprintf(&b, "  Banner: %s\n", u.Misc.Banner)
+		}
+		locID := w.Subloc(u.ID)
+		if locID != id.Zero {
+			if le, ok := w.Get(locID); ok {
+				fmt.Fprintf(&b, "  Location: %s %s (%s)\n", le.Name, le.ID.Bracketed(), le.Subkind)
+			}
+			if !seenLocs[locID] {
+				seenLocs[locID] = true
+				locOrder = append(locOrder, locID)
+			}
+		}
+		fmt.Fprintf(&b, "  Health: %d  Loyalty: %s-%d\n", u.Char.Health, u.Char.LoyaltyKind, u.Char.LoyaltyRate)
+		if len(u.Items) > 0 {
+			b.WriteString("  Inventory:\n")
+			for _, it := range u.Items {
+				itName := it.Item.Code()
+				if ie, ok := w.Get(it.Item); ok && ie.Name != "" {
+					itName = ie.Name
+				}
+				fmt.Fprintf(&b, "    %5d  %s %s\n", it.Qty, itName, it.Item.Bracketed())
+			}
+		}
+		if len(u.Char.Skills) > 0 {
+			b.WriteString("  Skills:\n")
+			for _, sk := range u.Char.Skills {
+				fmt.Fprintf(&b, "    %s (%s, %d days)\n", sk.Skill.Bracketed(), sk.Know, sk.DaysStudied)
+			}
+		}
+		if evs := unitEvents[uid]; len(evs) > 0 {
+			b.WriteString("  Log:\n")
+			for _, ev := range evs {
+				fmt.Fprintf(&b, "    %2d: %s\n", ev.Day, ev.Message)
+			}
+		}
+	}
+
+	id.Sort(locOrder)
+	if len(locOrder) > 0 {
+		b.WriteString("\nLocations:\n")
+		for _, locID := range locOrder {
+			le, ok := w.Get(locID)
+			if !ok {
+				continue
+			}
+			fmt.Fprintf(&b, "  %s %s (%s)\n", le.Name, le.ID.Bracketed(), le.Subkind)
+			exits := w.ExitsFromLoc(playerID, locID)
+			for _, ex := range exits {
+				if ex.Hidden {
+					continue
+				}
+				destName := ex.Destination.Code()
+				if de, ok := w.Get(ex.Destination); ok && de.Name != "" {
+					destName = de.Name
+				}
+				dirLabel := ex.Direction.String()
+				if ex.Road != id.Zero {
+					dirLabel = "road"
+				}
+				fmt.Fprintf(&b, "    %-5s -> %s %s (%d days)\n", dirLabel, destName, ex.Destination.Bracketed(), ex.Distance)
+			}
+		}
+	}
+
+	return b.String(), nil
+}
