@@ -108,9 +108,12 @@ go test ./...
 
 ## Working agreements
 
-- **Commit to `main`** when `gofmt`, `go vet` and `go test ./...` all pass.
-  No feature branches or pull requests.
-  Keep commits small and focused.
+- **All commits go to `main`.**
+  No branches, no worktrees and no pull requests.
+- **Agents may commit and push to `main`** without asking when `gofmt -l .` prints nothing, `go vet ./...` and `go test ./...` pass, and the version follows the rules below.
+  Run every test locally before each commit; nothing else will run them.
+  If any check fails, fix it or stop and report; never commit or push a failing tree.
+- Keep commits small and focused.
 - In commits and comments, cite the C file and function when behavior is not obvious.
 - Use `Refs #N` for issue references.
   Put "fix", "close" or "resolve" next to an issue reference only when the commit should close that issue: GitHub reads "not fixed: owner/repo#N" as a closing keyword, even across repositories.
@@ -118,3 +121,16 @@ go test ./...
 - For repeated or multi-step work, build a tool rather than running ad-hoc shell commands.
   See [TOOLING.md](TOOLING.md).
 - Guard every `rm` of a path built from a variable with `${VAR:?}`.
+
+## Versioning
+
+The version is in `version.go` and follows [Semantic Versioning](https://semver.org/) via `github.com/maloquacious/semver`.
+
+- **Every commit that changes anything other than documentation bumps the version** in that same commit.
+  This covers Go code, `go.mod`/`go.sum`, test data and tools.
+- **Documentation-only commits** (Markdown files, or comment-only changes) do not need a bump, but may have one.
+- While the major version is `0`:
+  - bump **minor** (and reset patch to `0`) for a change that breaks compatibility: the JSON store format, order syntax, report format, or CLI commands and flags;
+  - bump **patch** for anything else: bug fixes, new features that break nothing, refactors, tests.
+- Never change the major version or the `alpha` pre-release marker; only the owner does that.
+- Bump once per commit, not once per change inside it.
