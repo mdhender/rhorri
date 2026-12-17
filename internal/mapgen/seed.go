@@ -10,6 +10,7 @@ import (
 	"rhorri/internal/catalog"
 	"rhorri/internal/id"
 	"rhorri/internal/model"
+	"rhorri/internal/sim"
 	"rhorri/internal/world"
 )
 
@@ -287,13 +288,13 @@ func SeedCityNearLists(w *world.World) error {
 	return nil
 }
 
-// SeedCities seeds skills, trades, public towers, and Trader's Guilds for every
-// city in w (olympia/seed.c:seed_city).
-//
-// SIMPLIFIED: olympia/seed.c:seed_initial_locations also invokes update_markets()
-// and do_production() to run initial monthly market turnover; full market
-// production/turnover is deferred to Phase 4 (Economy, Production & Construction).
+// SeedCities seeds skills, trades, public towers, Trader's Guilds, and initial
+// monthly market turnover for every city in w (olympia/seed.c:seed_city,
+// seed_initial_locations).
 func SeedCities(w *world.World, cat *catalog.Catalog) error {
+	if w.Catalog == nil && cat != nil {
+		w.Catalog = cat
+	}
 	r := w.System.RNG
 	cities := w.BySubkind(model.SubCity)
 
@@ -337,7 +338,9 @@ func SeedCities(w *world.World, cat *catalog.Catalog) error {
 				return err
 			}
 		}
+		sim.DoProduction(w, city.ID, true)
 	}
+	sim.UpdateMarkets(w)
 	return nil
 }
 

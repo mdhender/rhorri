@@ -97,6 +97,7 @@ func New(w *world.World, cat *catalog.Catalog) (*Engine, error) {
 		commands: make(map[string]CommandSpec),
 	}
 	e.registerCoreCommands()
+	e.registerTradeSubsystem()
 	return e, nil
 }
 
