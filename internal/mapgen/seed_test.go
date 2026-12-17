@@ -4,9 +4,11 @@
 package mapgen
 
 import (
+	"slices"
 	"testing"
 
 	"rhorri/internal/catalog"
+	"rhorri/internal/id"
 	"rhorri/internal/model"
 	"rhorri/internal/world"
 )
@@ -62,8 +64,11 @@ func TestSeedWorldFullBootstrap(t *testing.T) {
 		t.Fatalf("expected at least one city")
 	}
 	for _, c := range cities {
-		if w.SublocHere(c.ID, model.SubGuild) == 0 {
+		if g := w.SublocHere(c.ID, model.SubGuild); g == 0 {
 			t.Errorf("city %s (%s) missing Trader's Guild", c.Name, c.ID)
+		} else if ge, _ := w.Get(g); !slices.Equal(ge.Subloc.Teaches, []id.EntityID{skillTradingID}) {
+			// tag/new/system sets guild_teaching=1 (olympia/trading.c:make_tower_guild).
+			t.Errorf("Trader's Guild %s teaches %v, want [%s]", g, ge.Subloc.Teaches, skillTradingID)
 		}
 		if w.HasItem(c.ID, itemPettyThiefID) != 1 {
 			t.Errorf("city %s missing petty thief cookie", c.ID)

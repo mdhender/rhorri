@@ -11,6 +11,7 @@ import (
 	"rhorri/internal/id"
 	"rhorri/internal/model"
 	"rhorri/internal/sim"
+	"rhorri/internal/skills"
 	"rhorri/internal/world"
 )
 
@@ -330,9 +331,8 @@ func SeedCities(w *world.World, cat *catalog.Catalog) error {
 				Defense: towerDefense,
 			}
 			if i == 0 {
-				tower.Subkind = model.SubGuild
 				tower.Name = fmt.Sprintf("%s Trader's Guild", city.Name)
-				tower.Subloc.Guild = skillTradingID
+				skills.MakeGuildHall(tower, skillTradingID)
 			}
 			if err := w.SetWhere(tower.ID, city.ID); err != nil {
 				return err
