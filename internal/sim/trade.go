@@ -450,18 +450,22 @@ func (e *Engine) attemptTrade(where id.EntityID, buyer, seller tradeRef, minCost
 	}
 
 	// Calculate city market tax (olympia/buy.c:318-326).
+	// Rulers of the province (may_rule_here) are exempt from market taxes.
 	tariff := 0
 	var taxRecipient id.EntityID
 	if loc, ok := w.Get(where); ok && loc.Subloc != nil && loc.Subloc.TaxMarket > 0 && sellerEnt.Kind != model.KindLoc {
-		tariff = (totalCost * loc.Subloc.TaxMarket) / 100
-		if w.HasSkill(seller.who, SkillAvoidTaxes) == model.SkillKnown {
-			tariff /= 2
-		}
-		if tariff > 0 {
-			if garr := findProvinceGarrison(w, w.Province(where)); garr != id.Zero {
-				taxRecipient = garr
-			} else {
-				taxRecipient = where
+		exempt := e.MayRuleHere != nil && e.MayRuleHere(seller.who, where)
+		if !exempt {
+			tariff = (totalCost * loc.Subloc.TaxMarket) / 100
+			if w.HasSkill(seller.who, SkillAvoidTaxes) == model.SkillKnown {
+				tariff /= 2
+			}
+			if tariff > 0 {
+				if garr := findProvinceGarrison(w, w.Province(where)); garr != id.Zero {
+					taxRecipient = garr
+				} else {
+					taxRecipient = where
+				}
 			}
 		}
 	}

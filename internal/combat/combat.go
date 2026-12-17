@@ -172,6 +172,7 @@ func Register(e *sim.Engine) {
 	e.AttackTarget = func(attacker, target id.EntityID, seizeSlot bool) bool {
 		return RegularCombat(e, attacker, target, seizeSlot, attacker) == OutcomeAttackerWon
 	}
+	registerGarrisonSubsystem(e)
 }
 
 func cmdBreak(ctx *sim.Context) (int, bool) {

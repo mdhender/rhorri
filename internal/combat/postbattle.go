@@ -290,7 +290,17 @@ func checkAutoAttackUnit(e *sim.Engine, who id.EntityID) {
 
 	attacked := false
 	for _, cand := range w.AllHere(where) {
-		if cand == who || !w.IsHostile(who, cand) {
+		if cand == who {
+			continue
+		}
+		hostile := w.IsHostile(who, cand)
+		if !hostile {
+			if we, ok := w.Get(who); ok && we.Subkind == model.SubGarrison && we.Misc != nil &&
+				slices.Contains(we.Misc.GarrHost, cand) {
+				hostile = true
+			}
+		}
+		if !hostile {
 			continue
 		}
 		ce, ok := w.Get(cand)

@@ -76,6 +76,7 @@ type Engine struct {
 
 	// Cross-package subsystem callbacks wired by external packages (e.g. internal/combat).
 	AttackTarget func(attacker, target id.EntityID, seizeSlot bool) bool
+	MayRuleHere  func(who, where id.EntityID) bool
 
 	mineCollapseDay int
 }
@@ -684,66 +685,266 @@ func (e *Engine) postMonth() {
 		}
 	}
 
-	e.chargeMaintenance()
 	for _, fn := range e.postMonthHooks {
 		fn(e)
 	}
+	e.chargeMaintenance()
+	e.loyaltyDecay()
 	w.System.PostHasRun = true
 }
 
-// chargeMaintenance deducts monthly upkeep for men carried by regular player
-// units (olympia/day.c:charge_maint_costs).
-//
-// SIMPLIFIED: Full TAG maintenance includes castle/garrison pay, loyalty
-// shifts, and partial desertion rolls; Phase 3 deducts gold per catalog
-// Item.Maintenance and deserts unpaid men deterministically.
+// chargeMaintenance deducts monthly upkeep for garrisons and regular player
+// units, including local citizen garrison support, castle-owner fallback pay,
+// stack-leader autocharge, and TAG's 1/3 round-robin partial desertion
+// (olympia/day.c:charge_maint_costs, unit_maint_cost, men_starve).
 func (e *Engine) chargeMaintenance() {
+	w := e.World
+
+	// 1. Garrisons first (olympia/day.c:1848).
+	for _, garr := range w.BySubkind(model.SubGarrison) {
+		if garr.Kind != model.KindChar || garr.Char == nil {
+			continue
+		}
+		cost := e.unitMaintCost(garr)
+		if cost > 0 {
+			prov := w.Province(garr.ID)
+			if prov != id.Zero {
+				reduction := min(50, w.HasItem(prov, ItemPeasant)/20)
+				if reduction > cost {
+					reduction = cost
+				}
+				cost -= reduction
+			}
+		}
+		if cost > 0 {
+			gold := w.HasItem(garr.ID, ItemGold)
+			if gold >= cost {
+				w.SubItem(garr.ID, ItemGold, cost)
+				e.emit(garr.ID, model.EventGeneral, "maintenance_paid",
+					fmt.Sprintf("Garrison paid %d gold in maintenance.", cost),
+					map[string]any{"gold": cost})
+			} else {
+				// Pull shortfall from controlling castle's owner if available.
+				shortfall := cost - gold
+				if garr.Misc != nil && garr.Misc.GarrCastle != id.Zero {
+					if owner := w.BuildingOwner(garr.Misc.GarrCastle); owner != id.Zero {
+						avail := w.HasItem(owner, ItemGold)
+						pull := min(shortfall, avail)
+						if pull > 0 {
+							w.SubItem(owner, ItemGold, pull)
+							_ = w.AddItem(garr.ID, ItemGold, pull)
+							gold += pull
+							e.emitTarget(owner, garr.ID, model.EventGeneral, "garrison_maint_paid",
+								fmt.Sprintf("Paid %d gold toward garrison %s maintenance.", pull, garr.ID),
+								map[string]any{"gold": pull, "garrison": garr.ID.Code()})
+						}
+					}
+				}
+				if gold >= cost {
+					w.SubItem(garr.ID, ItemGold, cost)
+					e.emit(garr.ID, model.EventGeneral, "maintenance_paid",
+						fmt.Sprintf("Garrison paid %d gold in maintenance.", cost),
+						map[string]any{"gold": cost})
+				} else {
+					e.menStarve(garr, gold)
+				}
+			}
+		}
+		if w.CountManItems(garr.ID) == 0 {
+			prov := w.Province(garr.ID)
+			e.EmitLocation(prov, garr.ID, model.EventGeneral, "garrison_disbanded",
+				fmt.Sprintf("Garrison %s disbanded due to lack of men.", garr.ID),
+				map[string]any{"garrison": garr.ID.Code()})
+			if garr.Misc != nil {
+				garr.Misc.GarrCastle = id.Zero
+			}
+			_ = w.SetWhere(garr.ID, id.Zero)
+			_ = w.SetLord(garr.ID, id.Zero)
+			_ = w.Remove(garr.ID)
+		}
+	}
+
+	// 2. Regular player characters (olympia/day.c:1874).
+	for _, ch := range w.ByKind(model.KindChar) {
+		if ch.Char == nil || w.IsNPC(ch.ID) {
+			continue
+		}
+		cost := e.unitMaintCost(ch)
+		if cost <= 0 {
+			continue
+		}
+		if e.autocharge(ch.ID, cost) {
+			e.emit(ch.ID, model.EventGeneral, "maintenance_paid",
+				fmt.Sprintf("Paid %d gold in maintenance.", cost),
+				map[string]any{"gold": cost})
+			continue
+		}
+		have := e.stackGold(ch.ID)
+		e.menStarve(ch, have)
+	}
+}
+
+func (e *Engine) unitMaintCost(ch *model.Entity) int {
+	cost := 0
+	num := 0
+	for _, entry := range ch.Items {
+		if entry.Qty <= 0 {
+			continue
+		}
+		if ch.Char != nil && entry.Item == ch.Char.UnitItem {
+			continue
+		}
+		it := e.itemDef(entry.Item)
+		if it != nil && it.Maintenance > 0 {
+			cost += it.Maintenance * entry.Qty
+			num += entry.Qty
+		}
+	}
+	if food := e.World.GetEffect(ch.ID, model.EffectFoodFound, 0); food > 0 && num > 0 {
+		if food > num {
+			food = num
+		}
+		cost -= food
+		if cost < 0 {
+			cost = 0
+		}
+	}
+	return cost
+}
+
+func (e *Engine) stackGold(who id.EntityID) int {
+	w := e.World
+	total := w.HasItem(who, ItemGold)
+	if leader := w.StackLeader(who); leader != id.Zero && leader != who {
+		total += w.HasItem(leader, ItemGold)
+	}
+	return total
+}
+
+func (e *Engine) autocharge(who id.EntityID, amount int) bool {
+	if amount <= 0 {
+		return true
+	}
+	w := e.World
+	have := w.HasItem(who, ItemGold)
+	if have >= amount {
+		w.SubItem(who, ItemGold, amount)
+		return true
+	}
+	leader := w.StackLeader(who)
+	if leader != id.Zero && leader != who {
+		lHave := w.HasItem(leader, ItemGold)
+		if have+lHave >= amount {
+			w.SubItem(who, ItemGold, have)
+			w.SubItem(leader, ItemGold, amount-have)
+			return true
+		}
+	}
+	return false
+}
+
+// menStarve pays as many men as possible round-robin and deserts ceil(unpaid/3)
+// of the remaining unpaid men (olympia/day.c:men_starve).
+func (e *Engine) menStarve(ch *model.Entity, have int) {
+	w := e.World
+	type slot struct {
+		item   id.EntityID
+		qty    int
+		cost   int
+		starve int
+	}
+	var slots []slot
+	nmen := 0
+	for _, entry := range ch.Items {
+		if entry.Qty <= 0 {
+			continue
+		}
+		if ch.Char != nil && entry.Item == ch.Char.UnitItem {
+			continue
+		}
+		it := e.itemDef(entry.Item)
+		if it == nil || it.Maintenance <= 0 {
+			continue
+		}
+		slots = append(slots, slot{item: entry.Item, qty: entry.Qty, cost: it.Maintenance})
+		nmen += entry.Qty
+	}
+	if len(slots) == 0 {
+		return
+	}
+
+	gold := have
+	npaid := 0
+	for {
+		hitOne := false
+		for i := range slots {
+			if slots[i].qty > 0 && have >= slots[i].cost {
+				have -= slots[i].cost
+				slots[i].qty--
+				npaid++
+				hitOne = true
+			}
+		}
+		if !hitOne || have <= 0 {
+			break
+		}
+	}
+
+	spent := gold - have
+	if spent > 0 {
+		_ = e.autocharge(ch.ID, spent)
+	}
+
+	nstarve := (nmen - npaid + 2) / 3
+	idx := 0
+	for nstarve > 0 {
+		if slots[idx].qty > 0 {
+			nstarve--
+			slots[idx].starve++
+			slots[idx].qty--
+		}
+		idx = (idx + 1) % len(slots)
+	}
+
+	for _, s := range slots {
+		if s.starve <= 0 {
+			continue
+		}
+		w.SubItem(ch.ID, s.item, s.starve)
+		e.emit(ch.ID, model.EventGeneral, "maintenance_desert",
+			fmt.Sprintf("%d unpaid %s deserted.", s.starve, e.itemName(s.item)),
+			map[string]any{"item": s.item.Code(), "qty": s.starve})
+	}
+}
+
+// loyaltyDecay applies monthly loyalty shifts for contract and fear loyalty
+// (olympia/day.c:loyalty_decay).
+func (e *Engine) loyaltyDecay() {
 	w := e.World
 	for _, ch := range w.ByKind(model.KindChar) {
 		if ch.Char == nil || w.IsNPC(ch.ID) {
 			continue
 		}
-		totalCost := 0
-		for _, entry := range ch.Items {
-			it := e.itemDef(entry.Item)
-			if it != nil && it.Maintenance > 0 {
-				totalCost += it.Maintenance * entry.Qty
+		switch ch.Char.LoyaltyKind {
+		case model.LoyContract:
+			ch.Char.LoyaltyRate -= 100
+			if ch.Char.LoyaltyRate <= 0 {
+				ch.Char.LoyaltyRate = 0
+				e.emit(ch.ID, model.EventGeneral, "loyalty_desert",
+					fmt.Sprintf("%s deserted due to expired contract!", ch.Name),
+					map[string]any{"unit": ch.ID.Code()})
+				if dp := w.System.DesertedPlayer; dp != id.Zero {
+					if _, ok := w.Get(dp); ok {
+						_ = w.UnitDeserts(ch.ID, dp, model.LoyUnsworn, 0)
+						continue
+					}
+				}
+				ch.Char.LoyaltyKind = model.LoyUnsworn
 			}
-		}
-		if totalCost == 0 {
-			continue
-		}
-		gold := w.HasItem(ch.ID, ItemGold)
-		if gold >= totalCost {
-			w.SubItem(ch.ID, ItemGold, totalCost)
-			e.emit(ch.ID, model.EventGeneral, "maintenance_paid",
-				fmt.Sprintf("Paid %d gold in maintenance.", totalCost),
-				map[string]any{"gold": totalCost})
-			continue
-		}
-		// Pay what we can, then desert remaining unpaid men in item order.
-		if gold > 0 {
-			w.SubItem(ch.ID, ItemGold, gold)
-		}
-		shortfall := totalCost - gold
-		entries := slices.Clone(ch.Items)
-		for _, entry := range entries {
-			if shortfall <= 0 {
-				break
+		case model.LoyFear:
+			if ch.Char.LoyaltyRate > 0 {
+				ch.Char.LoyaltyRate--
 			}
-			it := e.itemDef(entry.Item)
-			if it == nil || it.Maintenance <= 0 {
-				continue
-			}
-			unpaid := (shortfall + it.Maintenance - 1) / it.Maintenance
-			if unpaid > entry.Qty {
-				unpaid = entry.Qty
-			}
-			w.SubItem(ch.ID, entry.Item, unpaid)
-			shortfall -= unpaid * it.Maintenance
-			e.emit(ch.ID, model.EventGeneral, "maintenance_desert",
-				fmt.Sprintf("%d unpaid %s deserted.", unpaid, e.itemName(entry.Item)),
-				map[string]any{"item": entry.Item.Code(), "qty": unpaid})
 		}
 	}
 }

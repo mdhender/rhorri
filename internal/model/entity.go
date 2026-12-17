@@ -375,6 +375,9 @@ type Misc struct {
 	NPCMemory      []id.EntityID `json:"npc_memory,omitempty"`
 	OnlyVulnerable id.EntityID   `json:"only_vulnerable,omitempty"`
 	GarrCastle     id.EntityID   `json:"garr_castle,omitempty"`
+	GarrWatch      []id.EntityID `json:"garr_watch,omitempty"`
+	GarrHost       []id.EntityID `json:"garr_host,omitempty"`
+	GarrTax        int           `json:"garr_tax,omitempty"`
 	BorderOpen     bool          `json:"border_open,omitempty"`
 	BindStorm      id.EntityID   `json:"bind_storm,omitempty"`
 	StormStrength  int           `json:"storm_strength,omitempty"`

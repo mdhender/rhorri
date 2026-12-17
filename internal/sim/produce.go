@@ -179,6 +179,68 @@ func LocationProduction(w *world.World) {
 			(world.LocDepthOf(loc.Kind, loc.Subkind) == model.DepthProvince && hasOceanAccess(w, loc.ID)) {
 			replenishResource(w, loc.ID, ItemFlotsam, 30, 30)
 		}
+
+		// Peasant population growth, province gold tax-base, and pillage decay
+		// (olympia/produce.c:182-254, olympia/day.c:pillage_decay).
+		if world.LocDepthOf(loc.Kind, loc.Subkind) == model.DepthProvince {
+			hasCity := w.CityHere(loc.ID) != id.Zero
+			if pop := w.HasItem(loc.ID, ItemPeasant); pop > 0 {
+				var popGrow float64
+				var popLimit int
+				if hasCity {
+					popGrow = 0.03
+					popLimit = 10000
+				} else {
+					switch loc.Subkind {
+					case model.SubPlain, model.SubForest:
+						popGrow = 0.01
+						popLimit = 1000
+					case model.SubMountain, model.SubSwamp:
+						popGrow = 0.005
+						popLimit = 1000
+					default:
+						popGrow = 0.0
+						popLimit = 500
+					}
+				}
+				if w.GetEffect(loc.ID, model.EffectGrow, 0) != 0 {
+					popGrow += 0.02
+				}
+
+				dpop := int(float64(pop) * popGrow)
+				if popGrow > 0 && dpop < 1 {
+					dpop = 1
+				}
+				if pop > popLimit {
+					dpop = -(pop - popLimit) / 10
+				}
+
+				pillaged := loc.Subloc != nil && loc.Subloc.Loot > 0
+				if dpop > 0 && !pillaged {
+					_ = w.AddItem(loc.ID, ItemPeasant, dpop)
+				} else if dpop < 0 {
+					w.SubItem(loc.ID, ItemPeasant, -dpop)
+				}
+			}
+
+			// Civilized (>100 peasants) provinces generate gold tax base.
+			if pop := w.HasItem(loc.ID, ItemPeasant); pop > 100 {
+				var goldGen int
+				if hasCity {
+					goldGen = int(float64(pop) * 0.10)
+				} else {
+					goldGen = int(float64(pop) * 0.05)
+				}
+				if goldGen > 0 {
+					_ = w.AddItem(loc.ID, ItemGold, goldGen)
+				}
+			}
+
+			// Monthly pillage trauma decay.
+			if loc.Subloc != nil && loc.Subloc.Loot > 0 {
+				loc.Subloc.Loot--
+			}
+		}
 	}
 }
 
