@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Michael D Henderson.
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 
 package rhorri
 
@@ -11,7 +11,7 @@ var (
 	version = semver.Version{
 		Major:      0,
 		Minor:      1,
-		Patch:      1,
+		Patch:      2,
 		PreRelease: "alpha",
 	}
 )

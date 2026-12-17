@@ -115,8 +115,12 @@ go test ./...
   If any check fails, fix it or stop and report; never commit or push a failing tree.
 - Keep commits small and focused.
 - In commits and comments, cite the C file and function when behavior is not obvious.
-- Use `Refs #N` for issue references.
-  Put "fix", "close" or "resolve" next to an issue reference only when the commit should close that issue: GitHub reads "not fixed: owner/repo#N" as a closing keyword, even across repositories.
+- **Keep closing keywords away from issue references.**
+  In commit messages, issue comments and issue bodies, never put "fix", "fixed", "fixes", "close", "closes", "closed", "resolve", "resolves" or "resolved" next to an issue reference unless that commit should close the issue.
+  GitHub reads "not fixed: playbymail/olympia-tag#38" as a closing keyword, and that works across repositories: it would close a C bug in another project.
+  - Use `Refs #N` for references, and keep closing keywords for `Closes #N` lines only.
+  - For a C bug the port copies on purpose, write something like "C bug copied as-is (see playbymail/olympia-tag#38)".
+  - Before committing, check the message for these words near a `#`.
 - Create issues with `--assignee @me`.
 - For repeated or multi-step work, build a tool rather than running ad-hoc shell commands.
   See [TOOLING.md](TOOLING.md).
