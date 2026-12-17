@@ -39,6 +39,9 @@ func registerDeathSubsystem(e *sim.Engine) {
 	e.RestoreDeadBody = func(owner, body id.EntityID) bool {
 		return RestoreDeadBody(e, owner, body)
 	}
+	e.TrapAttack = func(who id.EntityID, attacks, chance int) {
+		TrapAttack(e, who, attacks, chance)
+	}
 	e.SinkShip = func(shipID id.EntityID) {
 		SinkShip(e, shipID)
 	}

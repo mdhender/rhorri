@@ -465,9 +465,8 @@ func cmdHarvestFinish(ctx *Context) (bool, bool) {
 	// Check daily probability for probabilistic resources (olympia/produce.c:719).
 	if rule.chance > 0 {
 		chance := rule.chance
-		if ctx.World.GetEffect(where, model.EffectImproveProduction, int(itemID)) > 0 ||
-			ctx.World.GetEffect(where, model.EffectImproveProduction, 0) > 0 {
-			chance += chance / 2
+		if pct := improvedProduction(ctx.World, where, itemID); pct > 0 {
+			chance += chance * pct / 100
 			if chance > 100 {
 				chance = 100
 			}
@@ -511,14 +510,13 @@ func cmdHarvestFinish(ctx *Context) (bool, bool) {
 		_ = ctx.World.AddItem(ctx.Who, itemID, taken)
 		got += taken
 
-		// EffectImproveProduction grants +50% bonus without draining location stockpile (olympia/produce.c:748).
-		if ctx.World.GetEffect(where, model.EffectImproveProduction, int(itemID)) > 0 ||
-			ctx.World.GetEffect(where, model.EffectImproveProduction, 0) > 0 {
+		// EffectImproveProduction grants a bonus without draining location stockpile (olympia/produce.c:748).
+		if pct := improvedProduction(ctx.World, where, itemID); pct > 0 {
 			bonus := 0
 			if taken > 1 {
-				bonus = int(float64(taken)*0.5 + 0.5)
+				bonus = (taken*pct + 50) / 100
 			} else if taken == 1 {
-				if roll, err := ctx.World.System.RNG.Range(1, 100); err == nil && roll > 50 {
+				if roll, err := ctx.World.System.RNG.Range(1, 100); err == nil && roll > 100-pct {
 					bonus = 1
 				}
 			}
@@ -549,4 +547,27 @@ func emitHarvestSummary(ctx *Context, rule *harvestRule, got int) {
 	ctx.Engine.emit(ctx.Who, model.EventGeneral, "harvest_done",
 		fmt.Sprintf("%s %d %s.", strings.ToUpper(rule.verb[:1])+rule.verb[1:], got, ctx.Engine.itemName(rule.item)),
 		map[string]any{"item": rule.item.Code(), "qty": got})
+}
+
+// ImproveProductionDouble is the EffectImproveProduction data value that
+// doubles production instead of adding half again.
+const ImproveProductionDouble = 100
+
+// improvedProduction returns the percent by which a blessing improves
+// collecting item at where: 50, 100, or 0 when there is none
+// (olympia/produce.c:748).
+//
+// INTENT: olympia/produce.c gives every ef_improve_production 50%; doc/r.texi
+// "Improve Quarrying [2530]" improves stone by 100%, while "Improve Forestry
+// [2332]" and "Draw Crowds [2432]" give 50%. An effect whose data is
+// ImproveProductionDouble doubles production.
+func improvedProduction(w *world.World, where, item id.EntityID) int {
+	d := max(w.GetEffect(where, model.EffectImproveProduction, int(item)), w.GetEffect(where, model.EffectImproveProduction, 0))
+	switch {
+	case d >= ImproveProductionDouble:
+		return 100
+	case d > 0:
+		return 50
+	}
+	return 0
 }

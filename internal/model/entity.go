@@ -417,5 +417,8 @@ type Command struct {
 	Poll          bool           `json:"poll,omitempty"`
 	Priority      int            `json:"priority,omitempty"`
 	Conditional   int            `json:"conditional,omitempty"`
-	SecondWait    bool           `json:"second_wait,omitempty"`
+	// SecondWait is how many more days the unit is held from starting or
+	// finishing an order, after a battle or a detaining prayer
+	// (second_wait in olympia/oly.h).
+	SecondWait int `json:"second_wait,omitempty"`
 }

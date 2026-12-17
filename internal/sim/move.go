@@ -477,11 +477,19 @@ func travelDays(w *world.World, who id.EntityID, ex *world.ExitView, flying bool
 	} else if w.CanRide(who) && days > 1 {
 		days = (days + 1) / 2
 	}
-	if w.GetEffect(who, model.EffectFastMove, 0) > 0 && days > 1 {
-		days--
+	if flying {
+		return days
 	}
-	if w.GetEffect(who, model.EffectSlowMove, 0) > 0 {
-		days++
+	// Find Mountain/Forest Trail halves the trip into the priest's holy
+	// terrain and is used up; Obscure Mountain/Forest Trails doubles the trip
+	// into the province, except for priests of its god
+	// (olympia/move.c:move_exit_land).
+	if w.GetEffect(who, model.EffectFastMove, 0) > 0 && w.IsHolyTerrain(who, ex.Destination) {
+		days -= days / 2
+		w.DeleteAllEffects(who, model.EffectFastMove, 0)
+	}
+	if w.GetEffect(ex.Destination, model.EffectSlowMove, 0) > 0 && !w.IsHolyTerrain(who, ex.Destination) {
+		days += days
 	}
 	return days
 }
@@ -524,6 +532,7 @@ func completeCharMove(ctx *Context, from, dest id.EntityID, flying bool) {
 	ctx.Engine.emit(ctx.Who, model.EventMove, "move_arrive",
 		fmt.Sprintf("Arrived at %s.", dest),
 		map[string]any{"from": from.Code(), "to": dest.Code()})
+	ctx.Engine.checkArrivalEffects(ctx.Who, dest, flying)
 }
 
 func queueRemainingHops(ctx *Context, flying bool) {
@@ -676,6 +685,7 @@ func cmdSailFinish(ctx *Context) (bool, bool) {
 	ctx.Engine.emit(ctx.Who, model.EventMove, "sail_arrive",
 		fmt.Sprintf("%s arrived at %s.", shipID, dest),
 		map[string]any{"ship": shipID.Code(), "from": from.Code(), "to": dest.Code()})
+	ctx.Engine.checkArrivalEffects(shipID, dest, false)
 
 	if len(ctx.Args) > 1 {
 		if pl := w.Player(ctx.Who); pl != id.Zero {

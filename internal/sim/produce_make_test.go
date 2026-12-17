@@ -166,3 +166,21 @@ func TestCraftingWeaponsWagonsAndImproveMake(t *testing.T) {
 		t.Fatalf("remaining riding horses = %d, want 0", got)
 	}
 }
+
+// INTENT: doc/r.texi "Improve Quarrying [2530]" improves stone by 100%;
+// olympia/produce.c gives every improve-production blessing 50%. A blessing
+// with ImproveProductionDouble doubles the day's stone.
+func TestImproveProductionDouble(t *testing.T) {
+	sc := NewScenario(t, 34, 44)
+	mtn := sc.AddProvince(10000, model.SubMountain, "Quarryhill")
+	_ = sc.World.AddEffect(mtn.ID, model.Effect{Type: model.EffectImproveProduction, Subtype: int(sim.ItemStone),
+		Days: 30, Data: sim.ImproveProductionDouble})
+	pl := sc.AddPlayer(500, "Guild", 10)
+	q := sc.AddNoble(5000, pl.ID, mtn.ID, "Quarrier")
+	sc.Teach(q.ID, sim.SkillQuarryStone).Give(q.ID, sim.ItemWorker, 4).Give(q.ID, sim.ItemGold, 200)
+	sc.SubmitOrders(fmt.Sprintf("begin %s\nunit %s\nquarry 0 1\nend\n", pl.ID, q.ID))
+	sc.RunTurn()
+	if got := sc.World.HasItem(q.ID, sim.ItemStone); got != 8 {
+		t.Fatalf("stone with doubled production = %d, want 8", got)
+	}
+}

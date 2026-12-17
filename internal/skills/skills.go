@@ -201,6 +201,7 @@ func Register(e *sim.Engine) {
 	e.OnPostMonth(resetMonthlyStudy)
 	e.OnPostMonth(monthlyMagicHook)
 	e.OnPostMonth(monthlyPiety)
+	e.OnPostMonth(loseElves)
 	registerEffectTickers(e)
 }
 

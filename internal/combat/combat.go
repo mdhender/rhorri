@@ -864,7 +864,7 @@ func (bc *BattleContext) setSecondWaits(side []*Fighter, alreadyWaiting id.Entit
 				if ent.Command == nil {
 					ent.Command = &model.Command{State: sim.StateDone}
 				}
-				ent.Command.SecondWait = true
+				ent.Command.SecondWait = max(ent.Command.SecondWait, 1)
 			}
 		}
 	}

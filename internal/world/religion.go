@@ -108,3 +108,37 @@ func (w *World) TempleReligion(where id.EntityID) id.EntityID {
 	}
 	return id.Zero
 }
+
+// IsHolyTerrain reports whether where is holy to who's god: hidden places
+// for Domingo, provinces beside the sea for Eres, and otherwise a province,
+// enclosing location, or location of the god's terrain
+// (olympia/relig.c:is_holy_terrain).
+func (w *World) IsHolyTerrain(who, where id.EntityID) bool {
+	const domingo = id.EntityID(2700)
+	religion := w.PriestOf(who)
+	def := w.SkillDef(religion)
+	if def == nil || def.Religion == nil {
+		return false
+	}
+	rel := def.Religion
+	subkind := func(eid id.EntityID) model.Subkind {
+		if e, ok := w.Get(eid); ok {
+			return e.Subkind
+		}
+		return model.SubNone
+	}
+	if religion == domingo {
+		e, ok := w.Get(where)
+		return ok && e.Loc != nil && e.Loc.Hidden
+	}
+	prov := w.Province(where)
+	if rel.Terrain == model.SubOcean {
+		pe, ok := w.Get(prov)
+		return ok && pe.Loc != nil && pe.Loc.DistFromSea == 1
+	}
+	parent := id.Zero
+	if ent, ok := w.Get(where); ok {
+		parent = ent.Where
+	}
+	return rel.Terrain == subkind(prov) || rel.Terrain == subkind(parent) || rel.Terrain == subkind(where)
+}

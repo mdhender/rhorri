@@ -83,6 +83,9 @@ type Engine struct {
 	RestoreDeadBody   func(owner, body id.EntityID) bool
 	SinkShip          func(shipID id.EntityID)
 	BuildingCollapses func(bldgID id.EntityID)
+	// TrapAttack makes up to attacks attacks on who's stack, each killing a
+	// man or wounding a noble with chance percent (olympia/combat.c:do_trap_attack).
+	TrapAttack func(who id.EntityID, attacks, chance int)
 
 	mineCollapseDay int
 }
@@ -422,7 +425,7 @@ func (e *Engine) isReadyToStart(ch *model.Entity) bool {
 	if ch.Command.State != StateLoad {
 		return false
 	}
-	if ch.Char.Prisoner || ch.Char.Moving > 0 || ch.Command.SecondWait {
+	if ch.Char.Prisoner || ch.Char.Moving > 0 || ch.Command.SecondWait > 0 {
 		return false
 	}
 	return true
@@ -445,6 +448,7 @@ func (e *Engine) execStart(ent *model.Entity) {
 		Args:   slices.Clone(cmd.Args),
 	}
 
+	e.reportUrchinSpies(ent)
 	waitDays, succeeded := spec.Start(ctx)
 	if !succeeded {
 		e.finishAndReset(ent, false)
@@ -468,7 +472,7 @@ func (e *Engine) eveningPhase() {
 	// teacher at priority 4 finishes after students at priority 3).
 	var running []*model.Entity
 	for _, ch := range e.World.ByKind(model.KindChar) {
-		if ch.Command != nil && ch.Command.State == StateRun && !ch.Command.SecondWait {
+		if ch.Command != nil && ch.Command.State == StateRun && ch.Command.SecondWait == 0 {
 			running = append(running, ch)
 		}
 	}
@@ -478,7 +482,7 @@ func (e *Engine) eveningPhase() {
 
 	for _, ch := range running {
 		cmd := ch.Command
-		if cmd == nil || cmd.State != StateRun || cmd.SecondWait {
+		if cmd == nil || cmd.State != StateRun || cmd.SecondWait > 0 {
 			continue
 		}
 		if cmd.Line == "wait" {
@@ -538,10 +542,17 @@ func (e *Engine) checkAllWaits() {
 	}
 }
 
+// clearSecondWaits counts down each unit's days held from its orders
+// (olympia/combat.c:clear_second_waits).
+//
+// INTENT: olympia/combat.c:clear_second_waits counts down only units held by
+// a battle, so a unit detained by Enchant City Guards [2430] or Mesmerize
+// Crowd [2632] (olympia/relig.c) is never released; doc/r.texi says they are
+// held for 7 days. Every unit counts down.
 func (e *Engine) clearSecondWaits() {
 	for _, ch := range e.World.ByKind(model.KindChar) {
-		if ch.Command != nil {
-			ch.Command.SecondWait = false
+		if ch.Command != nil && ch.Command.SecondWait > 0 {
+			ch.Command.SecondWait--
 		}
 	}
 }

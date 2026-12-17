@@ -263,6 +263,13 @@ func cmdRecruitFinish(ctx *Context) (bool, bool) {
 	if prov.Loc.Recruited < 10 {
 		prov.Loc.Recruited++
 		_ = ctx.World.AddItem(ctx.Who, ItemPeasant, 1)
+		// Draw Crowds [2432] brings half again as many recruits
+		// (olympia/produce.c:748, relig.c:d_draw_crowds).
+		if pct := improvedProduction(ctx.World, ctx.World.Subloc(ctx.Who), ItemPeasant); pct > 0 {
+			if roll, err := ctx.World.System.RNG.Range(1, 100); err == nil && roll <= pct {
+				_ = ctx.World.AddItem(ctx.Who, ItemPeasant, 1)
+			}
+		}
 	}
 	if ctx.Cmd.DaysExecuting >= ctx.Cmd.Wait || prov.Loc.Recruited >= 10 {
 		ctx.Engine.emit(ctx.Who, model.EventGeneral, "recruit",

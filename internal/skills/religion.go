@@ -122,30 +122,10 @@ func subkindOf(e *sim.Engine, eid id.EntityID) model.Subkind {
 	return model.SubNone
 }
 
-// isHolyTerrain reports whether where is holy to who's god: hidden places
-// for Domingo, provinces beside the sea for Eres, and otherwise a province,
-// enclosing location, or location of the god's terrain
+// isHolyTerrain reports whether where is holy to who's god
 // (olympia/relig.c:is_holy_terrain).
 func isHolyTerrain(e *sim.Engine, who, where id.EntityID) bool {
-	w := e.World
-	religion := priestOf(e, who)
-	rel := religionDef(e, religion)
-	if rel == nil {
-		return false
-	}
-	if religion == SkillDomingo {
-		return locHidden(e, where)
-	}
-	prov := w.Province(where)
-	if rel.Terrain == model.SubOcean {
-		pe, ok := w.Get(prov)
-		return ok && pe.Loc != nil && pe.Loc.DistFromSea == 1
-	}
-	parent := id.Zero
-	if ent, ok := w.Get(where); ok {
-		parent = ent.Where
-	}
-	return rel.Terrain == subkindOf(e, prov) || rel.Terrain == subkindOf(e, parent) || rel.Terrain == subkindOf(e, where)
+	return e.World.IsHolyTerrain(who, where)
 }
 
 // checkReligionUse applies the gates every prayer passes before it starts
