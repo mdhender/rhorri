@@ -8,9 +8,11 @@ import (
 	"testing"
 
 	"rhorri/internal/combat"
+	"rhorri/internal/id"
 	"rhorri/internal/model"
 	"rhorri/internal/sim"
 	"rhorri/internal/sim/simtest"
+	"rhorri/internal/world"
 )
 
 func TestAutoAttackViaHostileAttitude(t *testing.T) {
@@ -165,5 +167,117 @@ func TestContestedRaze(t *testing.T) {
 
 	if _, exists := sc.World.Get(tower.ID); exists {
 		t.Fatalf("expected tower %s to be destroyed after winning contested raze", tower.ID)
+	}
+}
+
+// tiedLair sets up a noble and a lair monster tied to an artifact that a
+// second monster holds (olympia/quest.c:seed_subloc_with_monster, #51).
+// When armed, the noble holds the artifact instead.
+func tiedLair(t *testing.T, seed uint64, armed bool) (*simtest.Scenario, *model.Entity, *model.Entity, id.EntityID) {
+	t.Helper()
+	sc := simtest.New(t, seed, seed+1, combat.Register)
+	w := sc.World
+	prov := sc.AddProvince(10000, model.SubForest, "Wood")
+	cave := sc.AddSubloc(20000, model.SubCave, "Cave", prov.ID)
+	pl := sc.AddPlayer(500, "Hero", 10)
+	noble := sc.AddNoble(5000, pl.ID, cave.ID, "Hero")
+	sc.Give(noble.ID, sim.ItemGold, 500)
+	sc.Give(noble.ID, combat.ItemKnight, 20)
+	monster, err := w.CreateMonsterStack(287, 2, cave.ID) // two orcs
+	if err != nil {
+		t.Fatal(err)
+	}
+	monster.Char.NPCProg = world.ProgSublocMonster
+	holder := id.EntityID(0)
+	if armed {
+		holder = noble.ID
+	} else {
+		other, err := w.CreateMonsterStack(287, 2, prov.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		holder = other.ID
+	}
+	art, err := w.CreateSpecificArtifact(holder, model.ArtCombat, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	monster.Misc = &model.Misc{OnlyVulnerable: art.ID}
+	return sc, noble, monster, art.ID
+}
+
+func sawEvent(w *world.World, code string, actor, target id.EntityID) bool {
+	for _, ev := range w.Events {
+		if ev.Code == code && ev.Actor == actor && (target == id.Zero || ev.Target == target) {
+			return true
+		}
+	}
+	return false
+}
+
+// A lair monster tied to an artifact turns away an attacker who does not
+// hold it, as a tie with no battle, and wins no prisoners
+// (olympia/combat.c:fail_defeat_check, cannot_take_prisoners).
+func TestAttackArtifactTiedMonster(t *testing.T) {
+	sc, noble, monster, _ := tiedLair(t, 901, false)
+	w := sc.World
+	orcs := w.HasItem(monster.ID, 287)
+	if got := combat.RegularCombat(sc.Engine, noble.ID, monster.ID, true, noble.ID); got != combat.OutcomeTie {
+		t.Fatalf("unarmed attack outcome = %v, want tie", got)
+	}
+	if !sawEvent(w, "combat_need_artifact", noble.ID, id.Zero) || sawEvent(w, "combat_start", noble.ID, id.Zero) {
+		t.Fatalf("unarmed attack: want combat_need_artifact and no battle")
+	}
+	if w.HasItem(monster.ID, 287) != orcs || w.HasItem(noble.ID, combat.ItemKnight) != 20 {
+		t.Fatalf("unarmed attack changed the stacks")
+	}
+
+	sc, noble, monster, _ = tiedLair(t, 901, true)
+	w = sc.World
+	if got := combat.RegularCombat(sc.Engine, noble.ID, monster.ID, true, noble.ID); got != combat.OutcomeAttackerWon {
+		t.Fatalf("armed attack outcome = %v, want attacker won", got)
+	}
+	if sawEvent(w, "combat_need_artifact", noble.ID, id.Zero) {
+		t.Fatalf("armed attack was turned away")
+	}
+}
+
+// A hostile noble does not auto-attack a monster tied to an artifact he
+// lacks, and does once he holds it (olympia/combat.c:check_auto_attack_sup).
+func TestAutoAttackSkipsArtifactTiedMonster(t *testing.T) {
+	for _, armed := range []bool{false, true} {
+		sc, noble, monster, _ := tiedLair(t, 903, armed)
+		sc.SubmitOrders(fmt.Sprintf("begin %s\nunit %s\nhostile %s\nend\n", sc.World.Player(noble.ID), noble.ID, monster.ID))
+		sc.RunTurn()
+		if got := sawEvent(sc.World, "auto_attack", noble.ID, monster.ID); got != armed {
+			t.Fatalf("armed=%v: auto_attack = %v", armed, got)
+		}
+	}
+}
+
+// A monster tied to an artifact kills the nobles it beats instead of taking
+// them prisoner; an untied one takes some prisoner
+// (olympia/combat.c:cannot_take_prisoners).
+func TestArtifactTiedMonsterTakesNoPrisoners(t *testing.T) {
+	taken := map[bool]int{}
+	for _, tied := range []bool{false, true} {
+		for seed := uint64(910); seed < 930; seed++ {
+			sc, noble, monster, _ := tiedLair(t, seed, false)
+			w := sc.World
+			if !tied {
+				monster.Misc = nil
+			}
+			sc.Give(monster.ID, 287, 200)
+			_ = w.SubItem(noble.ID, combat.ItemKnight, 20)
+			if got := combat.RegularCombat(sc.Engine, monster.ID, noble.ID, true, monster.ID); got != combat.OutcomeAttackerWon {
+				t.Fatalf("seed %d tied=%v: outcome %v", seed, tied, got)
+			}
+			if w.HasPrisoner(monster.ID, noble.ID) {
+				taken[tied]++
+			}
+		}
+	}
+	if taken[true] != 0 || taken[false] == 0 {
+		t.Fatalf("prisoners taken: tied %d, untied %d", taken[true], taken[false])
 	}
 }

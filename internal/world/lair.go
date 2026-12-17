@@ -260,13 +260,10 @@ func (w *World) newLairMonster(where id.EntityID) (*model.Entity, error) {
 
 // SeedSublocWithMonster puts a treasure-bearing monster in where and closes
 // its border; when limit is set, a third of the time it also narrows the
-// entrance to 2-8 (olympia/quest.c:seed_subloc_with_monster).
-//
-// SIMPLIFIED: seed_subloc_with_monster, one time in six, makes the monster
-// vulnerable only to an artifact held by another lair monster, but
-// free_artifact looks only for old-style artifacts (sub_artifact), which
-// TAG never makes, and combat does not check only_vulnerable; left out
-// until #51 is answered.
+// entrance to 2-8 (olympia/quest.c:seed_subloc_with_monster). When
+// System.LairArtifactQuests is set, one time in six the monster can be
+// defeated only by someone holding an artifact another lair monster in the
+// region carries.
 func (w *World) SeedSublocWithMonster(where id.EntityID, limit bool, usable func(id.EntityID) bool) (*model.Entity, error) {
 	monster, err := w.newLairMonster(where)
 	if err != nil {
@@ -274,6 +271,16 @@ func (w *World) SeedSublocWithMonster(where id.EntityID, limit bool, usable func
 	}
 	if _, err := w.GenerateTreasure(monster.ID, 1, usable); err != nil {
 		return nil, err
+	}
+	// The roll is skipped when the option is off, so TAG games keep the
+	// random stream they had before the option existed.
+	if w.System.LairArtifactQuests && w.rnd(1, 6) == 1 {
+		if art := w.freeArtifact(monster.ID); art != id.Zero {
+			if monster.Misc == nil {
+				monster.Misc = &model.Misc{}
+			}
+			monster.Misc.OnlyVulnerable = art
+		}
 	}
 	loc, _ := w.Get(where)
 	if loc.Subloc == nil {
@@ -287,6 +294,51 @@ func (w *World) SeedSublocWithMonster(where id.EntityID, limit bool, usable func
 		loc.Subloc.EntranceSize = w.rnd(1, 4) + w.rnd(1, 4)
 	}
 	return monster, nil
+}
+
+// OnlyDefeatable returns the artifact that alone lets a unit defeat who, or
+// id.Zero if who can be defeated normally (only_defeatable in olympia/oly.h).
+func (w *World) OnlyDefeatable(who id.EntityID) id.EntityID {
+	if e, ok := w.Get(who); ok && e.Misc != nil {
+		return e.Misc.OnlyVulnerable
+	}
+	return id.Zero
+}
+
+// freeArtifact picks a random magic artifact held by a lair monster other
+// than monster in monster's region, skipping monsters that are themselves
+// defeatable only by an artifact, or returns id.Zero
+// (olympia/quest.c:free_artifact).
+//
+// INTENT: free_artifact searches only sub_artifact items, which TAG never
+// makes, so it always returns 0. olympia/artifacts.c:artifact_fixer swaps
+// every sub_artifact for a new-style artifact and calls fix_quests to move
+// each monster's only_vulnerable to it, so sub_magic_artifact is meant
+// (owner's ruling on #51, behind System.LairArtifactQuests).
+func (w *World) freeArtifact(monster id.EntityID) id.EntityID {
+	reg := w.Region(monster)
+	var found []id.EntityID
+	for _, art := range w.BySubkind(model.SubMagicArtifact) {
+		if art.Kind != model.KindItem || art.Item == nil {
+			continue
+		}
+		owner := art.Item.WhoHas
+		if owner == id.Zero || owner == monster || w.Region(owner) != reg {
+			continue
+		}
+		oe, ok := w.Get(owner)
+		if !ok || oe.Char == nil || !w.IsNPC(owner) || oe.Char.NPCProg != ProgSublocMonster {
+			continue
+		}
+		if w.OnlyDefeatable(owner) != id.Zero {
+			continue
+		}
+		found = append(found, art.ID)
+	}
+	if len(found) == 0 {
+		return id.Zero
+	}
+	return found[w.rnd(0, len(found)-1)]
 }
 
 // lairSite reports whether where is a sublocation that can hold a lair

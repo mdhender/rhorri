@@ -524,6 +524,20 @@ func RegularCombat(e *sim.Engine, attacker, target id.EntityID, seizeSlot bool, 
 	bc.readyFightList(sideB)
 	bc.setSecondWaits(sideA, alreadyWaiting)
 
+	// A defender tied to an artifact turns away anyone not holding it
+	// (olympia/combat.c:fail_defeat_check).
+	//
+	// INTENT: fail_defeat_check tests has_item(a, n), where a is a castle
+	// when its owner attacks from inside, so the owner's artifact never
+	// counts; its message, "Only one who possesses ... can defeat ...",
+	// means the leading noble.
+	if n := w.OnlyDefeatable(leadChar(sideB)); n != id.Zero && w.HasItem(leadChar(sideA), n) == 0 {
+		e.Emit(leadChar(sideA), model.EventCombat, "combat_need_artifact",
+			fmt.Sprintf("Only one who possesses %s can defeat %s.", entityName(w, n), entityName(w, leadChar(sideB))),
+			map[string]any{"artifact": n.Code(), "defender": leadChar(sideB).Code()})
+		return OutcomeTie
+	}
+
 	if seizeSlot {
 		if pos := leadCharPos(sideA); pos >= 0 {
 			sideA[pos].SeizeSlot = true

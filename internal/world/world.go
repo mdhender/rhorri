@@ -51,6 +51,12 @@ type SystemConfig struct {
 	// it kills its maker. Off, an auraculum is destroyed like any artifact
 	// (olympia/art.c:d_destroy_art).
 	AuraculumBound bool `json:"auraculum_bound,omitempty"`
+	// LairArtifactQuests lets a new lair monster, one time in six, be
+	// defeatable only by a magic artifact another lair monster in its
+	// region holds (olympia/quest.c:seed_subloc_with_monster). Off, no
+	// monster is tied to an artifact, as in TAG, whose free_artifact never
+	// finds one.
+	LairArtifactQuests bool `json:"lair_artifact_quests,omitempty"`
 	// OpenEnded games have no winner, so nation win conditions are not
 	// checked (options.open_ended in olympia/oly.h).
 	OpenEnded bool `json:"open_ended,omitempty"`

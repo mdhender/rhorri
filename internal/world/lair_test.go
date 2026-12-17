@@ -252,3 +252,155 @@ func TestReseedMonsterSublocs(t *testing.T) {
 	lairCheck(t, w)
 	lairCheck(t, w2)
 }
+
+// lairWithArtifact makes a lair monster in where holding a combat artifact.
+func lairWithArtifact(t *testing.T, w *world.World, where id.EntityID) (*model.Entity, id.EntityID) {
+	t.Helper()
+	m, err := w.CreateMonsterStack(287, 2, where)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Char.NPCProg = world.ProgSublocMonster
+	art, err := w.CreateSpecificArtifact(m.ID, model.ArtCombat, usableAll)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m, art.ID
+}
+
+// With System.LairArtifactQuests off, no lair monster is tied to an
+// artifact, as in TAG, where olympia/quest.c:free_artifact looks only for
+// sub_artifact items and never finds one.
+func TestSeedSublocArtifactQuestsOff(t *testing.T) {
+	sc := simtest.New(t, 61, 62)
+	w := sc.World
+	prov := sc.AddProvince(10000, model.SubForest, "Wood")
+	lairWithArtifact(t, w, prov.ID)
+	for i := range 60 {
+		cave := sc.AddSubloc(id.EntityID(20000+i), model.SubCave, "Cave", prov.ID)
+		m, err := w.SeedSublocWithMonster(cave.ID, true, usableAll)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := w.OnlyDefeatable(m.ID); got != id.Zero {
+			t.Fatalf("monster %s tied to %s with the option off", m.ID, got)
+		}
+	}
+	lairCheck(t, w)
+}
+
+// With System.LairArtifactQuests on, about one new lair monster in six is
+// tied to a magic artifact that another, untied lair monster in its region
+// holds (INTENT: olympia/quest.c:free_artifact searches sub_artifact, but
+// olympia/artifacts.c:artifact_fixer and fix_quests move the ties to
+// new-style artifacts; owner's ruling on #51). The rest fail the roll.
+func TestSeedSublocArtifactQuestsOn(t *testing.T) {
+	sc := simtest.New(t, 63, 64)
+	w := sc.World
+	w.System.LairArtifactQuests = true
+	prov := sc.AddProvince(10000, model.SubForest, "Wood")
+	lairWithArtifact(t, w, prov.ID)
+	tied := 0
+	const n = 120
+	for i := range n {
+		cave := sc.AddSubloc(id.EntityID(20000+i), model.SubCave, "Cave", prov.ID)
+		m, err := w.SeedSublocWithMonster(cave.ID, true, usableAll)
+		if err != nil {
+			t.Fatal(err)
+		}
+		art := w.OnlyDefeatable(m.ID)
+		if art == id.Zero {
+			continue
+		}
+		tied++
+		ae, ok := w.Get(art)
+		if !ok || ae.Subkind != model.SubMagicArtifact {
+			t.Fatalf("monster %s tied to %s, not a magic artifact", m.ID, art)
+		}
+		holder, _ := w.Get(ae.Item.WhoHas)
+		if holder.ID == m.ID || holder.Char.NPCProg != world.ProgSublocMonster ||
+			w.Region(holder.ID) != w.Region(m.ID) || w.OnlyDefeatable(holder.ID) != id.Zero {
+			t.Fatalf("monster %s tied to %s held by %s, not another untied lair monster in its region",
+				m.ID, art, holder.ID)
+		}
+	}
+	if tied < n/12 || tied > n/3 {
+		t.Fatalf("%d of %d monsters tied, want about one in six", tied, n)
+	}
+	lairCheck(t, w)
+}
+
+// A new lair monster is never tied to its own artifacts, nor to one held by
+// a lair monster in another region, a lair monster already tied, a wild
+// (non-lair) monster, or a noble; once an untied lair monster in the region
+// holds one, ties to it appear (olympia/quest.c:free_artifact).
+func TestSeedSublocArtifactQuestsNoEligibleArtifact(t *testing.T) {
+	sc := simtest.New(t, 65, 66)
+	w := sc.World
+	w.System.LairArtifactQuests = true
+	prov := sc.AddProvince(10000, model.SubForest, "Wood")
+
+	far := &model.Entity{ID: 1002, Kind: model.KindLoc, Subkind: model.SubRegion, Name: "Far", Loc: &model.Location{}}
+	_ = w.Add(far)
+	farProv := &model.Entity{ID: 10100, Kind: model.KindLoc, Subkind: model.SubForest, Name: "Far wood", Loc: &model.Location{}}
+	_ = w.Add(farProv)
+	_ = w.SetWhere(farProv.ID, far.ID)
+	lairWithArtifact(t, w, farProv.ID)
+
+	tiedLair, _ := lairWithArtifact(t, w, prov.ID)
+	_, farArt := lairWithArtifact(t, w, farProv.ID)
+	tiedLair.Misc = &model.Misc{OnlyVulnerable: farArt}
+
+	wild, err := w.CreateMonsterStack(287, 2, prov.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.CreateSpecificArtifact(wild.ID, model.ArtCombat, usableAll); err != nil {
+		t.Fatal(err)
+	}
+	pl := sc.AddPlayer(500, "P", 0)
+	noble := sc.AddNoble(5000, pl.ID, prov.ID, "Holder")
+	if _, err := w.CreateSpecificArtifact(noble.ID, model.ArtCombat, usableAll); err != nil {
+		t.Fatal(err)
+	}
+
+	// seed adds a lair and removes the artifacts it was given, so they
+	// never become eligible for the next one.
+	next := id.EntityID(20000)
+	seed := func() id.EntityID {
+		t.Helper()
+		cave := sc.AddSubloc(next, model.SubCave, "Cave", prov.ID)
+		next++
+		m, err := w.SeedSublocWithMonster(cave.ID, false, usableAll)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range slices.Clone(m.Items) {
+			if ie, ok := w.Get(it.Item); ok && ie.Subkind == model.SubMagicArtifact {
+				w.DestroyUniqueItem(m.ID, it.Item)
+			}
+		}
+		return w.OnlyDefeatable(m.ID)
+	}
+	for range 60 {
+		if art := seed(); art != id.Zero {
+			t.Fatalf("monster tied to ineligible artifact %s", art)
+		}
+	}
+
+	_, want := lairWithArtifact(t, w, prov.ID)
+	tied := 0
+	for range 60 {
+		switch art := seed(); art {
+		case id.Zero:
+		case want:
+			tied++
+		default:
+			t.Fatalf("monster tied to %s, want %s", art, want)
+		}
+	}
+	if tied == 0 {
+		t.Fatalf("no monster tied once an eligible artifact was in the region")
+	}
+	lairCheck(t, w)
+}

@@ -25,6 +25,9 @@ func totalNonDamage(side []*Fighter) int {
 }
 
 func cannotTakePrisoners(w *world.World, who id.EntityID) bool {
+	if w.OnlyDefeatable(who) != id.Zero {
+		return true
+	}
 	if ent, ok := w.Get(who); ok && ent.Subkind == model.SubGarrison {
 		return true
 	}
@@ -314,6 +317,9 @@ func checkAutoAttackUnit(e *sim.Engine, who id.EntityID) {
 			}
 			target = w.StackLeader(cand)
 			if target == w.StackLeader(who) {
+				continue
+			}
+			if n := w.OnlyDefeatable(target); n != id.Zero && w.HasItem(who, n) == 0 {
 				continue
 			}
 		} else if w.IsLocOrShip(cand) {
