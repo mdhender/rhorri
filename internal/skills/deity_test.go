@@ -363,4 +363,3 @@ func TestConcealWildernessLocation(t *testing.T) {
 	}
 	one(t, sc, refused.ID, "conceal_civilized")
 }
-

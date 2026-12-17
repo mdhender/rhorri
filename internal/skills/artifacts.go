@@ -356,6 +356,8 @@ func artifactDescription(e *sim.Engine, a *model.Artifact) string {
 		return fmt.Sprintf("Restore Life, %d charges.", a.Uses)
 	case model.ArtTeleport:
 		return fmt.Sprintf("Teleport, %d weight, %d charges.", a.Param1, a.Uses)
+	case model.ArtAuraculum:
+		return fmt.Sprintf("Auraculum belonging to %s, +%d aura.", name(a.Param1), a.Param2)
 	case model.ArtOrb:
 		return fmt.Sprintf("Orb of Scrying, %d charges.", a.Uses)
 	case model.ArtCrown:

@@ -155,8 +155,21 @@ var useTable = map[id.EntityID]useEntry{
 	// Gatecraft [3000]
 	3037: {start: startWriteSpell, finish: finishWriteSpell},
 	3039: {start: startUseCombatSpell},
-	// Artifact construction [3100]
+	// Artifact construction [3100] (olympia/art.c)
+	3101: {start: startDetectArts, finish: finishDetectArts},
+	3102: {start: startCharSpell("reveal_arts_start", "Will attempt to reveal the artifacts of %s."), finish: finishRevealArts},
+	3103: {start: startDestroyArt, finish: finishDestroyArt},
+	3104: {start: startDeepIdentify},
+	3130: {start: startForgeAura, finish: finishForgeAura},
+	// 3131 Mutate Artifact is added in artcraft.go's init.
+	3132: {start: startCharSpell("conceal_arts_start", "Will attempt to conceal the artifacts of %s."), finish: finishConcealArts},
+	3133: {start: startObscure("You must possess an artifact to obscure it."), finish: finishObscureArt},
+	3134: {start: startForgeArt, finish: finishForgeArt},
+	3135: {start: startForgeArt, finish: finishForgeArt},
+	3136: {start: startForgeArt, finish: finishForgeArt},
+	3137: {start: startObscure("You must possess an artifact to remove an obscurity."), finish: finishUnobscureArt},
 	3138: {start: startWriteSpell, finish: finishWriteSpell},
+	3139: {start: startForgePalantir, finish: finishForgePalantir},
 	// Necromancy [3200]
 	3201: {start: useImplicit}, // summon ghost warriors
 	3202: bridge("collect", "31"),
