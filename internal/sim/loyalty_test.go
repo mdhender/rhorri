@@ -312,3 +312,28 @@ end
 func loyalString(n *model.Entity) string {
 	return fmt.Sprintf("%s-%d", n.Char.LoyaltyKind, n.Char.LoyaltyRate)
 }
+
+// TestHonorRefusesNegativeAmount: HONOR with a negative amount crashes the C
+// (olympia/swear.c:v_honor checks only for 0, then u.c:sub_item asserts
+// qty >= 0); it is refused like HONOR 0 and leaves gold and loyalty alone.
+func TestHonorRefusesNegativeAmount(t *testing.T) {
+	run := func(orders string) *loyaltyWorld {
+		lw := buildLoyaltyScenario(t)
+		if orders != "" {
+			lw.sc.SubmitOrders(fmt.Sprintf("begin %s\nunit %s\n%s\nend\n", lw.alpha.ID, lw.vassal.ID, orders))
+		}
+		lw.sc.RunTurn()
+		if diags := world.Check(lw.sc.World); len(diags) > 0 {
+			t.Fatalf("world.Check: %v", diags)
+		}
+		return lw
+	}
+	got, idle := run("honor -5"), run("")
+	loyaltyEvent(t, got.sc.World, got.vassal.ID, "honor_no_amount")
+	if g, w := got.sc.World.HasItem(got.vassal.ID, sim.ItemGold), idle.sc.World.HasItem(idle.vassal.ID, sim.ItemGold); g != w {
+		t.Fatalf("Vassal gold = %d, want %d as without the order", g, w)
+	}
+	if g, w := loyalString(got.vassal), loyalString(idle.vassal); g != w {
+		t.Fatalf("Vassal loyalty = %s, want %s as without the order", g, w)
+	}
+}

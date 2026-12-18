@@ -179,6 +179,8 @@ end
 			"1: Wait finished: " + id.EntityID(30000).Bracketed() + " is here."},
 		// Specific instruction only: the city teaches 3401, not 3402.
 		student: {"1: Wait finished: instruction for [3401] is available.", "2: Wait finished: today is day 2."},
+		// INTENT: a malformed WAIT fails instead of "Wait finished: ..."
+		// (olympia/c1.c:v_wait succeeds; eat.c calls it "Bad WAIT").
 		bad: {"1: Must say what condition to wait for.", "1: Unknown condition 'frob'.",
 			"1: Argument missing for 'time'.", "1: Must say what condition to wait for.",
 			"1: Bad number 'x' for 'gold'.", "1: Bad [" + bad.Code() + "] is not on a ship."},

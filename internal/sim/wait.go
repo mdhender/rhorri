@@ -65,6 +65,10 @@ func (e *Engine) checkWait(ctx *Context, conds []orders.WaitCond) (string, error
 				msg = fmt.Sprintf("it is not turn %d.", c.N)
 			}
 		case "unit":
+			// INTENT: olympia/c1.c:check_wait_conditions accepts any valid
+			// box and calls char_here, which for a non-character only
+			// compares where the two boxes are; doc/r.texi "wait" waits
+			// for a unit, so anything else is refused.
 			if ent, ok := w.Get(c.Ref); !ok || ent.Kind != model.KindChar {
 				return "", fmt.Errorf("%s does not exist.", c.Ref.Bracketed())
 			}
@@ -242,6 +246,11 @@ func waitFinish(ctx *Context) (bool, bool) {
 	if err == nil {
 		msg, err = ctx.Engine.checkWait(ctx, conds)
 	}
+	// INTENT: olympia/c1.c:check_wait_conditions returns a parse error as
+	// the reason the wait ended, so v_wait reports "Wait finished: Unknown
+	// condition ..." and succeeds, and a trailing NOT never ends; eat.c
+	// reports the same input as "Bad WAIT", an error. A malformed WAIT
+	// fails here, so a following conditional order sees the failure.
 	if err != nil {
 		ctx.Engine.emit(ctx.Who, model.EventOrder, "wait_error", err.Error(), nil)
 		return true, false

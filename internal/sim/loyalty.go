@@ -33,6 +33,9 @@ func cmdHonor(ctx *Context) (int, bool) {
 	if len(ctx.Args) > 0 {
 		amount, _ = strconv.Atoi(ctx.Args[0])
 	}
+	// INTENT: olympia/swear.c:v_honor refuses only 0, so a negative amount
+	// reaches charge and u.c:sub_item's assert(qty >= 0) and crashes the
+	// turn; a gift must be positive.
 	if amount <= 0 {
 		ctx.Engine.emit(ctx.Who, model.EventOrder, "honor_no_amount", "Must specify an amount of gold to use as a gift.", nil)
 		return 0, false

@@ -179,3 +179,44 @@ func TestEatOrdersWarnsBadWait(t *testing.T) {
 		t.Fatalf("queued %q, want all five WAITs", got)
 	}
 }
+
+// TestEatOrdersTextOfRefusedUnit reads a MESSAGE block as text even when its
+// unit is refused, so a UNIT line inside it does not switch units.
+// INTENT: olympia/eat.c returns before reading the text for a refused unit;
+// #68 says text is never parsed as orders.
+func TestEatOrdersTextOfRefusedUnit(t *testing.T) {
+	w := world.New(1, 2)
+	prov := &model.Entity{ID: 10000, Kind: model.KindLoc, Subkind: model.SubPlain, Loc: &model.Location{}}
+	p1 := &model.Entity{ID: 20001, Kind: model.KindPlayer, Subkind: model.SubPlayerRegular, Player: &model.Player{}}
+	p2 := &model.Entity{ID: 20002, Kind: model.KindPlayer, Subkind: model.SubPlayerRegular, Player: &model.Player{}}
+	_ = w.Add(prov)
+	_ = w.Add(p1)
+	_ = w.Add(p2)
+	mine, err := w.NewChar(model.SubNone, 0, prov.ID, 100, p1.ID, model.LoyOath, 2, "Alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	theirs, err := w.NewChar(model.SubNone, 0, prov.ID, 100, p2.ID, model.LoyOath, 2, "Bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := EatOrders(w, strings.NewReader(strings.Join([]string{
+		"begin " + p1.ID.Code(),
+		"unit " + theirs.ID.Code(),
+		"message 1 " + mine.ID.Code(),
+		"unit " + mine.ID.Code(),
+		"move n",
+		"end",
+	}, "\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := UnitOrders(w, p1.ID, mine.ID); len(got) != 0 {
+		t.Fatalf("Alice's orders %q: the text line switched units", got)
+	}
+	// The UNIT line is text, so nothing warns about it; MOVE N has no unit.
+	if len(res.Warnings) != 3 || !strings.Contains(res.Warnings[0], "does not belong") ||
+		!strings.HasPrefix(res.Warnings[1], "line 3:") || !strings.HasPrefix(res.Warnings[2], "line 5:") {
+		t.Fatalf("warnings = %q", res.Warnings)
+	}
+}

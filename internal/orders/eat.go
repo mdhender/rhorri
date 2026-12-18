@@ -146,9 +146,12 @@ func EatOrders(w *world.World, r io.Reader) (*EatResult, error) {
 					}
 				}
 			}
-			// MESSAGE and POST text follows the order. It is read as text even
-			// when the unit is refused, so a line such as END or UNIT inside it
-			// is never taken as an order (olympia/eat.c:do_eat_command).
+			// MESSAGE and POST text follows the order (olympia/eat.c:
+			// do_eat_command).
+			// INTENT: eat.c returns before reading the text when the unit is
+			// refused, so the text is then read as orders; #68 says text is
+			// never parsed as orders, so it is read as text even then, and a
+			// line such as END or UNIT inside it never acts.
 			n, ok := TextBlockLines(po)
 			if !ok {
 				continue
