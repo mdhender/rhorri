@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"rhorri/internal/combat"
@@ -386,6 +387,57 @@ func TestOrcExecutesPrisonersButNotHostages(t *testing.T) {
 	}
 	if slices.Contains(got, "execute "+hostage.ID.Code()) {
 		t.Fatalf("orc orders %q execute the hostage", got)
+	}
+}
+
+// An orc drops its riding horses but keeps its gold, trade goods, unique
+// items, and fighters, and does nothing else that month; a lair monster
+// keeps its horses as treasure.
+//
+// INTENT: olympia/npc.c:auto_drop's "!subkind(e->item) == sub_trade_good"
+// is always false, so the C never drops anything; its "Drop useless stuff"
+// comment and the owner's ruling on #60 mean to drop these, with lair
+// monsters exempt.
+func TestNPCDropsUselessItems(t *testing.T) {
+	const (
+		itemRidingHorse id.EntityID = 52
+		itemPepper      id.EntityID = 88
+	)
+	sc := simtest.New(t, 51, 52, register)
+	w := sc.World
+	vale := sc.AddProvince(10000, model.SubMountain, "Vale")
+	sc.Give(vale.ID, sim.ItemPeasant, 500) // no stronghold building here
+	orc, err := w.CreateMonsterStack(itemOrc, 20, vale.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc.Give(orc.ID, sim.ItemGold, 40)
+	sc.Give(orc.ID, itemPepper, 3)
+	sc.Give(orc.ID, sim.ItemSoldier, 5)
+	sc.Give(orc.ID, itemRidingHorse, 7)
+	if _, err := w.CreateUniqueItem(orc.ID, model.SubMagicArtifact, "Bone Ring"); err != nil {
+		t.Fatal(err)
+	}
+	sc.Engine.QueueNPCOrders(orc.ID)
+	if got, want := unitOrders(w, orc.ID), []string{"drop " + itemRidingHorse.Code() + " 7", "think"}; !slices.Equal(got, want) {
+		t.Fatalf("orc orders = %q, want %q", got, want)
+	}
+	sc.RunTurn()
+	if n := w.HasItem(orc.ID, itemRidingHorse); n != 0 {
+		t.Fatalf("orc still has %d riding horses", n)
+	}
+
+	prov := sc.AddProvince(10001, model.SubForest, "Woods")
+	cave := sc.AddSubloc(20000, model.SubCave, "Cave", prov.ID)
+	m, err := w.CreateMonsterStack(itemOrc, 1002, cave.ID) // too many to breed
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Char.NPCProg = npc.ProgSublocMonster
+	sc.Give(m.ID, itemRidingHorse, 4)
+	sc.Engine.QueueNPCOrders(m.ID)
+	if got := unitOrders(w, m.ID); slices.ContainsFunc(got, func(o string) bool { return strings.HasPrefix(o, "drop") }) {
+		t.Fatalf("lair monster orders %q drop its treasure", got)
 	}
 }
 

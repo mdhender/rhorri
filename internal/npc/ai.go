@@ -174,12 +174,32 @@ func breedOkay(w *world.World, who id.EntityID) bool {
 	return w.HasItem(who, item) <= itemSplit(w, item)*2
 }
 
-// autoDrop would drop goods who has no use for (olympia/npc.c:auto_drop).
+// autoDrop has who drop everything but gold, trade goods, unique items, and
+// fighters, and reports whether it found anything to drop
+// (olympia/npc.c:auto_drop).
 //
-// SIMPLIFIED: the C test "!subkind(e->item) == sub_trade_good" is always
-// false, so auto_drop never drops anything; whether to fix it waits on #60.
-func autoDrop(*sim.Engine, id.EntityID) bool {
-	return false
+// INTENT: auto_drop tests "!subkind(e->item) == sub_trade_good", which is
+// always false, so the C never drops anything; its comment "Drop useless
+// stuff" and its callers' "get rid of it... We like money, though" mean to
+// drop the rest (owner's ruling on #60).
+func autoDrop(e *sim.Engine, who id.EntityID) bool {
+	w := e.World
+	ent, ok := w.Get(who)
+	if !ok {
+		return false
+	}
+	found := false
+	for _, it := range ent.Items {
+		if it.Qty <= 0 || it.Item == sim.ItemGold || w.ItemSubkind(it.Item) == model.SubTradeGood {
+			continue
+		}
+		if def := w.ItemDef(it.Item); def != nil && (def.WhoHas != id.Zero || def.Attack != 0) {
+			continue
+		}
+		queue(e, who, "drop %s %d", it.Item.Code(), it.Qty)
+		found = true
+	}
+	return found
 }
 
 // executePrisoners has who execute its prisoners, sparing unsworn hostages
@@ -618,9 +638,10 @@ func autoSubloc(e *sim.Engine, who id.EntityID) {
 		(loc.Subloc == nil || loc.Subloc.Control == nil || !loc.Subloc.Control.Closed) {
 		queue(e, who, "border %s close", where.Code())
 	}
-	if autoDrop(e, who) {
-		return
-	}
+	// INTENT: auto_subloc calls auto_drop here, which never dropped
+	// anything in the C; now that it does, lair monsters skip it and keep
+	// the treasure quest.c:generate_one_treasure gives them, as they keep
+	// their prisoners because "they're treasure!" (owner's ruling on #60).
 	if breedOkay(w, who) && rnd(w, 1, 10) < 6 {
 		queue(e, who, "breed")
 		return

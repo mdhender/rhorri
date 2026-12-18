@@ -113,6 +113,19 @@ func (w *World) ItemDef(itemID id.EntityID) *model.Item {
 	return nil
 }
 
+// ItemSubkind returns itemID's subkind from the world or static catalog.
+func (w *World) ItemSubkind(itemID id.EntityID) model.Subkind {
+	if ent, ok := w.Get(itemID); ok && ent.Item != nil {
+		return ent.Subkind
+	}
+	if cat := w.catalog(); cat != nil {
+		if ent := cat.Item(itemID); ent != nil {
+			return ent.Subkind
+		}
+	}
+	return model.SubNone
+}
+
 // ItemName returns the display name for itemID from the world or static catalog.
 func (w *World) ItemName(itemID id.EntityID) string {
 	if ent, ok := w.Get(itemID); ok && ent.Name != "" {
