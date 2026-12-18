@@ -355,6 +355,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 				JumpStart:   jumpStart,
 			}
 
+			if err := w.AddUnformed(pl.ID); err != nil { // add.c:add_unformed_sup
+				return err
+			}
 			noble, err := w.NewChar(model.SubNone, id.Zero, startLoc, 100, pl.ID, model.LoyOath, 2, *apName)
 			if err != nil {
 				return err

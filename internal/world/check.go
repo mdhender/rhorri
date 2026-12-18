@@ -134,6 +134,11 @@ func Check(w *World) []Diagnostic {
 						add(eid, "swear.unit_mismatch", fmt.Sprintf("unit %s does not swear to player %s", unitID, eid))
 					}
 				}
+				for _, uid := range e.Player.Unformed {
+					if u, ok := w.Get(uid); !ok || u.Kind != model.KindUnform {
+						add(eid, "player.bad_unformed", fmt.Sprintf("unformed noble %s is not an unformed entity", uid))
+					}
+				}
 			}
 
 		case model.KindChar:

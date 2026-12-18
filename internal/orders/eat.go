@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"rhorri/internal/id"
@@ -103,11 +104,17 @@ func EatOrders(w *world.World, r io.Reader) (*EatResult, error) {
 				activeUnit = id.Zero
 				continue
 			}
-			// Allow player-level orders (unit <player-id>) or units owned by activePlayer.
+			// Allow player-level orders (unit <player-id>), units owned by
+			// activePlayer, and its unformed nobles, whose orders run once FORM
+			// creates them (olympia/eat.c).
 			if uid != activePlayer && w.Player(uid) != activePlayer {
-				res.Warnings = append(res.Warnings, fmt.Sprintf("line %d: unit %s does not belong to player %s", lineNum, uid, activePlayer))
-				activeUnit = id.Zero
-				continue
+				pe, _ := w.Get(activePlayer)
+				if !slices.Contains(pe.Player.Unformed, uid) {
+					res.Warnings = append(res.Warnings, fmt.Sprintf("line %d: unit %s does not belong to player %s", lineNum, uid, activePlayer))
+					activeUnit = id.Zero
+					continue
+				}
+				res.Warnings = append(res.Warnings, fmt.Sprintf("line %d: note: %s is currently an unformed unit", lineNum, uid))
 			}
 			activeUnit = uid
 			if !seenUnits[uid] {

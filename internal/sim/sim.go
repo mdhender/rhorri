@@ -117,6 +117,7 @@ func New(w *world.World, cat *catalog.Catalog) (*Engine, error) {
 		commands: make(map[string]CommandSpec),
 	}
 	e.registerCoreCommands()
+	e.registerFormCommand()
 	e.registerTradeSubsystem()
 	e.registerProduceSubsystem()
 	e.registerMakeSubsystem()
@@ -752,6 +753,12 @@ func (e *Engine) postMonth() {
 		// Regular factions gain one NP per game year of play (day.c:add_noble_points).
 		if pl.Subkind == model.SubPlayerRegular && pl.Player.NPTurnsLeft(w.System.Clock.Turn) == 0 {
 			pl.Player.NoblePoints++
+		}
+	}
+	// day.c:add_unformed tops up every faction's reserve of noble IDs.
+	for _, pl := range w.ByKind(model.KindPlayer) {
+		if pl.Player != nil {
+			_ = w.AddUnformed(pl.ID)
 		}
 	}
 

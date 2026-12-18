@@ -165,7 +165,9 @@ func TestMeditateTowerAuraculumGolemAndRefusals(t *testing.T) {
 }
 
 func TestAdvMedAndHinderMeditation(t *testing.T) {
-	sc := newCombatSkillScenario(t, 7, 13)
+	// The seed decides the 90% hindrance roll on turn 2; seed 7 drew the
+	// 10% once month-end unformed noble IDs drew from the stream (Refs #64).
+	sc := newCombatSkillScenario(t, 8, 13)
 	prov := sc.AddProvince(10000, model.SubPlain, "Vale")
 	tower1 := sc.AddSubloc(20000, model.SubTower, "East Tower", prov.ID)
 	tower2 := sc.AddSubloc(20001, model.SubTower, "West Tower", prov.ID)

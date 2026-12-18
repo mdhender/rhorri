@@ -47,6 +47,14 @@ func RenderPlayerReport(w *world.World, playerID id.EntityID, turn int) (string,
 		}
 		fmt.Fprintf(&b, "The next NP will be received at the end of turn %d.\n", turn+n)
 	}
+	if u := pe.Player.Unformed; len(u) > 0 {
+		// c1.c:print_unformed
+		codes := make([]string, len(u))
+		for i, uid := range u {
+			codes[i] = uid.Code()
+		}
+		fmt.Fprintf(&b, "The next %s nobles formed will be: %s\n", numberWord(len(u)), strings.Join(codes, " "))
+	}
 	if pe.Player.Nation != id.Zero {
 		if nat, ok := w.Get(pe.Player.Nation); ok {
 			fmt.Fprintf(&b, "Nation: %s %s\n", nat.Name, nat.ID.Bracketed())
@@ -217,4 +225,13 @@ func RenderPlayerReport(w *world.World, playerID id.EntityID, turn int) (string,
 	}
 
 	return b.String(), nil
+}
+
+// numberWord spells out small counts (olympia/u.c:nice_num).
+func numberWord(n int) string {
+	words := []string{"zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"}
+	if n >= 0 && n < len(words) {
+		return words[n]
+	}
+	return fmt.Sprint(n)
 }
