@@ -14,6 +14,7 @@ import (
 	"rhorri/internal/model"
 	"rhorri/internal/orders"
 	"rhorri/internal/sim"
+	"rhorri/internal/skills"
 	"rhorri/internal/world"
 )
 
@@ -49,8 +50,8 @@ func Register(e *sim.Engine) {
 // programs maps each ported NPC program to the function that picks its
 // orders (olympia/npc.c:do_npc_orders).
 //
-// SIMPLIFIED: program 0 (unsworn nobles, lost souls, demon lords, savages,
-// and peasant mobs), bandits, Balrogs, NPC tokens, dumb and smart monsters,
+// SIMPLIFIED: program 0 for unsworn nobles, lost souls, demon lords, and
+// peasant mobs, and bandits, Balrogs, NPC tokens, dumb and smart monsters,
 // and daemons wait for later Phase 7 slices (see PORTING.md). Units running
 // them get no orders.
 var programs = map[int]func(e *sim.Engine, who id.EntityID){
@@ -67,8 +68,12 @@ var programs = map[int]func(e *sim.Engine, who id.EntityID){
 // Faery Hunts (faery_player's PROG_elf units) never think and never patrol;
 // their units are included.
 //
-// SIMPLIFIED: init_savage_attacks and auto_hades wait for the savage and
-// Hades slices of Phase 7.
+// INTENT: queue_npc_orders calls init_savage_attacks first, and its loop
+// over the independent units then flushes the new raiders' orders, so no
+// raid ever happens. Savages come to raid after the other units have their
+// orders. Worlds without an independent player raise no raiders.
+//
+// SIMPLIFIED: auto_hades waits for the Hades slice of Phase 7.
 func queueNPCOrders(e *sim.Engine) {
 	w := e.World
 	for _, pl := range []id.EntityID{w.System.IndepPlayer, w.System.FaeryPlayer} {
@@ -82,6 +87,9 @@ func queueNPCOrders(e *sim.Engine) {
 		for _, who := range slices.Clone(pe.Player.Units) {
 			doNPCOrders(e, who, true, false)
 		}
+	}
+	if w.System.IndepPlayer != id.Zero {
+		initSavageAttacks(e)
 	}
 }
 
@@ -102,6 +110,9 @@ func doNPCOrders(e *sim.Engine, who id.EntityID, flush, queueOrders bool) {
 		return
 	}
 	program, ok := programs[ent.Char.NPCProg]
+	if ent.Char.NPCProg == 0 {
+		program, ok = autoSavage, ent.Subkind == model.SubNI && ent.Char.UnitItem == skills.ItemSavage
+	}
 	if !ok {
 		return
 	}

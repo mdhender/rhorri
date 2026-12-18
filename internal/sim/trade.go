@@ -62,6 +62,7 @@ func (e *Engine) registerTradeSubsystem() {
 	})
 	e.OnPostMonth(func(eng *Engine) {
 		UpdateMarkets(eng.World)
+		UpdateBounties(eng.World)
 		eng.emit(id.Zero, model.EventTrade, "markets_updated", "Monthly city and guild markets updated.", nil)
 	})
 }
@@ -648,6 +649,68 @@ func UpdateMarkets(w *world.World) {
 	}
 }
 
+// bountiesPerCity is how many monster bounties each city posts
+// (olympia/day.c:update_bounties).
+const bountiesPerCity = 3
+
+// UpdateBounties keeps three monster bounties posted in every city outside
+// Faery, Hades, and the Cloudlands: a city buys the parts of monsters,
+// such as rat tails, at their base price. Excess bounties are dropped, and
+// new ones replace those that went unfulfilled long enough to age out of
+// the market (olympia/day.c:update_bounties, add_bounty).
+//
+// INTENT: update_bounties drops only the CONSUME half of an excess bounty
+// and leaves its BUY in the market for good; both halves go.
+func UpdateBounties(w *world.World) {
+	if w == nil || w.System.RNG == nil {
+		return
+	}
+	for _, city := range w.BySubkind(model.SubCity) {
+		reg := w.Region(city.ID)
+		if reg != id.Zero && (reg == w.System.FaeryRegion || reg == w.System.HadesRegion || reg == w.System.CloudRegion) {
+			continue
+		}
+		var posted []id.EntityID
+		for _, t := range city.Trades {
+			if t.Kind == model.TradeConsume && w.ItemSubkind(t.Item) == model.SubAnimalPart {
+				posted = append(posted, t.Item)
+			}
+		}
+		for _, part := range posted[min(len(posted), bountiesPerCity):] {
+			deleteCityTradesForItem(city, part)
+		}
+		for range bountiesPerCity - len(posted) {
+			addBounty(w, city)
+		}
+	}
+}
+
+// addBounty posts a bounty in city for the part of a random wild beast,
+// picked as often as such beasts roam the wilderness, that the city is not
+// already buying, giving up after 1000 tries as add_bounty's assert does
+// (olympia/day.c:add_bounty).
+func addBounty(w *world.World, city *model.Entity) {
+	var part id.EntityID
+	for range 1000 {
+		beast := w.RandomBeast(model.SubNone)
+		def := w.ItemDef(beast)
+		if def == nil || def.AnimalPart == id.Zero || findTrade(city, model.TradeBuy, def.AnimalPart) != nil {
+			continue
+		}
+		part = def.AnimalPart
+		break
+	}
+	if part == id.Zero {
+		return
+	}
+	qty, _ := w.System.RNG.Range(5, 20)
+	cost := itemBasePrice(w, part, 1)
+	for _, kind := range []model.TradeKind{model.TradeConsume, model.TradeBuy} {
+		t := upsertTrade(city, kind, part)
+		t.Qty, t.OldQty, t.Cost = qty, qty, cost
+	}
+}
+
 // tradeSuffuseRing offers a one-charge Destroy Monster ring in a city of
 // Faery or the Cloudlands, one month in three, when none is for sale
 // (olympia/buy.c:trade_suffuse_ring).
@@ -775,8 +838,12 @@ func updateMarket(w *world.World, loc *model.Entity) {
 			}
 		}
 
+		// INTENT: update_market ages out only trade goods and unique
+		// items, so a bounty stays forever; doc/r.texi "Monsters" says "An
+		// unfulfilled bounty will eventually be dropped and replaced with
+		// a different bounty", so unsold animal parts age out as well.
 		it := w.ItemDef(t.Item)
-		if it != nil && it.TradeGood > 0 && t.Counter > defaultMarketAge {
+		if t.Counter > defaultMarketAge && ((it != nil && it.TradeGood > 0) || w.ItemSubkind(t.Item) == model.SubAnimalPart) {
 			toDelete = append(toDelete, t.Item)
 			continue
 		}

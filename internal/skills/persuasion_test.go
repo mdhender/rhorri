@@ -211,8 +211,10 @@ func TestRaiseRallyInciteMobAndCookieReturn(t *testing.T) {
 	if sc.World.StackParent(mobID) != leader.ID {
 		t.Fatalf("mob stack parent = %s, want %s", sc.World.StackParent(mobID), leader.ID)
 	}
-	if mob.Char.LoyaltyKind != model.LoySummon || mob.Char.LoyaltyRate != 5 {
-		t.Fatalf("mob loyalty = (%s, %d), want (summon, 5)", mob.Char.LoyaltyKind, mob.Char.LoyaltyRate)
+	// Renewed to the 5-month cap, then a month passes at the end of the
+	// turn (olympia/day.c:loyalty_decay, LOY_summon).
+	if mob.Char.LoyaltyKind != model.LoySummon || mob.Char.LoyaltyRate != 4 {
+		t.Fatalf("mob loyalty = (%s, %d), want (summon, 4)", mob.Char.LoyaltyKind, mob.Char.LoyaltyRate)
 	}
 
 	// Inciting a stacked mob is refused; unstacking lets INCITE succeed.

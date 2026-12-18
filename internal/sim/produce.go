@@ -56,6 +56,7 @@ const (
 	SkillTrainWildHorse id.EntityID = 1931
 	SkillTrainWarmount  id.EntityID = 1932
 	SkillSummonGhost    id.EntityID = 3201
+	SkillSummonSavage   id.EntityID = 1332
 	SkillRaiseCorpses   id.EntityID = 3202
 	SkillProselytise    id.EntityID = 3509
 )

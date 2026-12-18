@@ -2026,14 +2026,17 @@ func (bc *BattleContext) reconcile(outcome Outcome, rounds int, sideA, sideB []*
 	case OutcomeDefenderWon:
 		bc.reconcileVictory(sideB, sideA)
 	default:
-		bc.deductDead(sideA)
-		bc.deductDead(sideB)
+		bc.deductDead(sideA, id.Zero)
+		bc.deductDead(sideB, id.Zero)
 	}
 	bc.applyStructureDamage(sideA)
 	bc.applyStructureDamage(sideB)
 }
 
-func (bc *BattleContext) deductDead(side []*Fighter) {
+// deductDead removes side's slain men and beasts, and lets gatherer, the
+// leader of the side that beat them, collect their animal parts
+// (olympia/combat.c:deduct_dead). With no gatherer, nobody collects parts.
+func (bc *BattleContext) deductDead(side []*Fighter, gatherer id.EntityID) {
 	w := bc.World
 	for _, f := range side {
 		if f.Item != id.Zero {
@@ -2043,6 +2046,7 @@ func (bc *BattleContext) deductDead(side []*Fighter) {
 				bc.Engine.Emit(f.Unit, model.EventCombat, "combat_casualties",
 					fmt.Sprintf("%s lost %d %s.", entityName(w, f.Unit), lost, bc.Engine.ItemName(f.Item)),
 					map[string]any{"item": f.Item.Code(), "lost": lost})
+				bc.generateAnimalParts(gatherer, f.Item, lost)
 			}
 		}
 	}
@@ -2068,6 +2072,30 @@ func (bc *BattleContext) deductDead(side []*Fighter) {
 			}
 		}
 	}
+}
+
+// generateAnimalParts gives who between none and half as many parts as
+// there were slain beasts of kind what, such as a rat tail per two rats,
+// for him to sell to a city's bounty (olympia/combat.c:generate_animal_parts).
+//
+// INTENT: deduct_dead calls generate_animal_parts for every fighter kind,
+// slain or not, and rnd(0, max(0/2, 1)) gives a part for half of the
+// beasts that lost no one; doc/r.texi "Monsters" adds parts "when a rat
+// (or other monster) is killed", so only slain beasts yield them.
+func (bc *BattleContext) generateAnimalParts(who, what id.EntityID, slain int) {
+	w := bc.World
+	def := w.ItemDef(what)
+	if who == id.Zero || def == nil || def.AnimalPart == id.Zero {
+		return
+	}
+	n, _ := w.System.RNG.Range(0, max(slain/2, 1))
+	if n == 0 {
+		return
+	}
+	_ = w.AddItem(who, def.AnimalPart, n)
+	bc.Engine.Emit(who, model.EventCombat, "combat_animal_parts",
+		fmt.Sprintf("%s gathers %d %s.", entityName(w, who), n, bc.Engine.ItemName(def.AnimalPart)),
+		map[string]any{"item": def.AnimalPart.Code(), "qty": n})
 }
 
 func (bc *BattleContext) applyStructureDamage(side []*Fighter) {

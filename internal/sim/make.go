@@ -93,7 +93,7 @@ var makeRecipes = []makeRecipe{
 	{item: ItemLongsword, inputs: []makeInput{{ItemIron, 1}}, reqSkill: SkillWeaponsmith, days: 1, verb: "made"},
 	{item: ItemPlateArmor, inputs: []makeInput{{ItemIron, 1}}, reqSkill: SkillWeaponsmith, days: 1, verb: "made"},
 	{item: ItemLongbow, inputs: []makeInput{{ItemYew, 1}}, reqSkill: SkillWeaponsmith, days: 1, verb: "made"},
-	{item: ItemDrum, inputs: []makeInput{{ItemMallornWood, 1}}, reqSkill: SkillForestry, days: 1, verb: "made"},
+	{item: ItemDrum, inputs: []makeInput{{ItemMallornWood, 1}}, reqSkill: SkillSummonSavage, days: 1, verb: "made"},
 	{item: ItemLeather, inputs: []makeInput{{ItemOx, 1}}, days: 1, verb: "made"},
 	{item: ItemGhostWarrior, reqSkill: SkillSummonGhost, days: 1, aura: 1, factor: 2, verb: "summoned"},
 	{item: ItemRidingHorse, inputs: []makeInput{{ItemWildHorse, 1}}, reqSkill: SkillTrainWildHorse, days: 5, verb: "trained"},

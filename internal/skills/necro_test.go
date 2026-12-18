@@ -118,8 +118,10 @@ func TestUndeadLordRenewAndBanish(t *testing.T) {
 	if dl.Char.Attack != 220 || dl.Char.Defense != 220 {
 		t.Fatalf("demon lord combat stats = (%d,%d), want (220,220)", dl.Char.Attack, dl.Char.Defense)
 	}
-	if dl.Char.LoyaltyKind != model.LoySummon || dl.Char.LoyaltyRate != 5 {
-		t.Fatalf("demon lord loyalty = (%v,%d), want (LoySummon,5)", dl.Char.LoyaltyKind, dl.Char.LoyaltyRate)
+	// Bound for 5 months, one of which passes at the end of this turn
+	// (olympia/day.c:loyalty_decay, LOY_summon).
+	if dl.Char.LoyaltyKind != model.LoySummon || dl.Char.LoyaltyRate != 4 {
+		t.Fatalf("demon lord loyalty = (%v,%d), want (LoySummon,4)", dl.Char.LoyaltyKind, dl.Char.LoyaltyRate)
 	}
 	if corpses := sc.World.HasItem(dl.ID, skills.ItemCorpse); corpses < 15 || corpses > 25 {
 		t.Fatalf("demon lord undead retinue = %d, want 15..25", corpses)
@@ -142,8 +144,9 @@ func TestUndeadLordRenewAndBanish(t *testing.T) {
 	if findEvent(sc, necro.ID, "cookie_depleted") == nil {
 		t.Fatalf("expected cookie_depleted on second summon in same graveyard")
 	}
-	if dl.Char.LoyaltyRate != 8 {
-		t.Fatalf("demon lord bond after 2->6->8 renewals = %d, want 8", dl.Char.LoyaltyRate)
+	// 2 -> 6 -> 8, less the month that passes at the end of the turn.
+	if dl.Char.LoyaltyRate != 7 {
+		t.Fatalf("demon lord bond after 2->6->8 renewals and a month = %d, want 7", dl.Char.LoyaltyRate)
 	}
 	// Verify the intermediate renewal emitted months=6 (not 8 from C's max bug).
 	sawSix := false

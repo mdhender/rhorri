@@ -5,8 +5,10 @@ package sim_test
 
 import (
 	"fmt"
+	"maps"
 	"testing"
 
+	"rhorri/internal/id"
 	"rhorri/internal/mapgen"
 	"rhorri/internal/model"
 	"rhorri/internal/sim"
@@ -242,5 +244,117 @@ func TestMapgenSeededMarketsPassCheck(t *testing.T) {
 	}
 	if guildTrades == 0 {
 		t.Fatal("expected Trader's Guilds to have seeded BUY/SELL trade goods")
+	}
+}
+
+// bounties returns the animal parts city posts bounties for, checking that
+// each has both halves, a CONSUME and a BUY of the same size and price.
+func bounties(t *testing.T, w *world.World, city *model.Entity) map[id.EntityID]model.Trade {
+	t.Helper()
+	out := map[id.EntityID]model.Trade{}
+	consume := map[id.EntityID]model.Trade{}
+	for _, tr := range city.Trades {
+		if w.ItemSubkind(tr.Item) != model.SubAnimalPart {
+			continue
+		}
+		switch tr.Kind {
+		case model.TradeBuy:
+			out[tr.Item] = tr
+		case model.TradeConsume:
+			consume[tr.Item] = tr
+		}
+	}
+	if len(out) != len(consume) {
+		t.Fatalf("bounties: %d BUY but %d CONSUME in %v", len(out), len(consume), city.Trades)
+	}
+	for part, buy := range out {
+		if c, ok := consume[part]; !ok || c.Qty != buy.Qty || c.Cost != buy.Cost {
+			t.Fatalf("bounty %s: BUY %+v, CONSUME %+v", part, buy, c)
+		}
+	}
+	return out
+}
+
+// Cities post three monster bounties at their parts' base price, and a
+// noble collects one by selling parts to the city. Bounties nobody fills
+// drop out after the market age and are replaced; Faery, Hades, and the
+// Cloudlands post none (olympia/day.c:update_bounties, add_bounty).
+func TestCityMonsterBounties(t *testing.T) {
+	sc := NewScenario(t, 31, 41)
+	w := sc.World
+	prov := sc.AddProvince(10000, model.SubPlain, "Plain")
+	city := sc.AddSubloc(20000, model.SubCity, "Town", prov.ID)
+
+	sim.UpdateBounties(w)
+	posted := bounties(t, w, city)
+	if len(posted) != 3 {
+		t.Fatalf("posted %d bounties, want 3: %v", len(posted), city.Trades)
+	}
+	for part, buy := range posted {
+		if buy.Qty < 5 || buy.Qty > 20 || buy.Cost != w.ItemDef(part).BasePrice {
+			t.Fatalf("bounty %s = %+v, want 5-20 at base price %d", part, buy, w.ItemDef(part).BasePrice)
+		}
+	}
+	sim.UpdateBounties(w)
+	if again := bounties(t, w, city); !maps.Equal(again, posted) {
+		t.Fatalf("a full city posted more bounties: %v, was %v", again, posted)
+	}
+
+	// A hunter sells parts into one bounty and is paid its price.
+	var part id.EntityID
+	for p := range posted {
+		part = max(part, p)
+	}
+	price := posted[part].Cost
+	pl := sc.AddPlayer(500, "Hunters", 10)
+	hunter := sc.AddNoble(5000, pl.ID, city.ID, "Hunter")
+	sc.Give(hunter.ID, part, 4)
+	sc.SubmitOrders(fmt.Sprintf("begin %s\nunit %s\nsell %s 4 %d\nend\n", pl.ID, hunter.ID, part.Code(), price))
+	sc.RunTurn()
+	if got, gold := w.HasItem(hunter.ID, part), w.HasItem(hunter.ID, sim.ItemGold); got != 0 || gold != 4*price {
+		t.Fatalf("hunter has %d parts and %d gold, want 0 and %d", got, gold, 4*price)
+	}
+	if diags := world.Check(w); len(diags) > 0 {
+		t.Fatalf("world.Check after turn: %v", diags)
+	}
+
+	// INTENT: doc/r.texi "Monsters": "An unfulfilled bounty will eventually
+	// be dropped and replaced with a different bounty"; update_market ages
+	// out only trade goods, so in the C bounties never go. Bounties age
+	// one month per market update while unsold and go after the 13th.
+	city.Trades = nil
+	sim.UpdateBounties(w)
+	for range 12 {
+		sim.UpdateMarkets(w)
+	}
+	if got := bounties(t, w, city); len(got) != 3 {
+		t.Fatalf("after 12 months, %d bounties remain, want 3", len(got))
+	}
+	sim.UpdateMarkets(w)
+	if got := bounties(t, w, city); len(got) != 0 {
+		t.Fatalf("after 13 unsold months, bounties remain: %v", got)
+	}
+	sim.UpdateBounties(w)
+	if got := bounties(t, w, city); len(got) != 3 {
+		t.Fatalf("expired bounties were not replaced: %v", city.Trades)
+	}
+
+	// Bounties beyond three are dropped, both halves together.
+	city.Trades = nil
+	for _, p := range []id.EntityID{323, 324, 325, 326, 327} {
+		city.Trades = append(city.Trades,
+			model.Trade{Kind: model.TradeConsume, Item: p, Qty: 5, Cost: 1},
+			model.Trade{Kind: model.TradeBuy, Item: p, Qty: 5, Cost: 1})
+	}
+	sim.UpdateBounties(w)
+	if got := bounties(t, w, city); len(got) != 3 || len(city.Trades) != 6 {
+		t.Fatalf("excess bounties not trimmed to 3: %v", city.Trades)
+	}
+
+	w.System.FaeryRegion = sc.Region
+	city.Trades = nil
+	sim.UpdateBounties(w)
+	if len(city.Trades) != 0 {
+		t.Fatalf("a Faery city posted bounties: %v", city.Trades)
 	}
 }

@@ -369,6 +369,16 @@ func (e *Engine) loadNextCommand(ent *model.Entity) {
 	}
 }
 
+// LoadOrders readies an idle unit's next queued order, so a unit created
+// mid-turn starts acting the next time orders start rather than next turn
+// (olympia/input.c:init_load_sup).
+func (e *Engine) LoadOrders(who id.EntityID) {
+	ent, ok := e.World.Get(who)
+	if ok && (ent.Command == nil || ent.Command.State == "" || ent.Command.State == StateDone) {
+		e.loadNextCommand(ent)
+	}
+}
+
 func (e *Engine) processPlayerOrders() {
 	for _, pl := range e.World.ByKind(model.KindPlayer) {
 		for pl.Command != nil && pl.Command.State == StateLoad {
@@ -996,7 +1006,14 @@ func (e *Engine) loyaltyDecay() {
 		fresh := ch.Char.FreshHire
 		ch.Char.FreshHire = false
 		ch.Char.NewLord = false
-		if w.IsNPC(ch.ID) || fresh {
+		if fresh {
+			continue
+		}
+		if ch.Char.LoyaltyKind == model.LoySummon {
+			e.summonDecay(ch)
+			continue
+		}
+		if w.IsNPC(ch.ID) {
 			continue
 		}
 		switch ch.Char.LoyaltyKind {
@@ -1021,6 +1038,24 @@ func (e *Engine) loyaltyDecay() {
 			}
 		}
 	}
+}
+
+// summonDecay counts down a summoned unit's bond, such as a savage stack's
+// or a rallied mob's; when it runs out the unit leaves its leader's stack
+// and is an NPC again, unless Guard Loyalty holds it
+// (olympia/day.c:loyalty_decay, LOY_summon).
+func (e *Engine) summonDecay(ch *model.Entity) {
+	w := e.World
+	ch.Char.LoyaltyRate--
+	if ch.Char.LoyaltyRate > 0 || w.GetEffect(ch.ID, model.EffectGuardLoyalty, 0) != 0 {
+		ch.Char.LoyaltyRate = max(ch.Char.LoyaltyRate, 0)
+		return
+	}
+	if leader := w.StackParent(ch.ID); leader != id.Zero {
+		e.emit(leader, model.EventGeneral, "summon_unstacks", fmt.Sprintf("%s unstacks from us.", ch.Name), map[string]any{"unit": ch.ID.Code()})
+		_ = w.Unstack(ch.ID)
+	}
+	_ = w.SetLoyalty(ch.ID, model.LoyNPC, 0)
 }
 
 // AddCharDamage inflicts amount health damage on who, potentially killing who

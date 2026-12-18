@@ -494,7 +494,16 @@ func cmdStack(ctx *Context) (int, bool) {
 		ctx.Engine.emit(ctx.Who, model.EventOrder, "stack_error", fmt.Sprintf("Invalid target %q.", ctx.Args[0]), nil)
 		return 0, false
 	}
-	if !ctx.World.WillAdmit(targ, ctx.Who, targ) {
+	// INTENT: v_stack makes summoned savages, which serve the independent
+	// player, wait for an ADMIT the summoning noble is never told to give;
+	// doc/r.texi "Summon wild men [1332]" says "Any wild men summoned to the
+	// province will stack with the noble", and its example has no ADMIT. A
+	// unit bound by a summons stacks without one.
+	summoned := false
+	if me, ok := ctx.World.Get(ctx.Who); ok && me.Char != nil {
+		summoned = me.Char.LoyaltyKind == model.LoySummon
+	}
+	if !summoned && !ctx.World.WillAdmit(targ, ctx.Who, targ) {
 		ctx.Engine.emitTarget(ctx.Who, targ, model.EventGeneral, "stack_refused",
 			fmt.Sprintf("%s refuses to let us stack.", targ), nil)
 		return 0, false

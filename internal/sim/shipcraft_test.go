@@ -63,8 +63,19 @@ func TestCustomShipcraftBuildModsSailAndRepair(t *testing.T) {
 		pl.ID, cap.ID))
 	sc.RunTurn()
 
-	if ship.Subloc.Damage != 0 {
-		t.Fatalf("ship damage after repair = %d, want 0", ship.Subloc.Damage)
+	// The ship may strike a reef after the repair as it sails out, so
+	// whatever damage it ends with must come from that.
+	repaired, reefs := 0, 0
+	for _, ev := range sc.World.Events {
+		switch ev.Code {
+		case "repair_complete":
+			repaired = ev.Data["repaired"].(int)
+		case "ship_coastal_damage":
+			reefs += ev.Data["damage"].(int)
+		}
+	}
+	if repaired != 15 || ship.Subloc.Damage != reefs {
+		t.Fatalf("repaired %d of 15 damage, ship damage %d with %d from reefs", repaired, ship.Subloc.Damage, reefs)
 	}
 	if s.GalleyRam {
 		t.Fatal("expected remove-ram to clear GalleyRam")

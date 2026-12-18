@@ -94,6 +94,8 @@ var useTable = map[id.EntityID]useEntry{
 	1304: {start: useImplicit}, // train angry peasants
 	1330: {start: startPersuadeOath, finish: finishPersuadeOath},
 	1331: bridge("incite"),
+	1332: {start: startSummonSavage},
+	1333: {start: startKeepSavage, finish: finishKeepSavage},
 	1390: {start: startGrowPop, finish: finishGrowPop},
 	// Construction [1400]
 	1401: {}, // construct siege tower
@@ -684,6 +686,8 @@ func useItem(ctx *sim.Context, item id.EntityID) (int, bool) {
 		return useQuickCastPotion(ctx, item)
 	case UseKeyFaeryStone:
 		return useFaeryStone(ctx, item)
+	case UseKeyDrum:
+		return useDrum(ctx)
 	}
 	e.Emit(ctx.Who, model.EventSkill, "use_item_nothing", "Nothing happens.", nil)
 	return 0, false

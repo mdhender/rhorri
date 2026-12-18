@@ -47,8 +47,8 @@ func (bc *BattleContext) reconcileVictory(winSide, loseSide []*Fighter) {
 		le.Char.Guard = false
 	}
 
-	bc.deductDead(winSide)
-	bc.deductDead(loseSide)
+	bc.deductDead(winSide, id.Zero)
+	bc.deductDead(loseSide, winner)
 	bc.takePrisoners(winner, loseSide)
 
 	if pos := leadCharPos(winSide); pos >= 0 && winSide[pos].SeizeSlot {

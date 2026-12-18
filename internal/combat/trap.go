@@ -37,6 +37,9 @@ func TrapAttack(e *sim.Engine, who id.EntityID, attacks, chance int) {
 		}
 	}
 	bc.resolveDead(side)
-	bc.deductDead(side)
+	// INTENT: combat.c:deduct_dead(l_a, NULL, 0) hands lead_char(NULL) to
+	// generate_animal_parts, whose assert fails when a trap kills men or
+	// beasts; nobody collects parts from a trap's victims.
+	bc.deductDead(side, id.Zero)
 	bc.applyStructureDamage(side)
 }
