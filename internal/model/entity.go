@@ -435,4 +435,21 @@ type Command struct {
 	// finishing an order, after a battle or a detaining prayer
 	// (second_wait in olympia/oly.h).
 	SecondWait int `json:"second_wait,omitempty"`
+	// Text is the MESSAGE or POST text block read when the order loaded;
+	// TextShort means the orders ran out before the block ended.
+	Text      []string `json:"text,omitempty"`
+	TextShort bool     `json:"text_short,omitempty"`
+}
+
+// Command states persisted in Command.State.
+const (
+	CommandDone = "done"
+	CommandLoad = "load"
+	CommandRun  = "run"
+)
+
+// Clear ends the order: the command is done and keeps only the fields that
+// outlive an order (priority, the conditional status and SecondWait).
+func (c *Command) Clear() {
+	*c = Command{State: CommandDone, Priority: c.Priority, Conditional: c.Conditional, SecondWait: c.SecondWait}
 }

@@ -91,11 +91,19 @@ func PrependOrder(w *world.World, pl, unit id.EntityID, line string) error {
 	return nil
 }
 
-// FlushUnitOrders removes all queued orders for unit under player pl.
+// FlushUnitOrders removes all queued orders for unit under player pl. When
+// pl owns the unit, an order loaded but not yet started goes with them
+// (olympia/order.c:flush_unit_orders).
 func FlushUnitOrders(w *world.World, pl, unit id.EntityID) {
 	ol := getOrderList(w, pl, unit)
 	if ol != nil {
 		ol.Orders = nil
+	}
+	if w.Player(unit) != pl {
+		return
+	}
+	if e, ok := w.Get(unit); ok && e.Command != nil && e.Command.State == model.CommandLoad {
+		e.Command.Clear()
 	}
 }
 

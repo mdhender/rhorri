@@ -17,6 +17,7 @@ import (
 	"rhorri/internal/orders"
 	"rhorri/internal/report"
 	"rhorri/internal/sim"
+	"rhorri/internal/sim/simtest"
 	"rhorri/internal/store"
 	"rhorri/internal/world"
 )
@@ -169,6 +170,117 @@ end
 	sc.RunTurn()
 	if n := len(w.ByKind(model.KindPost)); n != 0 {
 		t.Fatalf("%d signs left after a turn, want 0", n)
+	}
+}
+
+// TestMessageTextAcrossTurns keeps MESSAGE and POST text out of the order
+// stream when the order does not run in the turn it loads (Refs #68):
+//   - a MESSAGE still loaded at the end of a turn is dropped with the orders a
+//     resubmission replaces (olympia/order.c:flush_unit_orders), so its text
+//     never takes the new orders;
+//   - without a resubmission it runs next turn with its own text, so a text
+//     line reading "stop" is not a STOP and the order after it still runs;
+//   - a POST refused for a player entity takes its text with it.
+//
+// A save and reload between the turns must give the same store.
+func TestMessageTextAcrossTurns(t *testing.T) {
+	build := func() (*Scenario, [4]*model.Entity) {
+		sc := NewScenario(t, 68, 2)
+		plain := sc.AddProvince(10000, model.SubPlain, "Plain")
+		alpha := sc.AddPlayer(500, "Alpha", 3)
+		beta := sc.AddPlayer(501, "Beta", 3)
+		replaced := sc.AddNoble(5000, alpha.ID, plain.ID, "Replaced")
+		kept := sc.AddNoble(5001, alpha.ID, plain.ID, "Kept")
+		reader := sc.AddNoble(5100, beta.ID, plain.ID, "Reader")
+		sc.SubmitOrders(fmt.Sprintf(`begin %s
+unit %s
+wait day 30
+message 2 %s
+  old text one
+  old text two
+unit %s
+wait day 30
+message 1 %s
+  stop
+name "Next"
+unit %s
+post 1
+  message 1 %s
+hello there
+end
+`, alpha.ID, replaced.ID, reader.ID, kept.ID, reader.ID, alpha.ID, reader.ID))
+		sc.RunTurn()
+		return sc, [4]*model.Entity{alpha, replaced, kept, reader}
+	}
+	second := func(sc *Scenario, alpha, replaced *model.Entity) {
+		sc.SubmitOrders(fmt.Sprintf("begin %s\nunit %s\nname \"Secret plan\"\nend\n", alpha.ID, replaced.ID))
+		sc.RunTurn()
+	}
+
+	sc, ents := build()
+	alpha, replaced, kept, reader := ents[0], ents[1], ents[2], ents[3]
+	w := sc.World
+	if got := eventLines(w, reader.ID, "message_received"); len(got) != 0 {
+		t.Fatalf("turn 1: Reader received %q; the player's POST text ran as a MESSAGE", got)
+	}
+	if got := eventLines(w, alpha.ID, "order_invalid_player"); len(got) != 1 {
+		t.Fatalf("turn 1: Alpha events %q, want the refused POST only", got)
+	}
+	if replaced.Command == nil || replaced.Command.Line != "message" || kept.Command == nil || kept.Command.Line != "message" {
+		t.Fatalf("setup: MESSAGE not loaded at turn end: %+v %+v", replaced.Command, kept.Command)
+	}
+	dir := filepath.Join(t.TempDir(), "mid")
+	if err := store.Save(dir, w); err != nil {
+		t.Fatal(err)
+	}
+	second(sc, alpha, replaced)
+
+	if replaced.Name != "Secret plan" {
+		t.Fatalf("Replaced is named %q: the new orders did not run", replaced.Name)
+	}
+	if kept.Name != "Next" {
+		t.Fatalf("Kept is named %q: the order after the text did not run", kept.Name)
+	}
+	if got := eventLines(w, kept.ID, "order_stop", "order_stop_idle"); len(got) != 0 {
+		t.Fatalf("Kept events %q: message text ran as STOP", got)
+	}
+	if got := eventLines(w, reader.ID, "message_received", "message_text"); !slices.Equal(got, []string{
+		"Received a message from Kept " + kept.ID.Bracketed() + ":",
+		`   "stop"`,
+	}) {
+		t.Fatalf("Reader received %q, want only Kept's text", got)
+	}
+
+	reloaded, err := store.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diags := world.Check(reloaded); len(diags) > 0 {
+		t.Fatalf("world.Check after reload: %v", diags)
+	}
+	rs := simtest.FromWorld(t, reloaded)
+	re, _ := reloaded.Get(replaced.ID)
+	second(rs, alpha, re)
+	if diags := world.Check(reloaded); len(diags) > 0 {
+		t.Fatalf("world.Check: %v", diags)
+	}
+	a, b := filepath.Join(t.TempDir(), "a"), filepath.Join(t.TempDir(), "b")
+	if err := store.Save(a, w); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(b, reloaded); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		x, _ := os.ReadFile(filepath.Join(a, e.Name()))
+		y, err := os.ReadFile(filepath.Join(b, e.Name()))
+		if err != nil || !bytes.Equal(x, y) {
+			t.Fatalf("%s differs after a reload between turns", e.Name())
+		}
 	}
 }
 

@@ -34,9 +34,9 @@ const (
 
 // Command execution states persisted in model.Command.State.
 const (
-	StateDone = "done"
-	StateLoad = "load"
-	StateRun  = "run"
+	StateDone = model.CommandDone
+	StateLoad = model.CommandLoad
+	StateRun  = model.CommandRun
 )
 
 // Context is passed to every command handler during execution.
@@ -334,15 +334,7 @@ func (e *Engine) loadNextCommand(ent *model.Entity) {
 		raw, ok := orders.PopOrder(e.World, pl, ent.ID)
 		if !ok {
 			if ent.Command != nil {
-				ent.Command.State = StateDone
-				ent.Command.Line = ""
-				ent.Command.Args = nil
-				ent.Command.UseSkill = id.Zero
-				ent.Command.Target = id.Zero
-				ent.Command.Data = nil
-				ent.Command.Wait = 0
-				ent.Command.DaysExecuting = 0
-				ent.Command.Poll = false
+				ent.Command.Clear()
 			}
 			return
 		}
@@ -350,13 +342,21 @@ func (e *Engine) loadNextCommand(ent *model.Entity) {
 		if !parsed {
 			continue
 		}
+		// INTENT: olympia/c2.c:parse_text_list reads MESSAGE and POST text
+		// from the queue only when the order runs, so text left behind by a
+		// refused, skipped or not-yet-run order is read as orders: a line
+		// "stop" stops the unit next turn. #68 says text is never parsed as
+		// orders, so the text block leaves the queue with its order here,
+		// whatever happens to the order.
+		var text []string
+		textShort := false
+		if n, ok := orders.TextBlockLines(po); ok {
+			var full bool
+			text, full = popTextBlock(e.World, ent.ID, n)
+			textShort = !full
+		}
 		if po.Conditional && prevStatus == 0 {
 			e.emit(ent.ID, model.EventOrder, "order_skipped", fmt.Sprintf("Skipped conditional order: %s", raw), nil)
-			// A skipped MESSAGE or POST takes its text with it, so the
-			// text never runs as orders (Refs #68).
-			if n, ok := orders.TextBlockLines(po); ok {
-				popTextBlock(e.World, ent.ID, n)
-			}
 			continue
 		}
 		spec, exists := e.commands[po.Command]
@@ -378,6 +378,8 @@ func (e *Engine) loadNextCommand(ent *model.Entity) {
 			Poll:          spec.Poll,
 			DaysExecuting: 0,
 			Wait:          0,
+			Text:          text,
+			TextShort:     textShort,
 		}
 		if po.Conditional {
 			ent.Command.Conditional = 1
@@ -595,15 +597,7 @@ func (e *Engine) finishAndReset(ent *model.Entity, succeeded bool) {
 	if ent.Command == nil {
 		return
 	}
-	ent.Command.State = StateDone
-	ent.Command.Line = ""
-	ent.Command.Args = nil
-	ent.Command.UseSkill = id.Zero
-	ent.Command.Target = id.Zero
-	ent.Command.Data = nil
-	ent.Command.Wait = 0
-	ent.Command.DaysExecuting = 0
-	ent.Command.Poll = false
+	ent.Command.Clear()
 	if succeeded {
 		ent.Command.Conditional = 0
 	} else {

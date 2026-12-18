@@ -470,9 +470,8 @@ func popTextBlock(w *world.World, who id.EntityID, n int) ([]string, bool) {
 // textBlock reads the order's text, refusing it when the text runs out or a
 // line is too long (olympia/c2.c:parse_text_list, line_length_check).
 func textBlock(ctx *Context, what string) ([]string, bool) {
-	n, _ := orders.TextBlockLines(orders.ParsedOrder{Command: ctx.Cmd.Line, Args: ctx.Args})
-	lines, ok := popTextBlock(ctx.World, ctx.Who, n)
-	if !ok {
+	lines := ctx.Cmd.Text
+	if ctx.Cmd.TextShort {
 		ctx.Engine.emit(ctx.Who, model.EventOrder, what+"_error", "Ran out of posting text.", nil)
 		return nil, false
 	}
