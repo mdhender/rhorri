@@ -181,8 +181,8 @@ func newHunt(t *testing.T, sc *simtest.Scenario, where id.EntityID) *model.Entit
 // PROG_elf: a Faery Hunt warns an intruder first and attacks him once the
 // warning has run out (olympia/npc.c:elf_attack).
 //
-// INTENT: elf_attack queues an attack and then prepends a second attack on
-// the intruder's stack; the hunt attacks once.
+// The hunt strikes the intruder's stack and then follows up on the warned
+// noble: elf_attack queues an attack on him and prepends one on his stack.
 func TestFaeryHuntWarnsThenAttacks(t *testing.T) {
 	sc, a, _ := faeryWorld(t)
 	w := sc.World
@@ -201,11 +201,35 @@ func TestFaeryHuntWarnsThenAttacks(t *testing.T) {
 	w.DeleteEffect(intruder.ID, model.EffectFaeryWarning, 0)
 	orders.FlushUnitOrders(w, w.Player(hunt.ID), hunt.ID)
 	sc.Engine.QueueNPCOrders(hunt.ID)
-	if got, want := unitOrders(w, hunt.ID), []string{"attack " + intruder.ID.Code(), "think"}; !slices.Equal(got, want) {
+	if got, want := unitOrders(w, hunt.ID), []string{"attack " + intruder.ID.Code(), "attack " + intruder.ID.Code(), "think"}; !slices.Equal(got, want) {
 		t.Fatalf("hunt orders = %q, want %q", got, want)
 	}
 	if !w.IsHostile(w.System.FaeryPlayer, intruder.ID) {
 		t.Fatal("Faery player is not hostile to the intruder")
+	}
+
+	// A warned noble stacked beneath a leader in a sublocation: the hunt
+	// attacks the sublocation, then his leader, then him.
+	glen := sc.AddSubloc(20000, model.SubCave, "Glen", a.ID)
+	leader := sc.AddNoble(5001, pl.ID, glen.ID, "Leader")
+	follower := sc.AddNoble(5002, pl.ID, glen.ID, "Follower")
+	if err := w.JoinStack(follower.ID, leader.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.SetWhere(intruder.ID, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.TakePrisoner(hunt.ID, intruder.ID); err != nil {
+		t.Fatal(err)
+	}
+	fp, _ := w.Get(w.System.FaeryPlayer)
+	fp.Misc.NPCMemory = append(fp.Misc.NPCMemory, follower.ID)
+	orders.FlushUnitOrders(w, w.Player(hunt.ID), hunt.ID)
+	sc.Engine.QueueNPCOrders(hunt.ID)
+	got := unitOrders(w, hunt.ID)
+	want := []string{"attack " + glen.ID.Code(), "attack " + leader.ID.Code(), "attack " + follower.ID.Code()}
+	if len(got) < 3 || !slices.Equal(got[:3], want) {
+		t.Fatalf("hunt orders = %q, want them to start %q", got, want)
 	}
 }
 

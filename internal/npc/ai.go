@@ -9,6 +9,7 @@ import (
 
 	"rhorri/internal/id"
 	"rhorri/internal/model"
+	"rhorri/internal/orders"
 	"rhorri/internal/sim"
 	"rhorri/internal/skills"
 	"rhorri/internal/world"
@@ -684,28 +685,51 @@ func autoElf(e *sim.Engine, who id.EntityID) {
 	npcMove(e, who)
 }
 
-// elfAttack has hunt meet every regular player's stack where it stands:
-// friends are greeted, strangers warned, and the first warned intruder
-// whose warning has run out is attacked (olympia/npc.c:elf_attack).
-//
-// INTENT: elf_attack queues the attack on the intruder and then prepends a
-// second attack on his stack; the hunt attacks once.
+// elfAttack has hunt meet every regular player's stack where it stands,
+// and in the sublocations there: friends are greeted, strangers warned, and
+// the first warned intruder whose warning has run out is attacked
+// (olympia/npc.c:elf_attack).
 func elfAttack(e *sim.Engine, hunt id.EntityID) bool {
-	w := e.World
-	if w.System.FaeryPlayer == id.Zero {
+	if e.World.System.FaeryPlayer == id.Zero {
 		return false
 	}
-	where := w.Subloc(hunt)
-	for _, c := range charsHere(w, where) {
-		if c == w.StackLeader(hunt) {
+	return elfAttackIn(e, hunt, e.World.Subloc(hunt))
+}
+
+// elfAttackIn looks for an intruder to attack in where. Having queued an
+// attack on the warned noble, it prepends an attack on the stack or
+// sublocation that holds him, so the hunt strikes there first and then
+// follows up on the noble, as elf_attack does.
+func elfAttackIn(e *sim.Engine, hunt, where id.EntityID) bool {
+	w := e.World
+	loc, ok := w.Get(where)
+	if !ok {
+		return false
+	}
+	for _, i := range slices.Clone(loc.Here) {
+		ie, ok := w.Get(i)
+		if !ok {
 			continue
 		}
-		if target := sim.FaeryHuntEncounter(e, hunt, c, where); target != id.Zero {
-			_ = w.SetAttitude(w.System.FaeryPlayer, target, model.AttHostile)
-			e.Emit(id.Zero, model.EventSystem, "faery_hunt_attack",
-				fmt.Sprintf("Faery hunt attacking %s.", name(w, target)),
-				map[string]any{"hunt": hunt.Code(), "target": target.Code()})
-			queue(e, hunt, "attack %s", target.Code())
+		hit := false
+		switch ie.Kind {
+		case model.KindLoc:
+			hit = elfAttackIn(e, hunt, i)
+		case model.KindChar:
+			if i == w.StackLeader(hunt) {
+				continue
+			}
+			if target := sim.FaeryHuntEncounter(e, hunt, i, where); target != id.Zero {
+				_ = w.SetAttitude(w.System.FaeryPlayer, target, model.AttHostile)
+				e.Emit(id.Zero, model.EventSystem, "faery_hunt_attack",
+					fmt.Sprintf("Faery hunt attacking %s.", name(w, target)),
+					map[string]any{"hunt": hunt.Code(), "target": target.Code()})
+				queue(e, hunt, "attack %s", target.Code())
+				hit = true
+			}
+		}
+		if hit {
+			_ = orders.PrependOrder(w, w.Player(hunt), hunt, "attack "+i.Code())
 			return true
 		}
 	}
