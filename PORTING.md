@@ -2,7 +2,7 @@
 
 This roadmap tracks the Go port of Rich Skrenta and Scott Turner's Olympia: The Age of Gods (TAG) into rhorri.
 
-**Phase 7 is complete. Phase 8 is not:** #62–68 are done and its exit check passes, but [#85](https://github.com/mdhender/rhorri/issues/85) waits on a ruling for how to choose nation capitals. Phases 1–7 describe the initial implementation. Phases 8–13 track the remaining work, including gaps in those earlier phases.
+**Phases 7 and 8 are complete.** Phases 1–7 describe the initial implementation. Phases 8–13 track the remaining work, including gaps in those earlier phases.
 
 The audit at `e4846fd` (0.6.17-alpha) estimated **35–50 focused implementation and verification sessions** through game readiness. The parser and engine recognized 79 of 112 active C player command names. Go covered 226 of 240 distinct active C `USE` IDs. Those counts include aliases and automatic skills; they measure dispatch, not rule correctness. Complete the mechanics before the reports that describe them.
 
@@ -117,13 +117,13 @@ Port in focused vertical slices registered via `internal/game.NewEngine` (keepin
 
 **Exit check:** create a world with CLI defaults and use submitted orders to form a second noble, coordinate units and discover a site. Reload mid-scenario and compare both factions' knowledge and balances.
 
-**Status (0.10.2-alpha):**
+**Status: complete (0.11.0-alpha).**
 
-- #62–68 are closed.
-- The exit check passes (`cmd/rhorri/phase8_exit_test.go`). On a default world, two factions each form a noble; both lords leave on a flag from one new noble; one faction finds a hidden site. Reloads between all four turns give the same store as an uninterrupted run, and only the finder's faction knows the site.
-- #85 is open. `add-player` now follows `pick_starting_city`, and factions survive past turn 3. But a default world has one land region, so the ruling "capitals in separate regions" cannot be applied, and every faction starts in the lowest-numbered overworld city until the ruling is amended.
+- #62–68 and #85 are closed.
+- The exit check passes (`cmd/rhorri/phase8_exit_test.go`). On a default world, two factions start in their own capitals and each form a noble. Both lords leave on a flag from one new noble, and one faction finds a hidden site. Reloads between all four turns give the same store as an uninterrupted run, and only the finder's faction knows the site.
+- Capitals: the first nation takes the largest overworld city; each later nation takes the city farthest from the capitals already chosen (ruling on #85).
 - MESSAGE and POST take counted or END-terminated text blocks. GO, ENTER, EXIT, TAKE, STONE, MALLORN, OPIUM and YEW parse as MOVE, GET and COLLECT. TELL and XYZZY stay unknown.
-- Message targets other than nobles wait on [#86](https://github.com/mdhender/rhorri/issues/86).
+- Still open, outside the phase: [#86](https://github.com/mdhender/rhorri/issues/86), which decides whether players and locations may receive messages.
 
 ## Phase 9: Movement, permissions and turn scheduling
 
