@@ -50,6 +50,7 @@ func (e *Engine) registerCoreCommands() {
 
 	// Priority 4: Wait
 	e.Register(CommandSpec{Name: "wait", Priority: 4, Poll: true, Start: waitStart, Finish: waitFinish})
+	e.Register(CommandSpec{Name: "flag", Priority: 1, Start: cmdFlag})
 }
 
 func cmdStop(ctx *Context) (int, bool) {

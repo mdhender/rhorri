@@ -90,6 +90,13 @@ type Engine struct {
 	// creates monsters can start them acting without importing internal/npc
 	// (olympia/npc.c:do_npc_orders). It is nil until npc.Register runs.
 	QueueNPCOrders func(who id.EntityID)
+	// TaughtSpecific reports whether who has instruction in sk itself, from
+	// a teacher, the place or a book (olympia/use.c:being_taught ==
+	// TAUGHT_SPECIFIC). It is nil until skills.Register runs.
+	TaughtSpecific func(who, sk id.EntityID) bool
+
+	// flags holds the signals given with FLAG this turn.
+	flags []raisedFlag
 
 	mineCollapseDay int
 	weatherDays     []int
@@ -207,6 +214,7 @@ func (e *Engine) RunTurn() error {
 	w.System.Clock.Turn++
 	w.System.Clock.Day = 0
 	w.System.PostHasRun = false
+	e.flags = nil
 
 	e.preMonth()
 	e.processInterruptedUnits()

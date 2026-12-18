@@ -239,6 +239,10 @@ const (
 // Register attaches TAG's skill commands, USE dispatch, monthly experience
 // reset, and timed effect behavior to e.
 func Register(e *sim.Engine) {
+	e.TaughtSpecific = func(who, sk id.EntityID) bool {
+		t, _, _ := beingTaught(e, who, sk)
+		return t == taughtSpecific
+	}
 	e.Register(sim.CommandSpec{Name: "use", Priority: 3, Start: cmdUseStart, Finish: cmdUseFinish, Interrupt: cmdUseInterrupt})
 	e.Register(sim.CommandSpec{Name: "study", Priority: 3, Poll: true, Start: cmdStudyStart, Finish: cmdStudyFinish})
 	e.Register(sim.CommandSpec{Name: "research", Priority: 3, Start: cmdResearchStart, Finish: cmdResearchFinish})
