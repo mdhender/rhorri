@@ -38,7 +38,7 @@ func TestCLIAddPlayerAndPlaythrough(t *testing.T) {
 
 	if code := run(context.Background(), []string{
 		"mapgen", "--store", dir, "--seed", "77",
-		"--width", "12", "--height", "12", "--islands", "2", "--island-size", "15", "--border", "1", "--shelf", "1",
+		"--width", "14", "--height", "14", "--islands", "3", "--island-size", "15", "--border", "1", "--shelf", "1",
 	}, &out, &errBuf); code != 0 {
 		t.Fatalf("mapgen failed (%d): %s", code, errBuf.String())
 	}
@@ -75,7 +75,7 @@ func TestCLIAddPlayerAndPlaythrough(t *testing.T) {
 	errBuf.Reset()
 	if code := run(context.Background(), []string{
 		"mapgen", "--store", resDir, "--seed", "77",
-		"--width", "12", "--height", "12", "--islands", "2", "--island-size", "15", "--border", "1", "--shelf", "1",
+		"--width", "14", "--height", "14", "--islands", "3", "--island-size", "15", "--border", "1", "--shelf", "1",
 		"--allow-research", "--lost-artifact-ties", "transfer",
 	}, &out, &errBuf); code != 0 {
 		t.Fatalf("mapgen --allow-research failed (%d): %s", code, errBuf.String())
@@ -272,7 +272,7 @@ func TestCLINoblePointsYearly(t *testing.T) {
 	}
 
 	cli("mapgen", "--store", dir, "--seed", "77",
-		"--width", "12", "--height", "12", "--islands", "2", "--island-size", "15", "--border", "1", "--shelf", "1")
+		"--width", "14", "--height", "14", "--islands", "3", "--island-size", "15", "--border", "1", "--shelf", "1")
 	cli("add-player", "--store", dir, "--name", "Early", "--nation", "Imperial Empire")
 	earlyNP := playerNamed(load(), "Early").Player.NoblePoints
 	cli("run-turn", "--store", dir, "--turns", "3")

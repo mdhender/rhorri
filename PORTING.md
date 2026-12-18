@@ -121,7 +121,7 @@ Port in focused vertical slices registered via `internal/game.NewEngine` (keepin
 
 - #62–68 and #85 are closed.
 - The exit check passes (`cmd/rhorri/phase8_exit_test.go`). On a default world, two factions start in their own capitals and each form a noble. Both lords leave on a flag from one new noble, and one faction finds a hidden site. Reloads between all four turns give the same store as an uninterrupted run, and only the finder's faction knows the site.
-- Capitals: the first nation takes the largest overworld city; each later nation takes the city farthest from the capitals already chosen (ruling on #85).
+- Capitals: each nation, in ID order, takes the largest overworld city in a region that holds no capital yet (ruling on #85). A default world has four continents, so every nation gets one.
 - MESSAGE and POST take counted or END-terminated text blocks. GO, ENTER, EXIT, TAKE, STONE, MALLORN, OPIUM and YEW parse as MOVE, GET and COLLECT. TELL and XYZZY stay unknown.
 - Still open, outside the phase: [#86](https://github.com/mdhender/rhorri/issues/86), which decides whether players and locations may receive messages.
 

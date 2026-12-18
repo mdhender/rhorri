@@ -145,7 +145,9 @@ func TestGenerateWorldDefaultsSeeds1To100(t *testing.T) {
 				}
 			}
 		}
-		if _, err := GenerateWorld(Config{Seed: seed}); err != nil {
+		// Config leaves a zero border and shelf at zero, so pass the CLI
+		// defaults to build the same world as rhorri mapgen.
+		if _, err := GenerateWorld(Config{Seed: seed, Border: border, Shelf: shelf}); err != nil {
 			t.Fatalf("seed %d: GenerateWorld: %v", seed, err)
 		}
 	}

@@ -21,7 +21,7 @@ func TestSeedWorldFullBootstrap(t *testing.T) {
 	}
 
 	w := world.New(55, 66)
-	g, err := GenerateGrid(w.System.RNG, 16, 16, 3, IslandOptions{Border: 1, Shelf: 1, TargetSize: 22})
+	g, err := GenerateGrid(w.System.RNG, 16, 16, 3, IslandOptions{Border: 1, Shelf: 1, TargetSize: 25})
 	if err != nil {
 		t.Fatalf("GenerateGrid: %v", err)
 	}
@@ -92,7 +92,7 @@ func TestSeedWorldSeedsNations(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := world.New(7, 8)
-	g, err := GenerateGrid(w.System.RNG, 16, 16, 3, IslandOptions{Border: 1, Shelf: 1, TargetSize: 22})
+	g, err := GenerateGrid(w.System.RNG, 16, 16, 3, IslandOptions{Border: 1, Shelf: 1, TargetSize: 25})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -199,7 +199,7 @@ func TestMonthlyMarketReplenishmentAndOpiumEcon(t *testing.T) {
 }
 
 func TestMapgenSeededMarketsPassCheck(t *testing.T) {
-	w, err := mapgen.GenerateWorld(mapgen.Config{Seed: 42})
+	w, err := mapgen.GenerateWorld(mapgen.Config{Seed: 42, Border: 2, Shelf: 2})
 	if err != nil {
 		t.Fatalf("GenerateWorld: %v", err)
 	}
