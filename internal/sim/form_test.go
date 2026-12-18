@@ -40,6 +40,7 @@ func buildFormScenario(t *testing.T) *formWorld {
 	fw.alpha = sc.AddPlayer(500, "Alpha", 2)
 	fw.beta = sc.AddPlayer(501, "Beta", 1)
 	fw.founder = sc.AddNoble(5000, fw.alpha.ID, city.ID, "Founder")
+	fw.founder.Char.Behind = 3
 	fw.second = sc.AddNoble(5001, fw.alpha.ID, city.ID, "Second")
 	fw.wanderer = sc.AddNoble(5002, fw.alpha.ID, prov.ID, "Wanderer")
 	fw.hermit = sc.AddNoble(5003, fw.alpha.ID, tower.ID, "Hermit")
@@ -80,7 +81,7 @@ func TestFormNobles(t *testing.T) {
 			"begin %s\nunit %s\nform %s \"Feasel the Wicked\"\nunit %s\nform %s \"Copycat\"\nunit %s\nform 0\nunit %s\nform 0\nunit %s\nrecruit 2\nend\n",
 			fw.alpha.ID, fw.founder.ID, u0, fw.second.ID, u0, fw.wanderer.ID, fw.hermit.ID, u0))
 		sc.SubmitOrders(fmt.Sprintf(
-			"begin %s\nunit %s\nform %s \"Thief\"\nunit %s\nform 0\nend\n",
+			"begin %s\nunit %s\nform %s Thief the Bold\nunit %s\nform 0\nend\n",
 			fw.beta.ID, fw.pauper.ID, u1, fw.latecomer.ID))
 		sc.RunTurn()
 
@@ -119,6 +120,9 @@ func TestFormNobles(t *testing.T) {
 	if !ok || noble.Kind != model.KindChar || noble.Name != "Feasel the Wicked" {
 		t.Fatalf("u0 = %+v, want a char named Feasel the Wicked", noble)
 	}
+	if noble.Char.Behind != 3 {
+		t.Fatalf("u0 behind = %d, want Founder's 3 (form_new_noble copies it)", noble.Char.Behind)
+	}
 	if w.Player(u0) != fw.alpha.ID || !slices.Contains(fw.alpha.Player.Units, u0) {
 		t.Fatalf("u0 belongs to %s, want Alpha", w.Player(u0))
 	}
@@ -155,6 +159,9 @@ func TestFormNobles(t *testing.T) {
 	if len(formEvents(w, fw.pauper.ID, "form_invalid_id")) != 1 {
 		t.Fatal("Pauper should be told Alpha's ID is not valid")
 	}
+	// An unquoted name keeps only its first word: doc/r.texi "name" says a
+	// name "must be enclosed in quotes or it will not be recognized", and
+	// c1.c:v_form names the noble from parse[2] alone.
 	if thief, ok := w.Get(fw.betaUnformd[0]); !ok || thief.Kind != model.KindChar || w.Player(thief.ID) != fw.beta.ID || thief.Name != "Thief" {
 		t.Fatalf("Beta's first unformed ID = %+v, want Beta's noble Thief", thief)
 	}
@@ -221,5 +228,51 @@ func TestFormNobles(t *testing.T) {
 		if err != nil || !bytes.Equal(a, b) {
 			t.Fatalf("%s differs after reload mid-FORM", e.Name())
 		}
+	}
+}
+
+// TestFormSixthNobleRefused forms six nobles in one turn with NP for all of
+// them: only the five reserved IDs can be used, so the sixth FORM is refused
+// without spending a Noble Point, and the reserve is refilled to five at the
+// month's end (doc/r.texi "form": "More than five units may not be formed in
+// a turn"; olympia/day.c:add_unformed_sup).
+func TestFormSixthNobleRefused(t *testing.T) {
+	sc := NewScenario(t, 64, 9)
+	prov := sc.AddProvince(10000, model.SubPlain, "Plain")
+	city := sc.AddSubloc(20000, model.SubCity, "Drassa", prov.ID)
+	pl := sc.AddPlayer(500, "Alpha", 6)
+	if err := sc.World.AddUnformed(pl.ID); err != nil {
+		t.Fatal(err)
+	}
+	reserved := slices.Clone(pl.Player.Unformed)
+	var b strings.Builder
+	fmt.Fprintf(&b, "begin %s\n", pl.ID)
+	var formers []id.EntityID
+	for i := range 6 {
+		n := sc.AddNoble(id.EntityID(5000+i), pl.ID, city.ID, fmt.Sprintf("F%d", i))
+		formers = append(formers, n.ID)
+		fmt.Fprintf(&b, "unit %s\nform 0\n", n.ID)
+	}
+	b.WriteString("end\n")
+	sc.SubmitOrders(b.String())
+	sc.RunTurn()
+	w := sc.World
+
+	for _, u := range reserved {
+		if e, ok := w.Get(u); !ok || e.Kind != model.KindChar || w.Player(u) != pl.ID {
+			t.Fatalf("reserved %s not formed for Alpha", u)
+		}
+	}
+	if got := formEvents(w, formers[5], "form_none"); len(got) != 1 {
+		t.Fatalf("sixth former events %+v, want one form_none", got)
+	}
+	if pl.Player.NoblePoints != 1 {
+		t.Fatalf("NP = %d, want 6 - 5 = 1", pl.Player.NoblePoints)
+	}
+	if len(pl.Player.Unformed) != world.MaxUnformed || slices.ContainsFunc(pl.Player.Unformed, func(u id.EntityID) bool { return slices.Contains(reserved, u) }) {
+		t.Fatalf("reserve after the month = %v, want %d fresh IDs", pl.Player.Unformed, world.MaxUnformed)
+	}
+	if diags := world.Check(w); len(diags) > 0 {
+		t.Fatalf("world.Check: %v", diags)
 	}
 }

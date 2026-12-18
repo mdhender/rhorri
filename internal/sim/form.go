@@ -64,9 +64,11 @@ func cmdFormFinish(ctx *Context) (bool, bool) {
 		}
 		want = pe.Player.Unformed[0]
 	}
+	// The name is one argument, quoted when it has spaces (c1.c:v_form
+	// uses parse[2]; doc/r.texi "name").
 	name := "New noble"
-	if len(ctx.Args) > 1 && strings.TrimSpace(strings.Join(ctx.Args[1:], " ")) != "" {
-		name = strings.Join(ctx.Args[1:], " ")
+	if len(ctx.Args) > 1 && strings.TrimSpace(ctx.Args[1]) != "" {
+		name = ctx.Args[1]
 	}
 
 	// olympia/c1.c:form_new_noble
