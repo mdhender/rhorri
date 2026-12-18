@@ -37,6 +37,10 @@ type IslandOptions struct {
 	Border     int // ocean border width around map edges (default 2 when < 0)
 	Shelf      int // continental shelf width around existing land (default 3 when < 0)
 	TargetSize int // explicit island size in provinces; <= 0 draws random size
+	// Reserve is the number of islands still to be placed after this one.
+	// AddIsland keeps room for them: it never takes the last open water
+	// they need, and it caps a random size at a fair share of the open water.
+	Reserve int
 }
 
 // DefaultIslandOptions returns the default options from island/island.c.
@@ -284,41 +288,54 @@ func (g *Grid) AddIsland(r *rng.RNG, opts IslandOptions) (int, error) {
 		}
 	}
 
-	maxDist := 0
-	count := 0
+	// INTENT: island/island.c draws a random size with mean 200 whatever the
+	// map holds, so on the default 24x24 map the first island could fill the
+	// open water and leave none for the islands its header says to pipe in
+	// after it. A random size is capped at this island's share of the open
+	// water left for it and the Reserve islands after it.
+	eligible := 0
 	for y := range g.Height {
 		for x := range g.Width {
-			if dist[y][x] > maxDist {
-				maxDist = dist[y][x]
-				count = 1
-			} else if dist[y][x] == maxDist {
-				count++
+			if dist[y][x] > 0 {
+				eligible++
 			}
 		}
 	}
-	if maxDist == 0 || count == 0 {
-		return 0, fmt.Errorf("mapgen: no eligible open-water cell for new island")
+	if opts.TargetSize < 1 && opts.Reserve > 0 {
+		targetSize = min(targetSize, max(1, eligible/(opts.Reserve+1)))
 	}
 
-	pick, err := r.Range(1, count)
-	if err != nil {
-		return 0, err
-	}
-
-	island := make([]point, 0, targetSize)
-	for y := 0; y < g.Height && pick > 0; y++ {
-		for x := 0; x < g.Width && pick > 0; x++ {
-			if dist[y][x] == maxDist {
-				pick--
-				if pick == 0 {
-					island = append(island, point{x: x, y: y})
-					working[y][x] = 'o'
-					g.Cells[y][x] = 'o'
-					ids[y][x] = 0
+	// Seed the island on the open water farthest from land (island.c). With
+	// islands still to come, only cells that leave room for them qualify,
+	// falling back to nearer water when no farthest cell does.
+	var seeds []point
+	for d := distanceCap; d > 0 && len(seeds) == 0; d-- {
+		for y := range g.Height {
+			for x := range g.Width {
+				pt := point{x: x, y: y}
+				if dist[y][x] == d && (opts.Reserve < 1 || g.islandRoom(opts.Reserve, border, shelf, &pt) >= opts.Reserve) {
+					seeds = append(seeds, pt)
 				}
 			}
 		}
 	}
+	if len(seeds) == 0 {
+		if eligible == 0 {
+			return 0, fmt.Errorf("mapgen: no eligible open-water cell for new island")
+		}
+		return 0, fmt.Errorf("mapgen: no open-water cell leaves room for %d more island(s)", opts.Reserve)
+	}
+
+	pick, err := r.Range(1, len(seeds))
+	if err != nil {
+		return 0, err
+	}
+	seed := seeds[pick-1]
+	island := make([]point, 0, targetSize)
+	island = append(island, seed)
+	working[seed.y][seed.x] = 'o'
+	g.Cells[seed.y][seed.x] = 'o'
+	ids[seed.y][seed.x] = 0
 
 	// Expand island outward into adjacent '~' cells.
 	for len(island) < targetSize {
@@ -382,6 +399,11 @@ func (g *Grid) AddIsland(r *rng.RNG, opts IslandOptions) (int, error) {
 		}
 		if !found {
 			break
+		}
+		if opts.Reserve > 0 && g.islandRoom(opts.Reserve, border, shelf, &next) < opts.Reserve {
+			// Keep this water for the islands still to come.
+			working[next.y][next.x] = '_'
+			continue
 		}
 		idx := len(island)
 		island = append(island, next)
@@ -522,19 +544,84 @@ func (g *Grid) AddIsland(r *rng.RNG, opts IslandOptions) (int, error) {
 	return len(island), nil
 }
 
-// GenerateGrid creates an ocean grid of size width x height and places up to
-// islandCount procedural islands on it.
+// GenerateGrid creates an ocean grid of size width x height and places
+// islandCount procedural islands on it, keeping each island at least
+// opts.Shelf cells of open water away from the others and opts.Border cells
+// from the edges. It returns an error when the grid cannot hold that many
+// islands with that spacing.
 func GenerateGrid(r *rng.RNG, width, height, islandCount int, opts IslandOptions) (*Grid, error) {
 	g, err := NewOceanGrid(width, height, '.')
 	if err != nil {
 		return nil, err
 	}
-	for range islandCount {
+	border, shelf := max(opts.Border, 0), max(opts.Shelf, 0)
+	if room := g.islandRoom(islandCount, border, shelf, nil); room < islandCount {
+		return nil, fmt.Errorf("mapgen: a %dx%d map with border %d and shelf %d has room for %d island(s), not %d",
+			width, height, border, shelf, room, islandCount)
+	}
+	for i := range islandCount {
+		opts.Reserve = islandCount - i - 1
 		if _, err := g.AddIsland(r, opts); err != nil {
 			return nil, err
 		}
 	}
 	return g, nil
+}
+
+// islandRoom counts, up to limit, the one-province islands that still fit on
+// g, more than shelf cells from all land and outside the border, if the cell
+// at extra (when not nil) were land too. It places them greedily in row-major
+// order, so a count of limit proves there is room for limit more islands.
+func (g *Grid) islandRoom(limit, border, shelf int, extra *point) int {
+	if limit < 1 {
+		return 0
+	}
+	blocked := make([][]bool, g.Height)
+	for y := range g.Height {
+		blocked[y] = make([]bool, g.Width)
+		for x := range g.Width {
+			blocked[y][x] = x < border || y < border || x >= g.Width-border || y >= g.Height-border
+		}
+	}
+	block := func(y, x int) {
+		for dy := -shelf; dy <= shelf; dy++ {
+			for dx := -shelf + abs(dy); dx <= shelf-abs(dy); dx++ {
+				if ny, nx := y+dy, x+dx; ny >= 0 && ny < g.Height && nx >= 0 && nx < g.Width {
+					blocked[ny][nx] = true
+				}
+			}
+		}
+	}
+	for y := range g.Height {
+		for x := range g.Width {
+			if !IsOceanGlyph(g.Cells[y][x]) {
+				block(y, x)
+			}
+		}
+	}
+	if extra != nil {
+		block(extra.y, extra.x)
+	}
+	count := 0
+	for y := range g.Height {
+		for x := range g.Width {
+			if !blocked[y][x] {
+				count++
+				if count >= limit {
+					return count
+				}
+				block(y, x)
+			}
+		}
+	}
+	return count
+}
+
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 func markShelf(working [][]byte, y, x, height, width, shelf int) {

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"rhorri/internal/rng"
+	"rhorri/internal/world"
 )
 
 func TestGenerateGridDeterministic(t *testing.T) {
@@ -101,4 +102,111 @@ func TestParseGridRegionsCities(t *testing.T) {
 	if len(cities) != 2 || cities[0] != "Drassa" || cities[1] != "Harn" {
 		t.Errorf("unexpected cities: %v", cities)
 	}
+}
+
+// TestGenerateWorldDefaultsSeeds1To100 places all four default islands for
+// seeds 1-100 (seed 1 is the CLI default), keeps them inside the border and
+// shelf apart, and builds a world that passes world.Check (Refs #62).
+// INTENT: island/island.c draws sizes with mean 200 whatever the map holds,
+// and its header pipes one run per wanted island; sizes are capped so every
+// island fits.
+func TestGenerateWorldDefaultsSeeds1To100(t *testing.T) {
+	const width, height, islands, border, shelf = 24, 24, 4, 2, 2
+	for seed := uint64(1); seed <= 100; seed++ {
+		// GenerateWorld draws the grid first from world.New's RNG.
+		w := world.New(seed, seed^0x9e3779b97f4a7c15)
+		g, err := GenerateGrid(w.System.RNG, width, height, islands, IslandOptions{Border: border, Shelf: shelf})
+		if err != nil {
+			t.Fatalf("seed %d: GenerateGrid: %v", seed, err)
+		}
+		comp := landComponents(g)
+		if n := countComponents(comp); n != islands {
+			t.Fatalf("seed %d: %d islands, want %d\n%s", seed, n, islands, g)
+		}
+		for y := range g.Height {
+			for x := range g.Width {
+				if comp[y][x] < 0 {
+					continue
+				}
+				if x < border || y < border || x >= width-border || y >= height-border {
+					t.Fatalf("seed %d: land at (%d,%d) inside the border\n%s", seed, x, y, g)
+				}
+				// Land of another island must be more than shelf cells away.
+				for dy := -shelf; dy <= shelf; dy++ {
+					for dx := -shelf; dx <= shelf; dx++ {
+						ny, nx := y+dy, x+dx
+						if abs(dy)+abs(dx) > shelf || ny < 0 || nx < 0 || ny >= height || nx >= width {
+							continue
+						}
+						if c := comp[ny][nx]; c >= 0 && c != comp[y][x] {
+							t.Fatalf("seed %d: islands touch within shelf at (%d,%d)-(%d,%d)\n%s", seed, x, y, nx, ny, g)
+						}
+					}
+				}
+			}
+		}
+		if _, err := GenerateWorld(Config{Seed: seed}); err != nil {
+			t.Fatalf("seed %d: GenerateWorld: %v", seed, err)
+		}
+	}
+}
+
+func TestGenerateGridRejectsImpossibleGeometry(t *testing.T) {
+	// A 7x7 map with border 2 leaves a 3x3 interior. With shelf 2, islands
+	// need three cells between them, so only two opposite corners fit.
+	if _, err := GenerateGrid(rng.New(1, 2), 7, 7, 3, IslandOptions{Border: 2, Shelf: 2}); err == nil ||
+		!strings.Contains(err.Error(), "has room for 2 island(s), not 3") {
+		t.Fatalf("GenerateGrid 7x7x3 err = %v, want room for 2 of 3", err)
+	}
+	g, err := GenerateGrid(rng.New(1, 2), 7, 7, 2, IslandOptions{Border: 2, Shelf: 2})
+	if err != nil {
+		t.Fatalf("GenerateGrid 7x7x2: %v", err)
+	}
+	if n := countComponents(landComponents(g)); n != 2 {
+		t.Fatalf("7x7x2: %d islands, want 2\n%s", n, g)
+	}
+}
+
+// landComponents labels each land cell with its island (4-connected); ocean is -1.
+func landComponents(g *Grid) [][]int {
+	comp := make([][]int, g.Height)
+	for y := range g.Height {
+		comp[y] = make([]int, g.Width)
+		for x := range g.Width {
+			comp[y][x] = -1
+		}
+	}
+	n := 0
+	for y := range g.Height {
+		for x := range g.Width {
+			if IsOceanGlyph(g.Cells[y][x]) || comp[y][x] >= 0 {
+				continue
+			}
+			stack := []point{{x: x, y: y}}
+			comp[y][x] = n
+			for len(stack) > 0 {
+				p := stack[len(stack)-1]
+				stack = stack[:len(stack)-1]
+				for _, d := range []point{{0, 1}, {0, -1}, {1, 0}, {-1, 0}} {
+					nx, ny := p.x+d.x, p.y+d.y
+					if nx >= 0 && ny >= 0 && nx < g.Width && ny < g.Height && comp[ny][nx] < 0 && !IsOceanGlyph(g.Cells[ny][nx]) {
+						comp[ny][nx] = n
+						stack = append(stack, point{x: nx, y: ny})
+					}
+				}
+			}
+			n++
+		}
+	}
+	return comp
+}
+
+func countComponents(comp [][]int) int {
+	n := 0
+	for _, row := range comp {
+		for _, c := range row {
+			n = max(n, c+1)
+		}
+	}
+	return n
 }

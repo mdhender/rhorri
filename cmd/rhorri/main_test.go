@@ -204,6 +204,37 @@ func TestCLICheckMissingFlagAndNoSubcommand(t *testing.T) {
 	}
 }
 
+// TestCLIMapgenDefaults generates the default world (seed 1, 24x24, four
+// islands) twice with identical stores and rejects a map too small for its
+// islands without writing a store (Refs #62).
+func TestCLIMapgenDefaults(t *testing.T) {
+	dir1 := filepath.Join(t.TempDir(), "world1")
+	dir2 := filepath.Join(t.TempDir(), "world2")
+	for _, dir := range []string{dir1, dir2} {
+		var out, errBuf bytes.Buffer
+		if code := run(context.Background(), []string{"mapgen", "--store", dir}, &out, &errBuf); code != 0 {
+			t.Fatalf("mapgen --store %s exit %d: %s", dir, code, errBuf.String())
+		}
+		out.Reset()
+		if code := run(context.Background(), []string{"check", "--store", dir}, &out, &errBuf); code != 0 {
+			t.Fatalf("check exit %d: %s", code, errBuf.String())
+		}
+	}
+	assertDirsByteIdentical(t, dir1, dir2)
+
+	bad := filepath.Join(t.TempDir(), "bad")
+	var out, errBuf bytes.Buffer
+	if code := run(context.Background(), []string{"mapgen", "--store", bad, "--width", "7", "--height", "7"}, &out, &errBuf); code == 0 {
+		t.Fatal("mapgen accepted four islands on a 7x7 map")
+	}
+	if !strings.Contains(errBuf.String(), "a 7x7 map with border 2 and shelf 2 has room for 2 island(s), not 4") {
+		t.Fatalf("stderr = %q, want the room error", errBuf.String())
+	}
+	if _, err := os.Stat(bad); !os.IsNotExist(err) {
+		t.Fatalf("rejected mapgen wrote %s (stat err %v)", bad, err)
+	}
+}
+
 func TestCLIMapgenDeterminismAndCheck(t *testing.T) {
 	dir1 := filepath.Join(t.TempDir(), "world1")
 	dir2 := filepath.Join(t.TempDir(), "world2")
