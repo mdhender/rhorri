@@ -228,7 +228,7 @@ func TestCLIMapgenDefaults(t *testing.T) {
 	if code := run(context.Background(), []string{"mapgen", "--store", bad, "--width", "7", "--height", "7"}, &out, &errBuf); code == 0 {
 		t.Fatal("mapgen accepted four islands on a 7x7 map")
 	}
-	if !strings.Contains(errBuf.String(), "a 7x7 map with border 2 and shelf 2 has room for 2 island(s), not 4") {
+	if !strings.Contains(errBuf.String(), "could not fit 4 islands on a 7x7 map with border 2 and shelf 2 (found room for 2)") {
 		t.Fatalf("stderr = %q, want the room error", errBuf.String())
 	}
 	if _, err := os.Stat(bad); !os.IsNotExist(err) {

@@ -555,9 +555,24 @@ func GenerateGrid(r *rng.RNG, width, height, islandCount int, opts IslandOptions
 		return nil, err
 	}
 	border, shelf := max(opts.Border, 0), max(opts.Shelf, 0)
+	// INTENT: island/island.c lets shelf be 0, which lets islands touch and
+	// merge into one landmass, and measures the shelf without the wrap that
+	// BuildOverworld gives the map's edges, so with a border narrower than
+	// half the shelf, islands come closer than the shelf (or touch) across
+	// an edge. The shelf exists to keep islands apart, as this function
+	// promises, so refuse both when there is more than one island.
+	if islandCount > 1 && shelf < 1 {
+		return nil, fmt.Errorf("mapgen: shelf %d lets islands touch; use a shelf of at least 1 for %d islands", shelf, islandCount)
+	}
+	if islandCount > 1 && 2*border+1 <= shelf {
+		return nil, fmt.Errorf("mapgen: border %d is too narrow for shelf %d, because the map wraps at its edges; use a border of at least %d",
+			border, shelf, (shelf+1)/2)
+	}
+	// islandRoom packs greedily, so its count is a lower bound: report it
+	// as what placement found, not as the map's capacity.
 	if room := g.islandRoom(islandCount, border, shelf, nil); room < islandCount {
-		return nil, fmt.Errorf("mapgen: a %dx%d map with border %d and shelf %d has room for %d island(s), not %d",
-			width, height, border, shelf, room, islandCount)
+		return nil, fmt.Errorf("mapgen: could not fit %d islands on a %dx%d map with border %d and shelf %d (found room for %d)",
+			islandCount, width, height, border, shelf, room)
 	}
 	for i := range islandCount {
 		opts.Reserve = islandCount - i - 1

@@ -157,8 +157,35 @@ func TestGenerateGridRejectsImpossibleGeometry(t *testing.T) {
 	// A 7x7 map with border 2 leaves a 3x3 interior. With shelf 2, islands
 	// need three cells between them, so only two opposite corners fit.
 	if _, err := GenerateGrid(rng.New(1, 2), 7, 7, 3, IslandOptions{Border: 2, Shelf: 2}); err == nil ||
-		!strings.Contains(err.Error(), "has room for 2 island(s), not 3") {
+		!strings.Contains(err.Error(), "could not fit 3 islands on a 7x7 map with border 2 and shelf 2 (found room for 2)") {
 		t.Fatalf("GenerateGrid 7x7x3 err = %v, want room for 2 of 3", err)
+	}
+	// The room count is a greedy lower bound, so the message never claims
+	// more: three islands fit on 9x6 at (2,2), (4,3) and (6,2), but the
+	// greedy search finds two.
+	if _, err := GenerateGrid(rng.New(1, 2), 9, 6, 3, IslandOptions{Border: 2, Shelf: 2}); err == nil ||
+		strings.Contains(err.Error(), "has room for") || !strings.Contains(err.Error(), "found room for 2") {
+		t.Fatalf("GenerateGrid 9x6x3 err = %v", err)
+	}
+	// Islands closer than the shelf merge or crowd each other: with no
+	// shelf they can touch, and the map wraps at its edges, so a border
+	// narrower than half the shelf brings islands within it across the edge.
+	for _, c := range []struct {
+		border, shelf int
+		want          string
+	}{
+		{2, 0, "shelf 0 lets islands touch"},
+		{0, 2, "border 0 is too narrow for shelf 2"},
+		{1, 3, "border 1 is too narrow for shelf 3"},
+	} {
+		if _, err := GenerateGrid(rng.New(1, 2), 24, 24, 4, IslandOptions{Border: c.border, Shelf: c.shelf}); err == nil ||
+			!strings.Contains(err.Error(), c.want) {
+			t.Fatalf("border %d shelf %d: err = %v, want %q", c.border, c.shelf, err, c.want)
+		}
+	}
+	// One island has nothing to keep apart from.
+	if _, err := GenerateGrid(rng.New(1, 2), 24, 24, 1, IslandOptions{Border: 0, Shelf: 0}); err != nil {
+		t.Fatalf("one island, border 0, shelf 0: %v", err)
 	}
 	g, err := GenerateGrid(rng.New(1, 2), 7, 7, 2, IslandOptions{Border: 2, Shelf: 2})
 	if err != nil {
