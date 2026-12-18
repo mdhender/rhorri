@@ -2,7 +2,7 @@
 
 This roadmap tracks the Go port of Rich Skrenta and Scott Turner's Olympia: The Age of Gods (TAG) into rhorri.
 
-**Next:** finish [Phase 7 NPC verification](https://github.com/mdhender/rhorri/issues/57), then address [default map generation](https://github.com/mdhender/rhorri/issues/62) and [Noble Point timing](https://github.com/mdhender/rhorri/issues/63). Phases 1–7 describe the initial implementation. Phases 8–13 track the remaining work, including gaps in those earlier phases.
+**Phase 7 is complete.** Phase 8 starts with [default map generation](https://github.com/mdhender/rhorri/issues/62) and [Noble Point timing](https://github.com/mdhender/rhorri/issues/63). Phases 1–7 describe the initial implementation. Phases 8–13 track the remaining work, including gaps in those earlier phases.
 
 The audit at `e4846fd` (0.6.17-alpha) estimated **35–50 focused implementation and verification sessions** through game readiness. The parser and engine recognized 79 of 112 active C player command names. Go covered 226 of 240 distinct active C `USE` IDs. Those counts include aliases and automatic skills; they measure dispatch, not rule correctness. Complete the mechanics before the reports that describe them.
 
@@ -102,7 +102,7 @@ Port in focused vertical slices registered via `internal/game.NewEngine` (keepin
 1. Engine prep & NPC order framework (`npc.c`, `internal/npc`, `internal/sim`, `internal/game`): add a `sim.Engine.QueueNPCOrders` callback (`do_npc_orders`) to avoid downward imports, implement the core NPC order scheduler and turn hooks, and wire initial AI order queueing into `mapgen.SeedOrcs` (`internal/mapgen/seed.go`), `world.CreateMonsterStack` (`internal/world/lair.go`), and `sim.createElvenHunt` (`internal/sim/planes.go`, connecting `PROG_elf` patrolling with `CheckFaeryEncounter`).
 2. Savages and city monster bounties (`savage.c`, `update_bounties`): savage raids/attacks and city monster bounty generation and payouts. City guards are not part of Phase 7; see #61.
 3. Wandering beasts, undead/demon lords, Hades/Faery denizens, deep-mine Balrogs, and pillage mobs (`npc.c`, `adv.c`): wandering monster AI, undead/demon lord orders, Hades/Faery NPCs, deep-mine Balrog spawns (`depth > 15` in `CheckMineCalamity`), peasant mob spawns during `pillage` (`combat.c:4482`), and any clear `#if 0` NPC hooks (such as `auto_faery`) behind `World.System.Allow*` GM options.
-4. [#57: Verify NPC turns](https://github.com/mdhender/rhorri/issues/57). Exercise the programs above through `game.NewEngine`. Check actual lair and Faery Hunt actions in `internal/skills/phase6_scenario_test.go`. Require clean `world.Check(w)` results each turn and byte-identical stores and player reports across a restart. City guards remain a separate decision in [#61](https://github.com/mdhender/rhorri/issues/61).
+4. [#57: NPC verification](https://github.com/mdhender/rhorri/issues/57). The [two-turn scenario](internal/npc/phase7_scenario_test.go) runs `game.NewEngine` through a savage raid and a bounty sale across a restart. It checks `world.Check(w)` after each turn and compares every store file and both factions' reports byte for byte. The [skills scenario](internal/skills/phase6_scenario_test.go) also checks lair guards and Faery Hunts in action. City guards remain a separate decision in [#61](https://github.com/mdhender/rhorri/issues/61).
 
 ## Phase 8: Reliable worlds, faction growth and player orders
 
@@ -174,4 +174,3 @@ Since we are not comparing raw output against C goldens, confidence comes from f
 # Tools and Helpers
 
 - **Scenario testing:** Use `internal/sim/simtest` with plain-text `begin/unit/end` order blocks. Revisit Starlark (`go.starlark.net`) only if Phase 12 needs a scriptable GM console.
-

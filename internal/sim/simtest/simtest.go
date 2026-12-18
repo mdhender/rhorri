@@ -160,6 +160,27 @@ func (s *Scenario) AddSubloc(eid id.EntityID, sk model.Subkind, name string, par
 	return e
 }
 
+// AddMineShafts links depth shafts below mine and shores the bottom in iron.
+func (s *Scenario) AddMineShafts(mine *model.Entity, first id.EntityID, depth int) id.EntityID {
+	s.t.Helper()
+	mine.Loc = &model.Location{}
+	up := mine.ID
+	for i := range depth {
+		shaft := s.AddSubloc(first+id.EntityID(i), model.SubMineShaft, "Shaft", mine.Where)
+		shaft.Loc = &model.Location{Up: up}
+		shaft.Subloc.HP = 100
+		if err := s.World.SetExit(up, model.DirDown, shaft.ID); err != nil {
+			s.t.Fatal(err)
+		}
+		up = shaft.ID
+	}
+	if got := sim.MineDepth(s.World, up); got != depth {
+		s.t.Fatalf("MineDepth = %d, want %d", got, depth)
+	}
+	sim.EnsureMineInfo(s.World, mine.ID)[depth-1].Shoring = sim.ShoringIron
+	return up
+}
+
 // AddShip creates a completed ship inside parent (province or ocean).
 func (s *Scenario) AddShip(eid id.EntityID, sk model.Subkind, name string, parent id.EntityID, defense int) *model.Entity {
 	s.t.Helper()

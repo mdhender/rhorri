@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"rhorri/internal/combat"
 	"rhorri/internal/id"
 	"rhorri/internal/mapgen"
 	"rhorri/internal/model"
+	"rhorri/internal/npc"
 	"rhorri/internal/report"
 	"rhorri/internal/sim"
 	"rhorri/internal/sim/simtest"
@@ -58,6 +60,7 @@ const wovenBaskets id.EntityID = 94
 func phase6Register(e *sim.Engine) {
 	combat.Register(e)
 	skills.Register(e)
+	npc.Register(e)
 }
 
 // gridProvince adds the province at row r, column c of the 10x10 map.
@@ -525,6 +528,21 @@ func checkPhase6Turn2(t *testing.T, sc *simtest.Scenario, a phase6Actors, mob, d
 	}
 	if wins != 1 {
 		t.Errorf("nation_win events for the Imperial Empire = %d, want 1", wins)
+	}
+	// The guards train or breed in their caves (npc.c:auto_subloc).
+	if !slices.ContainsFunc(lairMonsters(w, a.caves), func(m id.EntityID) bool {
+		return len(events(sc, m, "skill_learned")) > 0 || len(events(sc, m, "npc_bred")) > 0
+	}) {
+		t.Error("no lair guard learned a skill or bred on the second turn")
+	}
+	// The Hunts created at month end train their leaders while the archers
+	// wait in the stack (npc.c:auto_elf).
+	fp, ok := w.Get(w.System.FaeryPlayer)
+	if !ok || !slices.ContainsFunc(fp.Player.Units, func(archer id.EntityID) bool {
+		leader := w.StackParent(archer)
+		return leader != id.Zero && len(events(sc, leader, "study_progress")) > 0 && len(events(sc, archer, "wait_done")) > 0
+	}) {
+		t.Error("Faery Hunts did not train and wait on the second turn")
 	}
 }
 

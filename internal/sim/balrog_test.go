@@ -8,7 +8,6 @@ import (
 
 	"rhorri/internal/id"
 	"rhorri/internal/model"
-	"rhorri/internal/sim"
 	"rhorri/internal/world"
 )
 
@@ -16,31 +15,9 @@ import (
 // bottom shaft.
 func deepShaft(t *testing.T, sc *Scenario, depth int) id.EntityID {
 	t.Helper()
-	w := sc.World
 	mtn := sc.AddProvince(10000, model.SubMountain, "Crag")
 	mine := sc.AddSubloc(20000, model.SubMine, "Deep Mine", mtn.ID)
-	mine.Loc = &model.Location{}
-	up := mine.ID
-	for i := range depth {
-		s := &model.Entity{ID: id.EntityID(30000 + i), Kind: model.KindLoc, Subkind: model.SubMineShaft,
-			Name: "Shaft", Loc: &model.Location{Up: up}, Subloc: &model.Sublocation{HP: 100}}
-		if err := w.Add(s); err != nil {
-			t.Fatal(err)
-		}
-		if err := w.SetWhere(s.ID, mtn.ID); err != nil {
-			t.Fatal(err)
-		}
-		if err := w.SetExit(up, model.DirDown, s.ID); err != nil {
-			t.Fatal(err)
-		}
-		up = s.ID
-	}
-	if got := sim.MineDepth(w, up); got != depth {
-		t.Fatalf("MineDepth = %d, want %d", got, depth)
-	}
-	// Iron shoring keeps a deep level from collapsing every time.
-	sim.EnsureMineInfo(w, mine.ID)[depth-1].Shoring = sim.ShoringIron
-	return up
+	return sc.AddMineShafts(mine, 30000, depth)
 }
 
 func balrogsIn(w *world.World, where id.EntityID) []*model.Entity {
