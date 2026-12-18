@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -140,6 +141,26 @@ end
 		for _, ev := range sc.World.Events {
 			if ev.Actor == lw.turncoat.ID && ev.Code == "wait_done" {
 				t.Fatalf("Alpha's loaded order ran after the conversion: %+v", ev)
+			}
+		}
+		// Both factions hear of the transfer and its NP cost
+		// (swear.c:unit_deserts).
+		for _, c := range []struct {
+			pl  id.EntityID
+			msg string
+		}{
+			{lw.alpha.ID, "Turncoat [5005] renounces loyalty to us."},
+			{lw.alpha.ID, "Receiving 1 noble point for the loss of Turncoat [5005]."},
+			{lw.beta.ID, "Paying 1 noble point for Turncoat [5005]."},
+		} {
+			found := false
+			for _, ev := range sc.World.Events {
+				if ev.Message == c.msg && slices.Equal(ev.Audience, []id.EntityID{c.pl}) && ev.Day == 7 {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatalf("no day-7 event %q for %s", c.msg, c.pl)
 			}
 		}
 

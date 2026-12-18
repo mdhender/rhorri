@@ -446,6 +446,11 @@ func (w *World) UnitDeserts(who, toPlayer id.EntityID, loyKind model.LoyaltyKind
 	if r := e.Char.Religion; r != nil && r.Piety != 0 && !w.IsPriest(who) {
 		r.Piety = 0
 	}
+	// The losing faction hears of it unless the noble just deserts
+	// (swear.c:unit_deserts: "renounces loyalty to us").
+	if toPlayer != id.Zero && oldPl != id.Zero && oldPl != toPlayer {
+		w.emitPlayer(oldPl, who, "renounces_loyalty", fmt.Sprintf("%s renounces loyalty to us.", w.boxName(who)))
+	}
 	if toPlayer == id.Zero {
 		toPlayer = w.System.DesertedPlayer
 	}
@@ -512,8 +517,35 @@ func (w *World) payNPCost(who, toPlayer id.EntityID) error {
 		return ErrNPCost
 	}
 	to.Player.NoblePoints -= num
+	if num > 0 {
+		w.emitPlayer(toPlayer, who, "np_paid", fmt.Sprintf("Paying %s for %s.", npText(num), w.boxName(who)))
+	}
 	if lose, ok := w.Get(sp); ok && lose.Player != nil && nsp == nto {
 		lose.Player.NoblePoints += num
+		if num > 0 {
+			w.emitPlayer(sp, who, "np_refund", fmt.Sprintf("Receiving %s for the loss of %s.", npText(num), w.boxName(who)))
+		}
 	}
 	return nil
+}
+
+// npText writes a Noble Point amount: "1 noble point", "3 noble points".
+func npText(n int) string {
+	if n == 1 {
+		return "1 noble point"
+	}
+	return fmt.Sprintf("%d noble points", n)
+}
+
+// boxName writes an entity as "Name [code]" (olympia/display.c:box_name).
+func (w *World) boxName(eid id.EntityID) string {
+	if e, ok := w.Get(eid); ok && e.Name != "" {
+		return e.Name + " " + eid.Bracketed()
+	}
+	return eid.Bracketed()
+}
+
+// emitPlayer records an event about unit that only player pl sees.
+func (w *World) emitPlayer(pl, unit id.EntityID, code, msg string) {
+	w.Emit(model.Event{Category: model.EventGeneral, Code: code, Actor: pl, Target: unit, Audience: []id.EntityID{pl}, Message: msg})
 }
