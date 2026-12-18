@@ -182,40 +182,95 @@ func cmdDrop(ctx *Context) (int, bool) {
 	return 0, true
 }
 
-// cmdGet implements GET <item> [qty] (olympia/c1.c:v_get).
+// cmdGet implements GET <who> <item> [qty] [have-left]: take items or a
+// prisoner from another unit of the faction here, a garrison the noble
+// rules, or one's own prisoner (olympia/c1.c:v_get, may_take, how_many;
+// doc/r.texi "get").
 func cmdGet(ctx *Context) (int, bool) {
-	if len(ctx.Args) < 1 {
-		ctx.Engine.emit(ctx.Who, model.EventOrder, "get_error", "GET requires an item.", nil)
+	w := ctx.World
+	fail := func(msg string) (int, bool) {
+		ctx.Engine.emit(ctx.Who, model.EventOrder, "get_error", msg, nil)
 		return 0, false
 	}
-	itemID, err := id.ParseBracketed(ctx.Args[0])
+	if len(ctx.Args) < 2 {
+		return fail("GET requires a unit and an item.")
+	}
+	targetID, err := id.ParseBracketed(ctx.Args[0])
 	if err != nil {
-		ctx.Engine.emit(ctx.Who, model.EventOrder, "get_error", fmt.Sprintf("Invalid item %q.", ctx.Args[0]), nil)
-		return 0, false
+		return fail(fmt.Sprintf("Invalid unit %q.", ctx.Args[0]))
 	}
-	locID := ctx.World.Subloc(ctx.Who)
-	have := ctx.World.HasItem(locID, itemID)
-	if have <= 0 {
-		ctx.Engine.emit(ctx.Who, model.EventOrder, "get_none", fmt.Sprintf("No %s found here.", ctx.Engine.itemName(itemID)), nil)
-		return 0, false
+	itemID, err := id.ParseBracketed(ctx.Args[1])
+	if err != nil {
+		return fail(fmt.Sprintf("Invalid item %q.", ctx.Args[1]))
 	}
-	qty := have
-	if len(ctx.Args) >= 2 {
-		q, err := strconv.Atoi(ctx.Args[1])
-		if err != nil || q < 0 {
-			ctx.Engine.emit(ctx.Who, model.EventOrder, "get_error", fmt.Sprintf("Invalid quantity %q.", ctx.Args[1]), nil)
-			return 0, false
+	arg := func(i int) int {
+		if len(ctx.Args) > i {
+			if n, err := strconv.Atoi(ctx.Args[i]); err == nil && n > 0 {
+				return n
+			}
 		}
-		if q > 0 && q < qty {
-			qty = q
+		return 0
+	}
+	qty, haveLeft := arg(2), arg(3)
+
+	// may_take
+	target, ok := w.Get(targetID)
+	if !ok || target.Kind != model.KindChar || !w.CharHere(ctx.Who, targetID) {
+		return fail(fmt.Sprintf("%s is not here.", targetID.Bracketed()))
+	}
+	if target.Subkind == model.SubGarrison {
+		if ctx.Engine.MayRuleHere == nil || !ctx.Engine.MayRuleHere(ctx.Who, w.Province(targetID)) {
+			return fail(fmt.Sprintf("%s %s is not under your control.", target.Name, targetID.Bracketed()))
 		}
+	} else if !w.HasPrisoner(ctx.Who, targetID) && w.Player(targetID) != w.Player(ctx.Who) {
+		return fail("May only take items from other units in your faction.")
 	}
 
-	taken := ctx.World.SubItem(locID, itemID, qty)
-	_ = ctx.World.AddItem(ctx.Who, itemID, taken)
+	if w.HasPrisoner(targetID, itemID) {
+		pe, _ := w.Get(itemID)
+		escaped, err := w.GivePrisoner(targetID, ctx.Who, itemID)
+		if err != nil || escaped {
+			if escaped {
+				ctx.Engine.emit(targetID, model.EventGeneral, "prisoner_escaped",
+					fmt.Sprintf("Prisoner %s %s escaped!", pe.Name, itemID.Bracketed()), nil)
+			}
+			return 0, false
+		}
+		ctx.Engine.emitTarget(ctx.Who, targetID, model.EventGeneral, "get",
+			fmt.Sprintf("Took prisoner %s %s from %s %s.", pe.Name, itemID.Bracketed(), target.Name, targetID.Bracketed()),
+			map[string]any{"prisoner": itemID.Code()})
+		return 0, true
+	}
+	def := ctx.Engine.itemDef(itemID)
+	if def == nil {
+		return fail(fmt.Sprintf("%s is not an item or a prisoner.", itemID.Bracketed()))
+	}
+	have := w.HasItem(targetID, itemID)
+	if have < 1 {
+		return fail(fmt.Sprintf("%s %s does not have any %s.", target.Name, targetID.Bracketed(), itemID.Bracketed()))
+	}
+	// how_many
+	if have <= haveLeft {
+		return fail(fmt.Sprintf("%s has only %d %s.", target.Name, have, ctx.Engine.itemName(itemID)))
+	}
+	if qty == 0 {
+		qty = have
+	}
+	qty = min(have-haveLeft, qty)
+	if target.Subkind == model.SubGarrison && def.IsManItem && w.CountManItems(targetID)-qty < 10 {
+		return fail("Garrisons must be left with a minimum of ten men.")
+	}
+	if def.Ungiveable {
+		return fail(fmt.Sprintf("You cannot transfer %s between nobles.", ctx.Engine.itemName(itemID)))
+	}
+	taken := w.SubItem(targetID, itemID, qty)
+	_ = w.AddItem(ctx.Who, itemID, taken)
+	me, _ := w.Get(ctx.Who)
 	ctx.Engine.emit(ctx.Who, model.EventGeneral, "get",
-		fmt.Sprintf("Picked up %d %s.", taken, ctx.Engine.itemName(itemID)),
-		map[string]any{"item": itemID.Code(), "qty": taken})
+		fmt.Sprintf("Took %d %s from %s %s.", taken, ctx.Engine.itemName(itemID), target.Name, targetID.Bracketed()),
+		map[string]any{"item": itemID.Code(), "qty": taken, "from": targetID.Code()})
+	ctx.Engine.emit(targetID, model.EventGeneral, "taken",
+		fmt.Sprintf("%s %s took %d %s from us.", me.Name, ctx.Who.Bracketed(), taken, ctx.Engine.itemName(itemID)), nil)
 	return 0, true
 }
 

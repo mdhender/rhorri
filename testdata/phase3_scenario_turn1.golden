@@ -8,12 +8,13 @@ Arin [r8m]
   Location: Timberwood [aa01] (forest)
   Health: 100  Loyalty: oath-2
   Inventory:
-      145  gold [1]
+       95  gold [1]
         3  peasant [10]
         2  worker [11]
   Log:
      1: Gave 100 gold to y8l.
      1: Dropped 50 gold.
+     1: Bram [y8l] took 50 gold from us.
      5: Recruited 5 peasants.
      7: Trained 2 worker.
      8: Departing aa00 for aa01 (walk, 8 days).
@@ -29,7 +30,7 @@ Bram [y8l]
       150  gold [1]
   Log:
      1: Wait finished: Bram [y8l] has 100 gold.
-     1: Picked up 50 gold.
+     1: Took 50 gold from Arin [r8m].
      1: y8l stacks beneath r8m.
 
 Locations:

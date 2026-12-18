@@ -595,7 +595,7 @@ func TestPhase3MultiTurnScenarioGolden(t *testing.T) {
 		"  study 1000 7",
 		"unit " + u2.ID.Code(),
 		"  wait gold 100",
-		"  get 1 50",
+		"  get " + u1.ID.Code() + " 1 50",
 		"  stack " + u1.ID.Code(),
 		"end",
 	}, "\n")

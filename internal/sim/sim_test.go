@@ -126,7 +126,7 @@ func TestBasicOrdersAndTurnLoop(t *testing.T) {
 		"  Hold the fort",
 		"unit " + u2.Code(),
 		"  wait item 1 100",
-		"  get 1 50",
+		"  get " + u1.Code() + " 1 50",
 		"end",
 	}, "\n")
 	if _, err := orders.EatOrders(w, strings.NewReader(sub)); err != nil {
@@ -151,7 +151,7 @@ func TestBasicOrdersAndTurnLoop(t *testing.T) {
 		t.Fatalf("u1 workers = %d, want 3", got)
 	}
 	if got := w.HasItem(u2, ItemGold); got != 150 {
-		t.Fatalf("u2 gold = %d, want 150 (100 given + 50 picked up)", got)
+		t.Fatalf("u2 gold = %d, want 150 (100 given + 50 taken from u1)", got)
 	}
 	// Player received +1 NP at end of month.
 	pe, _ := w.Get(pl)

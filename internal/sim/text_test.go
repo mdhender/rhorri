@@ -388,7 +388,7 @@ func TestOrderShortcuts(t *testing.T) {
 		for i, u := range units {
 			sc.AddNoble(u, pl.ID, plain.ID, fmt.Sprintf("U%d", i))
 		}
-		sc.Give(plain.ID, sim.ItemGold, 30)
+		sc.Give(5003, sim.ItemGold, 30)
 		var b strings.Builder
 		fmt.Fprintf(&b, "begin %s\n", pl.ID)
 		for i, u := range units {
@@ -402,16 +402,16 @@ func TestOrderShortcuts(t *testing.T) {
 	short := run(t, [][]string{
 		{"go east", "go west"},
 		{"enter CITY", "exit", "enter", "exit"},
-		{"take 1 10", "take 1"},
+		{"take 5003 1 10", "take 5003 1 0 5"},
 		{"stone 5", "mallorn", "opium 2", "yew 1 3"},
 	})
 	canon := run(t, [][]string{
 		{"move east", "move west"},
 		{"move CITY", "move out", "move in", "move out"},
-		{"get 1 10", "get 1"},
+		{"get 5003 1 10", "get 5003 1 0 5"},
 		{"collect stone 5", "collect mallorn", "collect opium 2", "collect yew 1 3"},
 	})
-	// Each shortcut reached its handler: the taker picked up all 30 gold and
+	// Each shortcut reached its handler: the taker took 25 of U3's 30 gold and
 	// each harvest asked for its own resource's skill.
 	if got := eventLines(short, 5003, "harvest_missing_skill"); !slices.Equal(got, []string{
 		"Requires Stone quarrying (1402).", "Requires Harvest mallorn wood (1630).",
@@ -419,8 +419,8 @@ func TestOrderShortcuts(t *testing.T) {
 	}) {
 		t.Fatalf("harvest events %q", got)
 	}
-	if short.HasItem(5002, sim.ItemGold) != 30 {
-		t.Fatalf("taker has %d gold, want 30", short.HasItem(5002, sim.ItemGold))
+	if short.HasItem(5002, sim.ItemGold) != 25 || short.HasItem(5003, sim.ItemGold) != 5 {
+		t.Fatalf("taker has %d gold and U3 %d, want 25 and 5", short.HasItem(5002, sim.ItemGold), short.HasItem(5003, sim.ItemGold))
 	}
 	dirA, dirB := filepath.Join(t.TempDir(), "short"), filepath.Join(t.TempDir(), "canon")
 	if err := store.Save(dirA, short); err != nil {
@@ -439,5 +439,67 @@ func TestOrderShortcuts(t *testing.T) {
 		if err != nil || !bytes.Equal(a, b) {
 			t.Fatalf("%s differs between shortcut and canonical orders", e.Name())
 		}
+	}
+}
+
+// TestGetFromOwnUnits runs the doc/r.texi "get" examples and refusals:
+// GET (and TAKE) take items or prisoners from another unit of the same
+// faction, or from one's own prisoner, never from another faction's unit or
+// one elsewhere (olympia/c1.c:v_get, may_take, how_many).
+func TestGetFromOwnUnits(t *testing.T) {
+	sc := NewScenario(t, 68, 3)
+	w := sc.World
+	plain := sc.AddProvince(10000, model.SubPlain, "Plain")
+	forest := sc.AddProvince(10001, model.SubForest, "Forest")
+	alpha := sc.AddPlayer(500, "Alpha", 3)
+	beta := sc.AddPlayer(501, "Beta", 3)
+	taker := sc.AddNoble(5000, alpha.ID, plain.ID, "Taker")
+	jailer := sc.AddNoble(5001, alpha.ID, plain.ID, "Jailer")
+	away := sc.AddNoble(5002, alpha.ID, forest.ID, "Away")
+	feasel := sc.AddNoble(5499, alpha.ID, plain.ID, "Feasel")
+	rival := sc.AddNoble(5100, beta.ID, plain.ID, "Rival")
+	captive := sc.AddNoble(5101, beta.ID, plain.ID, "Captive")
+	if err := w.TakePrisoner(jailer.ID, captive.ID); err != nil {
+		t.Fatal(err)
+	}
+	sc.Give(feasel.ID, sim.ItemGold, 100)
+	sc.Give(rival.ID, sim.ItemGold, 100)
+	sc.Give(away.ID, sim.ItemGold, 100)
+	sc.SubmitOrders(fmt.Sprintf(`begin %s
+unit %s
+get %s 1 50
+get %s 1 0 25
+get %s 1 100 25
+take %s 1 0
+get %s 1
+get %s 1 10
+get %s 1 10
+get %s %s
+end
+`, alpha.ID, taker.ID, feasel.ID, feasel.ID, feasel.ID, feasel.ID, feasel.ID, rival.ID, away.ID, jailer.ID, captive.ID))
+	sc.RunTurn()
+
+	if got := eventLines(w, taker.ID, "get", "get_error", "get_none"); !slices.Equal(got, []string{
+		"Took 50 gold from Feasel [5499].",
+		"Took 25 gold from Feasel [5499].",
+		"Feasel has only 25 gold.",
+		"Took 25 gold from Feasel [5499].",
+		"Feasel [5499] does not have any [1].",
+		"May only take items from other units in your faction.",
+		"[5002] is not here.",
+		"Took prisoner Captive [5101] from Jailer [5001].",
+	}) {
+		t.Fatalf("Taker events = %q", got)
+	}
+	if taker.Items == nil || w.HasItem(taker.ID, sim.ItemGold) != 100 || w.HasItem(feasel.ID, sim.ItemGold) != 0 ||
+		w.HasItem(rival.ID, sim.ItemGold) != 100 || w.HasItem(away.ID, sim.ItemGold) != 100 {
+		t.Fatalf("gold: taker %d Feasel %d Rival %d Away %d; want 100 0 100 100", w.HasItem(taker.ID, sim.ItemGold),
+			w.HasItem(feasel.ID, sim.ItemGold), w.HasItem(rival.ID, sim.ItemGold), w.HasItem(away.ID, sim.ItemGold))
+	}
+	if !w.HasPrisoner(taker.ID, captive.ID) || w.Player(captive.ID) != beta.ID {
+		t.Fatalf("Captive: under %s, player %s; want Taker's prisoner of Beta", w.StackParent(captive.ID), w.Player(captive.ID))
+	}
+	if diags := world.Check(w); len(diags) > 0 {
+		t.Fatalf("world.Check: %v", diags)
 	}
 }
