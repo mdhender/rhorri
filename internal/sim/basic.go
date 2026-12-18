@@ -442,14 +442,14 @@ func cmdAttitude(att model.Attitude) func(*Context) (int, bool) {
 	}
 }
 
-// popTextBlock pops the text lines queued after a MESSAGE or POST order:
+// popTextBlock pops the text lines queued after who's MESSAGE or POST order:
 // n lines, or when n is 0 the lines up to one reading END
 // (olympia/c2.c:parse_text_list).
-func popTextBlock(ctx *Context, n int) ([]string, bool) {
-	pl := ctx.World.Player(ctx.Who)
+func popTextBlock(w *world.World, who id.EntityID, n int) ([]string, bool) {
+	pl := w.Player(who)
 	var lines []string
 	for {
-		line, ok := orders.PopOrder(ctx.World, pl, ctx.Who)
+		line, ok := orders.PopOrder(w, pl, who)
 		if !ok {
 			return nil, false
 		}
@@ -471,7 +471,7 @@ func popTextBlock(ctx *Context, n int) ([]string, bool) {
 // line is too long (olympia/c2.c:parse_text_list, line_length_check).
 func textBlock(ctx *Context, what string) ([]string, bool) {
 	n, _ := orders.TextBlockLines(orders.ParsedOrder{Command: ctx.Cmd.Line, Args: ctx.Args})
-	lines, ok := popTextBlock(ctx, n)
+	lines, ok := popTextBlock(ctx.World, ctx.Who, n)
 	if !ok {
 		ctx.Engine.emit(ctx.Who, model.EventOrder, what+"_error", "Ran out of posting text.", nil)
 		return nil, false

@@ -352,6 +352,11 @@ func (e *Engine) loadNextCommand(ent *model.Entity) {
 		}
 		if po.Conditional && prevStatus == 0 {
 			e.emit(ent.ID, model.EventOrder, "order_skipped", fmt.Sprintf("Skipped conditional order: %s", raw), nil)
+			// A skipped MESSAGE or POST takes its text with it, so the
+			// text never runs as orders (Refs #68).
+			if n, ok := orders.TextBlockLines(po); ok {
+				popTextBlock(e.World, ent.ID, n)
+			}
 			continue
 		}
 		spec, exists := e.commands[po.Command]

@@ -37,7 +37,8 @@ func eventLines(w *world.World, who id.EntityID, codes ...string) []string {
 // c2.c:parse_text_list, v_message, v_post; doc/r.texi "message", "post").
 // Text lines are never orders: quotes, '#', UNIT and END inside the text are
 // kept, the orders after a block still run, a truncated block or an overlong
-// line is refused, and only the right factions read the text (Refs #68).
+// line is refused, a skipped conditional MESSAGE or POST takes its text with
+// it, and only the right factions read the text (Refs #68).
 func TestMessageAndPostText(t *testing.T) {
 	sc := NewScenario(t, 68, 1)
 	w := sc.World
@@ -49,6 +50,7 @@ func TestMessageAndPostText(t *testing.T) {
 	sender := sc.AddNoble(5000, alpha.ID, city.ID, "Sender")
 	poster := sc.AddNoble(5001, alpha.ID, city.ID, "Poster")
 	short := sc.AddNoble(5002, alpha.ID, city.ID, "Short")
+	skipper := sc.AddNoble(5003, alpha.ID, city.ID, "Skipper")
 	reader := sc.AddNoble(5100, beta.ID, city.ID, "Reader")
 	outsider := sc.AddNoble(5200, gamma.ID, plain.ID, "Outsider")
 
@@ -72,8 +74,15 @@ post 2
   All ye beware!
   #2 is mine
 name "Posted"
+unit %s
+stack 9999
+?message 1 %s
+  name "Hijacked"
+?post 0
+  move out
+END
 end
-`, alpha.ID, sender.ID, reader.ID, poster.ID, reader.ID, city.ID, reader.ID, long, poster.ID)))
+`, alpha.ID, sender.ID, reader.ID, poster.ID, reader.ID, city.ID, reader.ID, long, poster.ID, skipper.ID, reader.ID)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,6 +116,17 @@ end
 	}
 	if got := eventLines(w, short.ID, "message", "message_error"); !slices.Equal(got, []string{"Ran out of posting text."}) {
 		t.Fatalf("Short events = %q", got)
+	}
+	// After a failed STACK, the conditional MESSAGE and POST are skipped with
+	// their text, so neither "name" nor "move out" inside it runs as an order.
+	if got := eventLines(w, skipper.ID, "order_skipped", "message", "post"); !slices.Equal(got, []string{
+		"Skipped conditional order: ?message 1 " + reader.ID.Code(),
+		"Skipped conditional order: ?post 0",
+	}) {
+		t.Fatalf("Skipper events = %q, want two skipped orders", got)
+	}
+	if skipper.Name != "Skipper" || w.Subloc(skipper.ID) != city.ID {
+		t.Fatalf("Skipper is %q in %s: skipped text ran as orders", skipper.Name, w.Subloc(skipper.ID))
 	}
 	from := "Received a message from Sender " + sender.ID.Bracketed() + ":"
 	if got := eventLines(w, reader.ID, "message_received", "message_text"); !slices.Equal(got, []string{
