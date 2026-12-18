@@ -16,6 +16,7 @@ import (
 	"rhorri/internal/game"
 	"rhorri/internal/id"
 	"rhorri/internal/model"
+	"rhorri/internal/report"
 	"rhorri/internal/store"
 	"rhorri/internal/world"
 )
@@ -27,8 +28,8 @@ import (
 // where one of them discovers a hidden site with EXPLORE. The walk and the
 // discovery finish in turn 1; the CLI saves and reloads the store between
 // every turn, in the middle of the eight-order search that follows;
-// the result must match an uninterrupted in-memory run byte for byte, and
-// only the explorer's faction may know the site (Refs #85).
+// the store and both reports must match an uninterrupted in-memory run byte
+// for byte, and only the explorer's faction may know the site (Refs #85).
 func TestPhase8ExitCheck(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "world")
 	cli := func(args ...string) string {
@@ -188,6 +189,15 @@ end
 		t.Fatal(err)
 	}
 	assertDirsByteIdentical(t, dir, memDir)
+	for _, pl := range []id.EntityID{a.ID, b.ID} {
+		mem, err := report.RenderPlayerReport(w0, pl, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cli("report", "--store", dir, "--player", pl.Code()); got != mem {
+			t.Fatalf("%s's report differs after reloads", pl)
+		}
+	}
 	for _, pl := range []id.EntityID{a.ID, b.ID} {
 		cp, _ := w.Get(pl)
 		mp, _ := w0.Get(pl)

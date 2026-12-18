@@ -231,3 +231,149 @@ end
 		}
 	}
 }
+
+// TestWaitWeatherPlaceAndFlagSources covers the WAIT conditions
+// TestWaitConditions leaves out: RAIN, WIND and MIST and their aliases
+// RAINING, WINDY and MISTY, MONTH (an alias of TURN), LOC, UNIT, GOLD, TOP,
+// and FLAG with a faction as its source (olympia/c1.c:wait_tags,
+// parse_wait_args, check_wait_conditions, flag_raised; doc/r.texi "wait").
+// Each province has one kind of weather, so a condition mapped to the wrong
+// weather subkind ends a wait on the wrong day or not at all.
+func TestWaitWeatherPlaceAndFlagSources(t *testing.T) {
+	const (
+		alpha, beta                       id.EntityID = 500, 501
+		rainy, gusty, hazy, dry, calendar id.EntityID = 5000, 5001, 5002, 5003, 5004
+		leader, follower, watcher, townie id.EntityID = 5005, 5006, 5007, 5008
+		dweller, purse, herald, fromAlpha id.EntityID = 5009, 5010, 5011, 5012
+		crier, fromBeta                   id.EntityID = 5100, 5101
+		wet, gustyProv, hazyProv, dryProv id.EntityID = 10000, 10001, 10002, 10003
+		port                              id.EntityID = 20000
+	)
+	sc := simtest.New(t, 67, 1, skills.Register)
+	w := sc.World
+	for _, p := range []struct {
+		eid  id.EntityID
+		name string
+		sk   model.Subkind
+	}{{wet, "Wet", model.SubRain}, {gustyProv, "Gusty", model.SubWind}, {hazyProv, "Hazy", model.SubMist}, {dryProv, "Dry", 0}} {
+		sc.AddProvince(p.eid, model.SubPlain, p.name)
+		if p.sk == 0 {
+			continue
+		}
+		if _, ok := sim.NewStorm(sc.Engine, id.Zero, p.sk, 5, p.eid); !ok {
+			t.Fatalf("no %s storm in %s", p.sk, p.name)
+		}
+	}
+	sc.AddSubloc(port, model.SubCity, "Port", dryProv)
+	sc.AddPlayer(alpha, "Alpha", 3)
+	sc.AddPlayer(beta, "Beta", 3)
+	for _, n := range []struct {
+		eid, pl, at id.EntityID
+		name        string
+	}{
+		{rainy, alpha, wet, "Rainy"}, {gusty, alpha, gustyProv, "Gusty"}, {hazy, alpha, hazyProv, "Hazy"},
+		{dry, alpha, dryProv, "Dry"}, {calendar, alpha, dryProv, "Calendar"}, {leader, alpha, dryProv, "Leader"},
+		{follower, alpha, dryProv, "Follower"}, {watcher, alpha, dryProv, "Watcher"}, {townie, alpha, port, "Townie"},
+		{dweller, alpha, port, "Dweller"}, {purse, alpha, dryProv, "Purse"}, {herald, alpha, dryProv, "Herald"},
+		{fromAlpha, alpha, dryProv, "FromAlpha"},
+		{crier, beta, dryProv, "Crier"}, {fromBeta, beta, dryProv, "FromBeta"},
+	} {
+		sc.AddNoble(n.eid, n.pl, n.at, n.name)
+	}
+	if err := w.JoinStack(follower, leader); err != nil {
+		t.Fatal(err)
+	}
+	sc.Give(purse, sim.ItemGold, 50)
+	sc.SubmitOrders(fmt.Sprintf(`begin %s
+unit %s
+wait wind mist fog day 2
+wait raining
+wait clear day 3
+unit %s
+wait rain mist fog day 2
+wait windy
+wait clear day 3
+unit %s
+wait rain wind fog day 2
+wait misty
+wait clear
+unit %s
+wait not raining
+wait not windy
+wait not mist
+wait not misty
+unit %s
+wait month 3 day 2
+wait month 1
+wait not month 2
+unit %s
+wait top
+unit %s
+wait top day 2
+wait not top
+unit %s
+wait unit %s day 2
+wait unit %s
+wait not unit %s
+unit %s
+wait loc %s day 2
+wait loc %s
+wait not loc %s
+unit %s
+wait gold 51 day 2
+wait gold 50
+wait not gold 51
+unit %s
+wait day 3
+flag go
+unit %s
+wait flag go %s
+end
+`, alpha, rainy, gusty, hazy, dry, calendar, leader, follower, watcher, townie, leader, townie,
+		dweller, dryProv, port, dryProv, purse, herald, fromAlpha, beta))
+	sc.SubmitOrders(fmt.Sprintf(`begin %s
+unit %s
+flag go
+unit %s
+wait flag go %s
+end
+`, beta, crier, fromBeta, alpha))
+	sc.RunTurn()
+
+	want := map[id.EntityID][]string{
+		// Rain alone is not wind, mist or fog; it is not clear.
+		// A wait that ends while polling lets the next order start the
+		// next day; one that holds at once lets it start the same day.
+		rainy: {"2: Wait finished: today is day 2.", "3: Wait finished: it is raining.", "3: Wait finished: today is day 3."},
+		gusty: {"2: Wait finished: today is day 2.", "3: Wait finished: it is windy.", "3: Wait finished: today is day 3."},
+		// CLEAR tests fog, rain and wind only, so mist is clear
+		// (olympia/c1.c:check_wait_conditions case 19).
+		hazy: {"2: Wait finished: today is day 2.", "3: Wait finished: it is misty.", "3: Wait finished: it is clear."},
+		dry: {"1: Wait finished: it is not raining.", "1: Wait finished: it is not windy.",
+			"1: Wait finished: it is not misty.", "1: Wait finished: it is not misty."},
+		// MONTH is TURN; this is turn 1.
+		calendar: {"2: Wait finished: today is day 2.", "3: Wait finished: it is turn 1.", "3: Wait finished: it is not turn 2."},
+		leader:   {"1: Wait finished: we are the stack leader."},
+		follower: {"2: Wait finished: today is day 2.", "3: Wait finished: we are not the stack leader."},
+		// UNIT compares sublocations: a noble in the city is not here.
+		watcher: {"2: Wait finished: today is day 2.", "3: Wait finished: " + leader.Bracketed() + " is here.",
+			"3: Wait finished: " + townie.Bracketed() + " is not here."},
+		// LOC is where the noble is, not the province around it.
+		dweller: {"2: Wait finished: today is day 2.", "3: Wait finished: at Port " + port.Bracketed() + ".",
+			"3: Wait finished: not at Dry " + dryProv.Bracketed() + "."},
+		purse: {"2: Wait finished: today is day 2.", "3: Wait finished: Purse " + purse.Bracketed() + " has 50 gold.",
+			"3: Wait finished: Purse " + purse.Bracketed() + " doesn't have 51 gold."},
+		herald: {"3: Wait finished: today is day 3."},
+		// A faction source hears a signal from any of its units and none from
+		// another faction's: Crier's day-1 flag ends FromAlpha's wait for
+		// Beta but not FromBeta's wait for Alpha, which Herald ends on day 3
+		// (olympia/c1.c:flag_raised compares player(flags[i]->who)).
+		fromAlpha: {"1: Wait finished: Crier " + crier.Bracketed() + " signaled 'go'."},
+		fromBeta:  {"3: Wait finished: Herald " + herald.Bracketed() + " signaled 'go'."},
+	}
+	for who, lines := range want {
+		if got := waitLog(w, who); !slices.Equal(got, lines) {
+			t.Errorf("%s:\n got  %q\n want %q", who, got, lines)
+		}
+	}
+}

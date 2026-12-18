@@ -319,6 +319,13 @@ func TestCLINoblePointsYearly(t *testing.T) {
 				t.Fatalf("turn %d: NPC faction %s NP = %d, want %d", turn, pid, pe.Player.NoblePoints, np)
 			}
 		}
+		// On an award turn the next award is a full year away, not this
+		// turn (c1.c:print_hiring_status adds NUM_MONTHS when
+		// next_np_turn is 0).
+		if turn == 15 && !strings.Contains(cli("report", "--store", dir, "--player", early.ID.Code()),
+			"The next NP will be received at the end of turn 23.") {
+			t.Fatal("Early's turn-15 report does not name turn 23 for its next NP")
+		}
 	}
 	if !strings.Contains(cli("report", "--store", dir, "--player", early.ID.Code()),
 		"The next NP will be received at the end of turn 23.") {

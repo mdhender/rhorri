@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"rhorri/internal/combat"
 	"rhorri/internal/id"
 	"rhorri/internal/model"
 	"rhorri/internal/orders"
@@ -335,5 +336,90 @@ func TestHonorRefusesNegativeAmount(t *testing.T) {
 	}
 	if g, w := loyalString(got.vassal), loyalString(idle.vassal); g != w {
 		t.Fatalf("Vassal loyalty = %s, want %s as without the order", g, w)
+	}
+}
+
+// TestTerrorizeKillsPrisoner: when TERRORIZE damage kills a prisoner,
+// olympia/swear.c:terrorize_prisoner returns at once after add_char_damage
+// (`if (!alive(target)) return FALSE;`): no health report, no conversion,
+// no refusal, and no rnd(1,100) for the conversion. The RNG must end day 7
+// where it does when the same wound is dealt without TERRORIZE. Without
+// combat registered the engine has no KillChar, so the dead prisoner stays
+// a character with health 0 and only the health check stops the roll.
+func TestTerrorizeKillsPrisoner(t *testing.T) {
+	const (
+		alpha, beta     id.EntityID = 500, 501
+		captor, victim  id.EntityID = 5100, 5000
+		plain, cityLoc  id.EntityID = 10000, 20000
+		severity, today             = 100, 7
+	)
+	run := func(withCombat, terrorize bool) (*Scenario, string) {
+		var opts []simtest.Option
+		if withCombat {
+			opts = append(opts, combat.Register)
+		}
+		sc := simtest.New(t, 66, 1, opts...)
+		sc.AddProvince(plain, model.SubPlain, "Plain")
+		sc.AddSubloc(cityLoc, model.SubCity, "Drassa", plain)
+		sc.AddPlayer(alpha, "Alpha", 3)
+		sc.AddPlayer(beta, "Beta", 3)
+		sc.AddNoble(captor, beta, cityLoc, "Captor")
+		v := sc.AddNoble(victim, alpha, cityLoc, "Victim")
+		// Contract loyalty: an oathbound prisoner would skip the roll anyway.
+		v.Char.LoyaltyKind, v.Char.LoyaltyRate = model.LoyContract, 100
+		if err := sc.World.TakePrisoner(captor, victim); err != nil {
+			t.Fatal(err)
+		}
+		if terrorize {
+			sc.SubmitOrders(fmt.Sprintf("begin %s\nunit %s\nterrorize %s %d\nend\n", beta, captor, victim, severity))
+		} else {
+			// The same lethal wound from the same captor on the same day.
+			sc.Engine.OnDailyStart(func(e *sim.Engine) {
+				if e.World.System.Clock.Day == today {
+					e.AddCharDamage(victim, severity, captor)
+				}
+			})
+		}
+		var state string
+		sc.Engine.OnDailyEnd(func(e *sim.Engine) {
+			if e.World.System.Clock.Day == today {
+				state, _ = e.World.System.RNG.State()
+			}
+		})
+		sc.RunTurn()
+		return sc, state
+	}
+	for _, withCombat := range []bool{true, false} {
+		sc, got := run(withCombat, true)
+		w := sc.World
+		_, want := run(withCombat, false)
+
+		died := false
+		for _, ev := range w.Events {
+			if ev.Actor == victim && ev.Code == "char_died" && ev.Day == today {
+				died = true
+			}
+			if ev.Actor == captor && strings.HasPrefix(ev.Code, "terrorize") {
+				t.Errorf("combat %v: captor event %s on day %d: %q; terrorize_prisoner says nothing after a death",
+					withCombat, ev.Code, ev.Day, ev.Message)
+			}
+		}
+		ve, _ := w.Get(victim)
+		if withCombat {
+			if !died || ve.Kind == model.KindChar {
+				t.Fatalf("Victim did not die of the terror: died %v, kind %s", died, ve.Kind)
+			}
+		} else if ve.Char == nil || ve.Char.Health != 0 {
+			t.Fatal("Victim's health did not reach 0")
+		}
+		if w.Player(victim) == beta {
+			t.Fatalf("combat %v: dead Victim joined Beta", withCombat)
+		}
+		if be, _ := w.Get(beta); be.Player.NoblePoints != 3 {
+			t.Fatalf("combat %v: Beta has %d NP, want 3: it paid for a dead noble", withCombat, be.Player.NoblePoints)
+		}
+		if got != want {
+			t.Fatalf("combat %v: RNG after day %d = %s, want %s: a roll was drawn after the death", withCombat, today, got, want)
+		}
 	}
 }
