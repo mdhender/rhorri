@@ -6,6 +6,7 @@ package sim
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"rhorri/internal/id"
 	"rhorri/internal/model"
@@ -25,9 +26,64 @@ type makeRecipe struct {
 	aura     int
 	factor   int
 	verb     string
+	// onShip and where restrict where the unit must stand (the where field
+	// of make_tbl in olympia/make.c: WHERE_SHIP or a sublocation subkind).
+	onShip bool
+	where  model.Subkind
 }
 
+// Troop items and the skills that train them (olympia/oly.h).
+const (
+	ItemArcher       id.EntityID = 13
+	ItemKnight       id.EntityID = 14
+	ItemEliteGuard   id.EntityID = 15 // paladin
+	ItemPikeman      id.EntityID = 16
+	ItemSwordsman    id.EntityID = 20 // lt. foot
+	ItemCrossbowman  id.EntityID = 21 // lt. xbowman
+	ItemEliteArcher  id.EntityID = 22
+	ItemAngryPeasant id.EntityID = 23
+	ItemPirate       id.EntityID = 24
+	ItemSkirmisher   id.EntityID = 36
+	ItemHvyFoot      id.EntityID = 37
+	ItemHvyXbowman   id.EntityID = 38
+	ItemElvishArrow  id.EntityID = 39
+	ItemHorseArcher  id.EntityID = 41
+	ItemCavalier     id.EntityID = 43
+
+	SkillSailing          id.EntityID = 1001
+	SkillCombat           id.EntityID = 1100
+	SkillTrainSwordsmen   id.EntityID = 1105
+	SkillCombatDiscipline id.EntityID = 1108
+	SkillTrainMounted     id.EntityID = 1190
+	SkillTrainPaladin     id.EntityID = 1191
+	SkillTrainArmored     id.EntityID = 1192
+	SkillTrainAngry       id.EntityID = 1304
+	SkillArchery          id.EntityID = 1902
+)
+
+// makeRecipes is make_tbl in olympia/make.c. TRAIN and MAKE share it
+// (olympia/glob.c:253). Each troop row turns one input man and one of each
+// input item into one man a day. Blessed soldiers [17] are left out: TAG
+// has no religion skill [150] to train them (Refs #59).
 var makeRecipes = []makeRecipe{
+	{item: ItemWorker, inputs: []makeInput{{ItemPeasant, 1}}, days: 1, verb: "trained"},
+	{item: ItemSkirmisher, inputs: []makeInput{{ItemPeasant, 1}}, reqSkill: SkillCombat, days: 1, verb: "trained"},
+	{item: ItemSoldier, inputs: []makeInput{{ItemSkirmisher, 1}}, reqSkill: SkillCombatDiscipline, days: 1, verb: "trained"},
+	{item: ItemSailor, inputs: []makeInput{{ItemPeasant, 1}}, reqSkill: SkillSailing, days: 1, verb: "trained"},
+	{item: ItemArcher, inputs: []makeInput{{ItemSoldier, 1}, {ItemLongbow, 1}}, reqSkill: SkillArchery, days: 1, verb: "trained"},
+	{item: ItemEliteArcher, inputs: []makeInput{{ItemArcher, 1}, {ItemElvishArrow, 1}}, reqSkill: SkillArchery, days: 1, verb: "trained"},
+	{item: ItemHorseArcher, inputs: []makeInput{{ItemArcher, 1}, {ItemRidingHorse, 1}}, reqSkill: SkillTrainMounted, days: 1, verb: "trained"},
+	{item: ItemPikeman, inputs: []makeInput{{ItemSoldier, 1}, {ItemPike, 1}}, reqSkill: SkillCombat, days: 1, verb: "trained"},
+	{item: ItemCrossbowman, inputs: []makeInput{{ItemSoldier, 1}, {ItemCrossbow, 1}}, reqSkill: SkillCombat, days: 1, verb: "trained"},
+	{item: ItemHvyXbowman, inputs: []makeInput{{ItemSoldier, 1}, {ItemHvyCrossbow, 1}}, reqSkill: SkillCombat, days: 1, verb: "trained"},
+	{item: ItemSwordsman, inputs: []makeInput{{ItemSoldier, 1}, {ItemLongsword, 1}}, reqSkill: SkillTrainSwordsmen, days: 1, verb: "trained"},
+	{item: ItemPirate, inputs: []makeInput{{ItemSailor, 1}, {ItemLongsword, 1}}, reqSkill: SkillTrainSwordsmen, days: 1, verb: "trained", onShip: true},
+	{item: ItemHvyFoot, inputs: []makeInput{{ItemSwordsman, 1}, {ItemPlateArmor, 1}}, reqSkill: SkillTrainArmored, days: 1, verb: "trained"},
+	{item: ItemKnight, inputs: []makeInput{{ItemHvyFoot, 1}, {ItemWarmount, 1}}, reqSkill: SkillTrainMounted, days: 1, verb: "trained"},
+	{item: ItemEliteGuard, inputs: []makeInput{{ItemKnight, 1}}, reqSkill: SkillTrainPaladin, days: 1, verb: "trained", where: model.SubGuild},
+	{item: ItemCavalier, inputs: []makeInput{{ItemSoldier, 1}, {ItemMithril, 1}, {ItemWarmount, 1}}, reqSkill: SkillTrainMounted, days: 1, verb: "trained"},
+	{item: ItemAngryPeasant, inputs: []makeInput{{ItemPeasant, 1}}, reqSkill: SkillTrainAngry, days: 1, verb: "trained"},
+	{item: ItemPeasant, inputs: []makeInput{{ItemAngryPeasant, 1}}, reqSkill: SkillTrainAngry, days: 1, verb: "trained"},
 	{item: ItemBlankScroll, inputs: []makeInput{{ItemLanaBark, 1}}, reqSkill: SkillAlchemy, days: 1, verb: "made"},
 	{item: ItemBasket, days: 1, verb: "made"},
 	{item: ItemClayPot, days: 1, verb: "made"},
@@ -50,6 +106,8 @@ var makeRecipes = []makeRecipe{
 
 func (e *Engine) registerMakeSubsystem() {
 	e.Register(CommandSpec{Name: "make", Priority: 1, Poll: true, Start: cmdMakeStart, Finish: cmdMakeFinish})
+	// TRAIN is MAKE (olympia/glob.c:253).
+	e.Register(CommandSpec{Name: "train", Priority: 1, Poll: true, Start: cmdMakeStart, Finish: cmdMakeFinish})
 }
 
 func (e *Engine) findMakeRecipe(itemID id.EntityID) *makeRecipe {
@@ -91,7 +149,7 @@ func (e *Engine) findMakeRecipe(itemID id.EntityID) *makeRecipe {
 	return nil
 }
 
-// cmdMakeStart implements MAKE <item> [qty] (olympia/make.c:v_make, v_generic_make).
+// cmdMakeStart implements MAKE and TRAIN <item> [qty] (olympia/make.c:v_make, v_generic_make).
 func cmdMakeStart(ctx *Context) (int, bool) {
 	if len(ctx.Args) < 1 {
 		ctx.Engine.emit(ctx.Who, model.EventOrder, "make_error", "MAKE requires an item id.", nil)
@@ -137,6 +195,18 @@ func cmdMakeStart(ctx *Context) (int, bool) {
 			ctx.Engine.emit(ctx.Who, model.EventOrder, "make_missing_input",
 				fmt.Sprintf("Don't have enough %s (need %d).", ctx.Engine.itemName(inp.item), inp.qty),
 				map[string]any{"item": inp.item.Code(), "need": inp.qty})
+			return 0, false
+		}
+	}
+	where := ctx.World.Subloc(ctx.Who)
+	if recipe.onShip && !ctx.World.IsShip(where) {
+		ctx.Engine.emit(ctx.Who, model.EventOrder, "make_wrong_place", "Must be on a ship.", nil)
+		return 0, false
+	}
+	if recipe.where != model.SubNone {
+		if e, ok := ctx.World.Get(where); !ok || e.Subkind != recipe.where {
+			ctx.Engine.emit(ctx.Who, model.EventOrder, "make_wrong_place",
+				fmt.Sprintf("Must be in a %s.", recipe.where), nil)
 			return 0, false
 		}
 	}
@@ -286,8 +356,11 @@ func cmdMakeFinish(ctx *Context) (bool, bool) {
 	return false, true
 }
 
+// emitMakeSummary reports the result with the verb capitalized
+// (olympia/make.c:i_generic_make).
 func emitMakeSummary(ctx *Context, recipe *makeRecipe, got int) {
+	verb := strings.ToUpper(recipe.verb[:1]) + recipe.verb[1:]
 	ctx.Engine.emit(ctx.Who, model.EventGeneral, "make_done",
-		fmt.Sprintf("%s %d %s.", recipe.verb, got, ctx.Engine.itemName(recipe.item)),
+		fmt.Sprintf("%s %d %s.", verb, got, ctx.Engine.itemName(recipe.item)),
 		map[string]any{"item": recipe.item.Code(), "qty": got})
 }

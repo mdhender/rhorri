@@ -42,7 +42,6 @@ func (e *Engine) registerCoreCommands() {
 
 	// Priority 1: Multi-day personal / economic actions
 	e.Register(CommandSpec{Name: "recruit", Priority: 1, Poll: true, Start: cmdRecruitStart, Finish: cmdRecruitFinish})
-	e.Register(CommandSpec{Name: "train", Priority: 1, Poll: true, Start: cmdTrainStart, Finish: cmdTrainFinish})
 
 	// Priority 2: Movement
 	e.Register(CommandSpec{Name: "move", Priority: 2, Start: cmdMoveStart, Finish: cmdMoveFinish, Interrupt: cmdMoveInterrupt})
@@ -275,73 +274,6 @@ func cmdRecruitFinish(ctx *Context) (bool, bool) {
 		ctx.Engine.emit(ctx.Who, model.EventGeneral, "recruit",
 			fmt.Sprintf("Recruited %d peasants.", ctx.Cmd.DaysExecuting),
 			map[string]any{"qty": ctx.Cmd.DaysExecuting})
-		return true, true
-	}
-	return false, true
-}
-
-// cmdTrainStart implements TRAIN <item> [qty] (olympia/c1.c:v_train).
-// Trains peasants into workers (11), soldiers (12), or sailors (19) at 1 day per man.
-func cmdTrainStart(ctx *Context) (int, bool) {
-	if len(ctx.Args) < 1 {
-		ctx.Engine.emit(ctx.Who, model.EventOrder, "train_error", "TRAIN requires a troop item id.", nil)
-		return 0, false
-	}
-	itemID, err := id.ParseBracketed(ctx.Args[0])
-	if err != nil {
-		ctx.Engine.emit(ctx.Who, model.EventOrder, "train_error", fmt.Sprintf("Invalid item %q.", ctx.Args[0]), nil)
-		return 0, false
-	}
-	switch itemID {
-	case ItemWorker, ItemSoldier, ItemSailor:
-	default:
-		ctx.Engine.emit(ctx.Who, model.EventOrder, "train_error", fmt.Sprintf("Cannot train %s with basic TRAIN.", ctx.Engine.itemName(itemID)), nil)
-		return 0, false
-	}
-
-	have := ctx.World.HasItem(ctx.Who, ItemPeasant)
-	if have <= 0 {
-		ctx.Engine.emit(ctx.Who, model.EventOrder, "train_error", "No peasants to train.", nil)
-		return 0, false
-	}
-	want := have
-	if len(ctx.Args) >= 2 {
-		q, err := strconv.Atoi(ctx.Args[1])
-		if err != nil || q < 0 {
-			ctx.Engine.emit(ctx.Who, model.EventOrder, "train_error", fmt.Sprintf("Invalid count %q.", ctx.Args[1]), nil)
-			return 0, false
-		}
-		if q > 0 && q < want {
-			want = q
-		}
-	}
-	ctx.Cmd.Target = itemID
-	ctx.Cmd.Data = map[string]int{"want": want, "per_day": 1}
-	// A Fast Training artifact for the troop doubles a day's training
-	// (TRAIN is MAKE in olympia/glob.c:253; make.c:d_generic_make).
-	if ctx.World.HasArtifact(ctx.Who, model.ArtTraining, int(itemID), 0, false) != id.Zero {
-		ctx.Cmd.Data["per_day"] = 2
-		return (want + 1) / 2, true
-	}
-	return want, true
-}
-
-func cmdTrainFinish(ctx *Context) (bool, bool) {
-	itemID := ctx.Cmd.Target
-	if ctx.Cmd.Data == nil {
-		ctx.Cmd.Data = map[string]int{"want": ctx.Cmd.Wait, "per_day": 1}
-	}
-	n := min(ctx.Cmd.Data["per_day"], ctx.Cmd.Data["want"]-ctx.Cmd.Data["got"], ctx.World.HasItem(ctx.Who, ItemPeasant))
-	if n > 0 {
-		ctx.World.SubItem(ctx.Who, ItemPeasant, n)
-		_ = ctx.World.AddItem(ctx.Who, itemID, n)
-		ctx.Cmd.Data["got"] += n
-	}
-	got := ctx.Cmd.Data["got"]
-	if n <= 0 || ctx.Cmd.DaysExecuting >= ctx.Cmd.Wait || got >= ctx.Cmd.Data["want"] || ctx.World.HasItem(ctx.Who, ItemPeasant) <= 0 {
-		ctx.Engine.emit(ctx.Who, model.EventGeneral, "train",
-			fmt.Sprintf("Trained %d %s.", got, ctx.Engine.itemName(itemID)),
-			map[string]any{"item": itemID.Code(), "qty": got})
 		return true, true
 	}
 	return false, true

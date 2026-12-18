@@ -119,7 +119,7 @@ func TestBasicOrdersAndTurnLoop(t *testing.T) {
 		"  give " + u2.Code() + " 1 100",
 		"  drop 1 50",
 		"  recruit 5",
-		"  train 12 3",
+		"  train 11 3",
 		`  post "Welcome to Plain A"`,
 		"  message " + u2.Code() + " Hold the fort",
 		"unit " + u2.Code(),
@@ -145,8 +145,8 @@ func TestBasicOrdersAndTurnLoop(t *testing.T) {
 	if got := w.HasItem(u1, ItemPeasant); got != 2 {
 		t.Fatalf("u1 peasants = %d, want 2 (5 recruited - 3 trained)", got)
 	}
-	if got := w.HasItem(u1, ItemSoldier); got != 3 {
-		t.Fatalf("u1 soldiers = %d, want 3", got)
+	if got := w.HasItem(u1, ItemWorker); got != 3 {
+		t.Fatalf("u1 workers = %d, want 3", got)
 	}
 	if got := w.HasItem(u2, ItemGold); got != 150 {
 		t.Fatalf("u2 gold = %d, want 150 (100 given + 50 picked up)", got)

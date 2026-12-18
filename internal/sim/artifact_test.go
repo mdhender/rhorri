@@ -69,7 +69,8 @@ func TestFastTrainingArtifact(t *testing.T) {
 	wrong := sc.AddNoble(5002, pl.ID, prov.ID, "Wrong")
 	smith := sc.AddNoble(5003, pl.ID, prov.ID, "Smith")
 	for _, n := range []id.EntityID{fast.ID, slow.ID, wrong.ID} {
-		sc.Give(n, sim.ItemPeasant, 50).Give(n, sim.ItemGold, 5000)
+		sc.Give(n, sim.ItemSkirmisher, 50).Give(n, sim.ItemGold, 5000)
+		sc.Teach(n, sim.SkillCombatDiscipline)
 	}
 	holdArtifact(t, sc, 7001, fast.ID, model.Artifact{Type: model.ArtTraining, Param1: int(sim.ItemSoldier)})
 	holdArtifact(t, sc, 7002, wrong.ID, model.Artifact{Type: model.ArtTraining, Param1: int(sim.ItemSailor)})
@@ -85,8 +86,8 @@ func TestFastTrainingArtifact(t *testing.T) {
 	if got := sc.World.HasItem(fast.ID, sim.ItemSoldier); got != 45 {
 		t.Fatalf("fast trainer soldiers = %d, want 45", got)
 	}
-	if got := sc.World.HasItem(fast.ID, sim.ItemPeasant); got != 5 {
-		t.Fatalf("fast trainer peasants = %d, want 5", got)
+	if got := sc.World.HasItem(fast.ID, sim.ItemSkirmisher); got != 5 {
+		t.Fatalf("fast trainer skirmishers = %d, want 5", got)
 	}
 	for _, n := range []id.EntityID{slow.ID, wrong.ID} {
 		if got := sc.World.HasItem(n, sim.ItemSoldier); got >= 45 || got < 25 {

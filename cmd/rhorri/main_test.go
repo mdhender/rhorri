@@ -412,9 +412,9 @@ func TestPhase3MultiTurnScenarioGolden(t *testing.T) {
 	city := &model.Entity{ID: 33520, Kind: model.KindLoc, Subkind: model.SubCity, Name: "Oakholm", Subloc: &model.Sublocation{}}
 	gold := &model.Entity{ID: 1, Kind: model.KindItem, Name: "gold", Item: &model.Item{PluralName: "gold"}}
 	peasant := &model.Entity{ID: 10, Kind: model.KindItem, Name: "peasant", Item: &model.Item{PluralName: "peasants", Weight: 100, LandCap: 100, IsManItem: true, Maintenance: 1}}
-	soldier := &model.Entity{ID: 12, Kind: model.KindItem, Name: "soldier", Item: &model.Item{PluralName: "soldiers", Weight: 100, LandCap: 100, IsManItem: true, Maintenance: 2}}
+	worker := &model.Entity{ID: 11, Kind: model.KindItem, Name: "worker", Item: &model.Item{PluralName: "workers", Weight: 100, LandCap: 100, IsManItem: true, Maintenance: 1}}
 	pl := &model.Entity{ID: 20001, Kind: model.KindPlayer, Subkind: model.SubPlayerRegular, Name: "House Valen", Player: &model.Player{NoblePoints: 5}}
-	for _, e := range []*model.Entity{reg, p0, p1, city, gold, peasant, soldier, pl} {
+	for _, e := range []*model.Entity{reg, p0, p1, city, gold, peasant, worker, pl} {
 		if err := w.Add(e); err != nil {
 			t.Fatalf("add %s: %v", e.ID, err)
 		}
@@ -446,7 +446,7 @@ func TestPhase3MultiTurnScenarioGolden(t *testing.T) {
 		"  give " + u2.ID.Code() + " 1 100",
 		"  drop 1 50",
 		"  recruit 5",
-		"  train 12 2",
+		"  train 11 2",
 		"  move e",
 		"  study 1000 7",
 		"unit " + u2.ID.Code(),
