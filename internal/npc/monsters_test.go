@@ -14,6 +14,7 @@ import (
 	"rhorri/internal/sim"
 	"rhorri/internal/sim/simtest"
 	"rhorri/internal/skills"
+	"rhorri/internal/world"
 )
 
 const (
@@ -40,6 +41,12 @@ func TestWanderingBeastsAttackOrMoveOn(t *testing.T) {
 	if wolves.Char.NPCProg != npc.ProgDumbMonster {
 		t.Fatalf("wolf program = %d, want %d", wolves.Char.NPCProg, npc.ProgDumbMonster)
 	}
+	// Each wolf carries itself on land, but all five need carrying in
+	// the air (olympia/u.c:add_item_weight, TAG item 289).
+	want := world.Weights{TotalWeight: 500, FlyWeight: 500, Animals: 5}
+	if got := w.UnitWeights(wolves.ID); got != want {
+		t.Fatalf("wolf weights = %+v, want %+v", got, want)
+	}
 	sc.Engine.QueueNPCOrders(wolves.ID)
 	if got, want := unitOrders(w, wolves.ID), []string{"move east", "think"}; !slices.Equal(got, want) {
 		t.Fatalf("wolf orders = %q, want %q", got, want)
@@ -57,6 +64,9 @@ func TestWanderingBeastsAttackOrMoveOn(t *testing.T) {
 		t.Fatalf("pack orders = %q, want %q", got, want)
 	}
 	sc.RunTurn()
+	if !hasEvent(w, wolves.ID, "move_arrive") {
+		t.Errorf("wolves never reached the next forest: weights %+v", w.UnitWeights(wolves.ID))
+	}
 }
 
 // hadesWorld builds a two-province Hades with its king.

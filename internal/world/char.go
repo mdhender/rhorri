@@ -303,8 +303,30 @@ func (w *World) TickEffects(tickers map[model.EffectType]EffectTicker) {
 	}
 }
 
+// A capacity of -1 carries only the creature itself. Zero means another
+// member of the stack must carry it (olympia/u.c:add_item_weight).
+func (wt *Weights) add(it *model.Item, qty int) {
+	weight := it.Weight * qty
+	wt.TotalWeight += weight
+	wt.LandCap += max(it.LandCap, 0) * qty
+	wt.RideCap += max(it.RideCap, 0) * qty
+	wt.FlyCap += max(it.FlyCap, 0) * qty
+	if it.Animal {
+		wt.Animals += qty
+	}
+	if it.LandCap == 0 {
+		wt.LandWeight += weight
+	}
+	if it.RideCap == 0 {
+		wt.RideWeight += weight
+	}
+	if it.FlyCap == 0 {
+		wt.FlyWeight += weight
+	}
+}
+
 // UnitWeights calculates carrying weights and capacities for a single character
-// (olympia/move.c:determine_unit_weights).
+// (olympia/u.c:determine_unit_weights).
 func (w *World) UnitWeights(who id.EntityID) Weights {
 	e, ok := w.Get(who)
 	if !ok || e.Kind != model.KindChar {
@@ -312,46 +334,16 @@ func (w *World) UnitWeights(who id.EntityID) Weights {
 	}
 
 	var wt Weights
-	baseWeight := NobleBaseWeight
-	baseLand := NobleBaseLandCap
+	base := &model.Item{Weight: NobleBaseWeight, LandCap: NobleBaseLandCap}
 	if e.Char != nil && e.Char.UnitItem != id.Zero {
 		if ui := w.ItemDef(e.Char.UnitItem); ui != nil {
-			baseWeight = ui.Weight
-			baseLand = ui.LandCap
-			wt.RideCap += ui.RideCap
-			wt.FlyCap += ui.FlyCap
+			base = ui
 		}
 	}
-	wt.TotalWeight += baseWeight
-	wt.LandCap += baseLand
-	wt.RideWeight += baseWeight
-	wt.FlyWeight += baseWeight
-
+	wt.add(base, 1)
 	for _, entry := range e.Items {
-		if entry.Qty <= 0 {
-			continue
-		}
-		it := w.ItemDef(entry.Item)
-		if it == nil {
-			continue
-		}
-		itemWeight := it.Weight * entry.Qty
-		wt.TotalWeight += itemWeight
-		wt.LandCap += it.LandCap * entry.Qty
-		wt.RideCap += it.RideCap * entry.Qty
-		wt.FlyCap += it.FlyCap * entry.Qty
-
-		if it.Animal {
-			wt.Animals += entry.Qty
-		}
-		if it.LandCap == 0 {
-			wt.LandWeight += itemWeight
-		}
-		if it.RideCap == 0 {
-			wt.RideWeight += itemWeight
-		}
-		if it.FlyCap == 0 {
-			wt.FlyWeight += itemWeight
+		if it := w.ItemDef(entry.Item); it != nil && entry.Qty > 0 {
+			wt.add(it, entry.Qty)
 		}
 	}
 
