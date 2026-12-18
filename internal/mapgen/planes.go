@@ -5,7 +5,6 @@ package mapgen
 
 import (
 	"fmt"
-	"slices"
 
 	"rhorri/internal/id"
 	"rhorri/internal/model"
@@ -506,12 +505,5 @@ func shuffleEntityIDs(r interface{ Range(int, int) (int, error) }, list []id.Ent
 
 // IsSpecialPlane reports whether regID is Faery, Hades, or Cloudlands.
 func IsSpecialPlane(w *world.World, regID id.EntityID) bool {
-	if regID == id.Zero {
-		return false
-	}
-	return slices.Contains([]id.EntityID{
-		w.System.FaeryRegion,
-		w.System.HadesRegion,
-		w.System.CloudRegion,
-	}, regID)
+	return regID != id.Zero && w.OnSpecialPlane(regID)
 }

@@ -422,3 +422,48 @@ func TestUnitDesertsNPCost(t *testing.T) {
 		t.Fatalf("reclaim own: err %v owner %s NP %d; want Imperial free", err, w.Player(n), *np(ns.impPl))
 	}
 }
+
+// TestStartingCity follows olympia/add.c:pick_starting_city: a requested city
+// the nation controls, else at random one it controls, else its capital, and
+// never a city on Faery, Hades or the Cloudlands (Refs #85).
+func TestStartingCity(t *testing.T) {
+	ns := newNationScenario(t)
+	w := ns.sc.World
+	other := ns.sc.AddSubloc(20002, model.SubCity, "Other", ns.sc.AddProvince(10002, model.SubPlain, "Far").ID)
+	faery := &model.Entity{ID: 1001, Kind: model.KindLoc, Subkind: model.SubRegion, Name: "Faery"}
+	if err := w.Add(faery); err != nil {
+		t.Fatal(err)
+	}
+	w.System.FaeryRegion = faery.ID
+	fprov := &model.Entity{ID: 10001, Kind: model.KindLoc, Subkind: model.SubForest, Name: "Glade", Loc: &model.Location{}}
+	if err := w.Add(fprov); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.SetWhere(fprov.ID, faery.ID); err != nil {
+		t.Fatal(err)
+	}
+	fcity := ns.sc.AddSubloc(19999, model.SubCity, "Faery city", fprov.ID)
+	ns.nobles(ns.manPl, ns.castle, 1)
+	ns.garrison(t)
+	w.NationDef(imperial).Capital = other.ID
+
+	for _, c := range []struct {
+		name     string
+		nat, req id.EntityID
+		random   bool
+		want     id.EntityID
+	}{
+		{"own city on request", mandor, ns.city, false, ns.city},
+		{"rival's city falls back to the capital", imperial, ns.city, false, other.ID},
+		{"Faery city falls back to the capital", imperial, fcity.ID, false, other.ID},
+		{"random picks a controlled city", mandor, id.Zero, true, ns.city},
+		{"random with none controlled", imperial, id.Zero, true, other.ID},
+		{"no capital: lowest overworld city", pen, fcity.ID, false, ns.city},
+	} {
+		got, err := w.StartingCity(c.nat, c.req, c.random)
+		if err != nil || got != c.want {
+			t.Errorf("%s: got %s, %v; want %s", c.name, got, err, c.want)
+		}
+	}
+	checkWorld(t, w)
+}

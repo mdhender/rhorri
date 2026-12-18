@@ -260,10 +260,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	apStore := addPlayerFlags.StringLong("store", "", "path to the JSON world store directory")
 	apName := addPlayerFlags.StringLong("name", "", "player and starting noble name")
 	apNation := addPlayerFlags.StringLong("nation", "", "optional nation name or entity ID")
-	apLoc := addPlayerFlags.StringLong("loc", "", "optional starting location entity ID")
+	apLoc := addPlayerFlags.StringLong("loc", "", "optional starting location entity ID (GM placement)")
+	apCity := addPlayerFlags.StringLong("city", "", `requested starting city entity ID, or "random"`)
 	addPlayerCmd := &ff.Command{
 		Name:      "add-player",
-		Usage:     "rhorri add-player --store <dir> --name <name> [--nation <name>] [--loc <id>]",
+		Usage:     "rhorri add-player --store <dir> --name <name> [--nation <name>] [--city <id>|random] [--loc <id>]",
 		ShortHelp: "Add a playable faction with a starting noble and gold",
 		Flags:     addPlayerFlags,
 		Exec: func(_ context.Context, _ []string) error {
@@ -317,28 +318,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 				}
 				startLoc = lid
 			} else {
-				if nationID != id.Zero {
-					if nd := w.NationDef(nationID); nd != nil && nd.Capital != id.Zero {
-						if le, ok := w.Get(nd.Capital); ok && le.Kind == model.KindLoc {
-							startLoc = nd.Capital
-						}
+				var requested id.EntityID
+				if *apCity != "" && *apCity != "random" {
+					if requested, err = id.ParseBracketed(*apCity); err != nil {
+						return fmt.Errorf("invalid --city %q: %w", *apCity, err)
 					}
 				}
-				if startLoc == id.Zero {
-					if cities := w.BySubkind(model.SubCity); len(cities) > 0 {
-						startLoc = cities[0].ID
-					}
-				}
-				if startLoc == id.Zero {
-					for _, loc := range w.ByKind(model.KindLoc) {
-						if loc.Subkind.IsProvinceTerrain() && loc.Subkind != model.SubOcean {
-							startLoc = loc.ID
-							break
-						}
-					}
-				}
-				if startLoc == id.Zero {
-					return fmt.Errorf("no valid starting location found in world")
+				if startLoc, err = w.StartingCity(nationID, requested, *apCity == "random"); err != nil {
+					return err
 				}
 			}
 

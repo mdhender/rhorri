@@ -4,6 +4,7 @@
 package world
 
 import (
+	"fmt"
 	"slices"
 
 	"rhorri/internal/id"
@@ -97,6 +98,57 @@ func (w *World) PlayerControlsLoc(where id.EntityID) id.EntityID {
 		return w.Player(w.ProvinceAdmin(w.Province(where)))
 	}
 	return w.Player(w.BuildingOwner(where))
+}
+
+// OnSpecialPlane reports whether loc lies in Faery, Hades or the Cloudlands.
+func (w *World) OnSpecialPlane(loc id.EntityID) bool {
+	r := w.Region(loc)
+	return r != id.Zero && (r == w.System.FaeryRegion || r == w.System.HadesRegion || r == w.System.CloudRegion)
+}
+
+// StartingCity picks where a new noble of nation nat starts
+// (olympia/add.c:pick_starting_city): the requested city when the nation
+// controls it, else with random a city the nation controls, else the
+// nation's capital.
+func (w *World) StartingCity(nat, requested id.EntityID, random bool) (id.EntityID, error) {
+	controlled := func(city id.EntityID) bool {
+		e, ok := w.Get(city)
+		return ok && e.Subkind == model.SubCity && w.Nation(w.PlayerControlsLoc(city)) == nat
+	}
+	if requested != id.Zero && controlled(requested) {
+		return requested, nil
+	}
+	if random {
+		choice, sum := id.Zero, 0
+		for _, c := range w.BySubkind(model.SubCity) {
+			if !controlled(c.ID) {
+				continue
+			}
+			sum++
+			if n, err := w.System.RNG.Range(1, sum); err != nil {
+				return id.Zero, err
+			} else if n == 1 {
+				choice = c.ID
+			}
+		}
+		if choice != id.Zero {
+			return choice, nil
+		}
+	}
+	if nd := w.NationDef(nat); nd != nil && nd.Capital != id.Zero {
+		if _, ok := w.Get(nd.Capital); ok {
+			return nd.Capital, nil
+		}
+	}
+	// SIMPLIFIED: a world without capitals (#85) starts the faction in the
+	// lowest-numbered city on the overworld, never in Faery, Hades or the
+	// Cloudlands.
+	for _, c := range w.BySubkind(model.SubCity) {
+		if !w.OnSpecialPlane(c.ID) {
+			return c.ID, nil
+		}
+	}
+	return id.Zero, fmt.Errorf("world: no overworld city to start in")
 }
 
 // NPsInvested returns the noble points a character represents: one for the
