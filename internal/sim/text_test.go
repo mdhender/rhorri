@@ -56,6 +56,9 @@ func TestMessageAndPostText(t *testing.T) {
 	outsider := sc.AddNoble(5200, gamma.ID, plain.ID, "Outsider")
 
 	long := strings.Repeat("x", orders.MaxTextLine+1)
+	// Trailing blanks are not text, so they never make a line too long
+	// (olympia/eat.c:eat_line_2 reads text with z.c:getlin_ew).
+	trailing := strings.Repeat(" ", orders.MaxTextLine)
 	res, err := orders.EatOrders(w, strings.NewReader(fmt.Sprintf(`begin %s
 unit %s
 message 3 %s
@@ -64,7 +67,7 @@ message 3 %s
   end
 name "Sent"
 message 0 %s
-  move north
+  move north%s
 END
 message 1 %s
   to the city itself
@@ -83,7 +86,7 @@ stack 9999
   move out
 END
 end
-`, alpha.ID, sender.ID, reader.ID, poster.ID, reader.ID, city.ID, reader.ID, long, poster.ID, skipper.ID, reader.ID)))
+`, alpha.ID, sender.ID, reader.ID, poster.ID, reader.ID, trailing, city.ID, reader.ID, long, poster.ID, skipper.ID, reader.ID)))
 	if err != nil {
 		t.Fatal(err)
 	}

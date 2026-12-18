@@ -194,10 +194,10 @@ func TextBlockLines(po ParsedOrder) (int, bool) {
 }
 
 // TextLine cleans one line of MESSAGE or POST text: control characters
-// become spaces and leading blanks go, but a '#' is text, not a comment
-// (olympia/eat.c:eat_line_2).
+// become spaces and leading and trailing blanks go, but a '#' is text, not a
+// comment (olympia/eat.c:eat_line_2, z.c:getlin_ew).
 func TextLine(raw string) string {
-	return strings.TrimLeft(SanitizeControl(raw), " \t")
+	return strings.Trim(SanitizeControl(raw), " \t")
 }
 
 // IsStopLine reports whether a raw order line is a STOP order.
