@@ -66,7 +66,7 @@ func startUndeadLord(ctx *sim.Context) (int, bool) {
 	}
 	aura = max(3, min(8, aura))
 
-	if !mayCookieNPC(ctx, where, ItemUndeadCookie) {
+	if !sim.MayCookieNPC(ctx.Engine, ctx.Who, where, ItemUndeadCookie) {
 		return 0, false
 	}
 	if !checkAura(ctx.Engine, who, aura) {
@@ -87,14 +87,14 @@ func finishUndeadLord(ctx *sim.Context) (bool, bool) {
 	where := w.Subloc(who)
 	aura := max(3, min(8, ctx.Cmd.Data["aura"]))
 
-	if !mayCookieNPC(ctx, where, ItemUndeadCookie) {
+	if !sim.MayCookieNPC(ctx.Engine, ctx.Who, where, ItemUndeadCookie) {
 		return true, false
 	}
 	if !chargeAura(e, who, aura) {
 		return true, false
 	}
 
-	undead := doCookieNPC(ctx, where, ItemUndeadCookie, who)
+	undead := sim.DoCookieNPC(ctx.Engine, ctx.Who, where, ItemUndeadCookie, who)
 	if undead == id.Zero {
 		e.Emit(who, model.EventSkill, "undead_lord_failed", "Unable to summon a demon lord.", nil)
 		return true, false

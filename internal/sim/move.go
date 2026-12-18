@@ -638,6 +638,7 @@ func completeCharMove(ctx *Context, from, dest id.EntityID, flying bool) {
 		fmt.Sprintf("Arrived at %s.", dest),
 		map[string]any{"from": from.Code(), "to": dest.Code()})
 	ctx.Engine.checkArrivalEffects(ctx.Who, dest, flying)
+	ctx.Engine.wildernessAttackCheck(ctx.Who, dest)
 }
 
 func queueRemainingHops(ctx *Context, flying bool) {

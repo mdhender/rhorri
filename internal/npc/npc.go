@@ -23,7 +23,7 @@ const (
 	ProgBandit        = 1
 	ProgSublocMonster = world.ProgSublocMonster
 	ProgNPCToken      = 3
-	ProgBalrog        = 4
+	ProgBalrog        = world.ProgBalrog
 	ProgDumbMonster   = 5
 	ProgSmartMonster  = 6
 	ProgOrc           = 7
@@ -45,38 +45,64 @@ func Register(e *sim.Engine) {
 	e.Register(sim.CommandSpec{Name: "think", Priority: 0, Start: cmdThink})
 	registerBreed(e)
 	e.OnPreMonth(queueNPCOrders)
+	e.OnPostMonth(adjustMonsters)
 }
 
-// programs maps each ported NPC program to the function that picks its
-// orders (olympia/npc.c:do_npc_orders).
-//
-// SIMPLIFIED: program 0 for unsworn nobles, lost souls, demon lords, and
-// peasant mobs, and bandits, Balrogs, NPC tokens, dumb and smart monsters,
-// and daemons wait for later Phase 7 slices (see PORTING.md). Units running
-// them get no orders.
+// programs maps each NPC program to the function that picks its orders
+// (olympia/npc.c:do_npc_orders).
 var programs = map[int]func(e *sim.Engine, who id.EntityID){
+	ProgBandit:        autoBandit,
 	ProgSublocMonster: autoSubloc,
+	ProgNPCToken:      npcMove,
+	ProgBalrog:        autoBalrog,
+	ProgDumbMonster:   autoDumb,
+	ProgSmartMonster:  autoSmart,
 	ProgOrc:           autoOrc,
 	ProgElf:           autoElf,
+	ProgDaemon:        autoDaemon,
 }
 
-// queueNPCOrders gives every idle unit of the independent and Faery players
-// fresh orders at the start of the month (olympia/npc.c:queue_npc_orders).
-// Worlds without those players, or without units, are left alone.
+// programZero picks the orders of a unit with no NPC program by what it is:
+// an unsworn noble, a lost soul, a demon lord, a savage, or a peasant mob
+// (olympia/npc.c:do_npc_orders).
+func programZero(ent *model.Entity) (func(e *sim.Engine, who id.EntityID), bool) {
+	switch ent.Subkind {
+	case model.SubNone:
+		return autoUnsworn, true
+	case model.SubLostSoul:
+		return npcMove, true
+	case model.SubDemonLord:
+		return autoUndead, true
+	case model.SubNI:
+		switch ent.Char.UnitItem {
+		case skills.ItemSavage:
+			return autoSavage, true
+		case sim.ItemPeasant, skills.ItemAngryPeasant:
+			return autoMob, true
+		}
+	}
+	return nil, false
+}
+
+// queueNPCOrders gives every idle unit of the independent, Faery, and Hades
+// players fresh orders at the start of the month, first filling Hades with
+// its denizens (olympia/npc.c:queue_npc_orders). Worlds without those
+// players, or without units, are left alone.
 //
 // INTENT: queue_npc_orders loops only over indep_player's units, so the
-// Faery Hunts (faery_player's PROG_elf units) never think and never patrol;
-// their units are included.
+// Faery Hunts (faery_player's PROG_elf units) and the Hades denizens
+// (hades_player's PROG_balrog units) never think: hunts never patrol and
+// denizens never attack, though find_weakest and auto_balrog spare lone
+// wizards in Hades. Their units are included.
 //
 // INTENT: queue_npc_orders calls init_savage_attacks first, and its loop
 // over the independent units then flushes the new raiders' orders, so no
 // raid ever happens. Savages come to raid after the other units have their
 // orders. Worlds without an independent player raise no raiders.
-//
-// SIMPLIFIED: auto_hades waits for the Hades slice of Phase 7.
 func queueNPCOrders(e *sim.Engine) {
 	w := e.World
-	for _, pl := range []id.EntityID{w.System.IndepPlayer, w.System.FaeryPlayer} {
+	autoHades(e)
+	for _, pl := range []id.EntityID{w.System.IndepPlayer, w.System.FaeryPlayer, w.System.HadesPlayer} {
 		if pl == id.Zero {
 			continue
 		}
@@ -111,7 +137,7 @@ func doNPCOrders(e *sim.Engine, who id.EntityID, flush, queueOrders bool) {
 	}
 	program, ok := programs[ent.Char.NPCProg]
 	if ent.Char.NPCProg == 0 {
-		program, ok = autoSavage, ent.Subkind == model.SubNI && ent.Char.UnitItem == skills.ItemSavage
+		program, ok = programZero(ent)
 	}
 	if !ok {
 		return

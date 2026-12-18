@@ -633,7 +633,39 @@ func (e *Engine) CheckMineCalamity(shaftID id.EntityID) bool {
 		e.CollapseMine(shaftID)
 		return true
 	}
+	// olympia/day.c:check_mine_calamity tests depth > 15 with mine_depth
+	// counting the first shaft as 0; MineDepth counts it as 1.
+	if depth > 16 {
+		if roll, err := w.System.RNG.Range(1, 100); err == nil && roll < 25 {
+			e.uncoverBalrogs(shaftID)
+		}
+	}
 	return false
+}
+
+// uncoverBalrogs brings 3-8 balrogs out of hiding in a deep mine shaft
+// (olympia/day.c:check_mine_calamity).
+//
+// INTENT: the balrog item has no NPC program (item_prog is 0), so the C's
+// mine balrogs never act; PROG_balrog is named for them, and npc.c:npc_move
+// gives it its own rules, so they run it.
+func (e *Engine) uncoverBalrogs(shaftID id.EntityID) {
+	w := e.World
+	n, err := w.System.RNG.Range(3, 8)
+	if err != nil {
+		return
+	}
+	stack, err := w.CreateMonsterStack(world.ItemBalrog, n, shaftID)
+	if err != nil {
+		return
+	}
+	stack.Char.NPCProg = world.ProgBalrog
+	if e.QueueNPCOrders != nil {
+		e.QueueNPCOrders(stack.ID)
+	}
+	e.EmitLocation(shaftID, stack.ID, model.EventGeneral, "balrogs_uncovered",
+		fmt.Sprintf("%s come out of hiding.", stack.Name),
+		map[string]any{"unit": stack.ID.Code(), "qty": n})
 }
 
 // CollapseMine collapses shaftID and all levels beneath it, evacuating stacks

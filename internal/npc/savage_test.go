@@ -299,8 +299,19 @@ func TestSavageRaidsStopAtLimit(t *testing.T) {
 		sc.AddSubloc(id.EntityID(20000+i), model.SubTower, "Tower", home.ID)
 	}
 	far := sc.AddProvince(10009, model.SubPlain, "Far")
+	// The other savages belong to a player of their own, so they count
+	// toward the limit without acting or being culled for crowding.
+	tribe := &model.Entity{ID: 300, Kind: model.KindPlayer, Subkind: model.SubPlayerNPC, Name: "Tribes",
+		Player: &model.Player{}}
+	if err := w.Add(tribe); err != nil {
+		t.Fatal(err)
+	}
 	for range skills.MaxSavages - 1 {
-		if _, err := w.CreateMonsterStack(skills.ItemSavage, 5, far.ID); err != nil {
+		s, err := w.CreateMonsterStack(skills.ItemSavage, 5, far.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := w.SetLord(s.ID, tribe.ID); err != nil {
 			t.Fatal(err)
 		}
 	}

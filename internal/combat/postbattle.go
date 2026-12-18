@@ -10,6 +10,7 @@ import (
 
 	"rhorri/internal/id"
 	"rhorri/internal/model"
+	"rhorri/internal/orders"
 	"rhorri/internal/sim"
 	"rhorri/internal/world"
 )
@@ -505,6 +506,28 @@ func cmdPillageStart(ctx *sim.Context) (int, bool) {
 	return 7, true
 }
 
+// resistPillage raises a peasant mob in prov one time in three when a
+// pillage ends, and one mob in three attacks the pillager at once
+// (olympia/combat.c:end_pillage).
+func resistPillage(e *sim.Engine, pillager, prov id.EntityID) {
+	w := e.World
+	if n, err := w.System.RNG.Range(1, 3); err != nil || n != 1 {
+		return
+	}
+	mob := sim.CreatePeasantMob(e, prov)
+	if mob == id.Zero {
+		return
+	}
+	msg := fmt.Sprintf("%s has formed to resist pillaging.", entityName(w, mob))
+	data := map[string]any{"mob": mob.Code(), "pillager": pillager.Code()}
+	e.Emit(pillager, model.EventCombat, "pillage_mob", msg, data)
+	e.EmitLocation(prov, mob, model.EventCombat, "pillage_mob_formed", msg, data)
+	if n, err := w.System.RNG.Range(1, 3); err == nil && n == 1 {
+		_ = orders.QueueOrder(w, w.Player(mob), mob, "attack "+pillager.Code())
+		e.LoadOrders(mob)
+	}
+}
+
 // cmdPillageFinish executes one day of pillaging (olympia/combat.c:d_pillage).
 func cmdPillageFinish(ctx *sim.Context) (bool, bool) {
 	w := ctx.World
@@ -517,6 +540,7 @@ func cmdPillageFinish(ctx *sim.Context) (bool, bool) {
 		ctx.Engine.EmitLocation(prov, ctx.Who, model.EventCombat, "pillage_complete",
 			fmt.Sprintf("%s pillaged %s, yielding %d gold.", entityName(w, ctx.Who), entityName(w, prov), looted),
 			map[string]any{"province": prov.Code(), "gold": looted})
+		resistPillage(ctx.Engine, ctx.Who, prov)
 	}
 
 	if men < 10 {

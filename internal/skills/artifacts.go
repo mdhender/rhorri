@@ -25,6 +25,13 @@ func GenerateOneTreasure(e *sim.Engine, monster id.EntityID) error {
 	return e.World.GenerateOneTreasure(monster, usableSkill)
 }
 
+// GenerateTreasure gives a monster stack treasure in proportion to its
+// strength divided by divisor (olympia/quest.c:generate_treasure).
+func GenerateTreasure(e *sim.Engine, unit id.EntityID, divisor int) error {
+	_, err := e.World.GenerateTreasure(unit, divisor, usableSkill)
+	return err
+}
+
 // CreateRandomArtifact makes a random artifact for holder
 // (olympia/artifacts.c:create_random_artifact).
 //

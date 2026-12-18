@@ -37,7 +37,7 @@ func startSummonStorm(cookie id.EntityID) func(*sim.Context) (int, bool) {
 			return 0, false
 		}
 		pietyReq := max(3, parseIntArg(ctx.Args, 0, 3))
-		if !mayCookieNPC(ctx, where, cookie) {
+		if !sim.MayCookieNPC(ctx.Engine, ctx.Who, where, cookie) {
 			return 0, false
 		}
 		if !hasPiety(e, who, pietyReq) {
@@ -63,7 +63,7 @@ func finishSummonStorm(cookie id.EntityID, sk model.Subkind) func(*sim.Context) 
 		// subloc(who) instead of where = province(cast_where(who)), breaking
 		// summoning from a sublocation or ship; check where consistently as
 		// d_summon_rain and d_summon_wind do.
-		if !mayCookieNPC(ctx, where, cookie) {
+		if !sim.MayCookieNPC(ctx.Engine, ctx.Who, where, cookie) {
 			return true, false
 		}
 		if w.CrossesOcean(where, who) {
@@ -74,7 +74,7 @@ func finishSummonStorm(cookie id.EntityID, sk model.Subkind) func(*sim.Context) 
 			e.Emit(who, model.EventReligion, "prayer_no_piety", "You haven't the piety for that prayer.", nil)
 			return true, false
 		}
-		stormID := doCookieNPC(ctx, where, cookie, where)
+		stormID := sim.DoCookieNPC(ctx.Engine, ctx.Who, where, cookie, where)
 		if stormID == id.Zero {
 			e.Emit(who, model.EventSkill, "storm_summon_failed", "Failed to summon a storm.", nil)
 			return true, false

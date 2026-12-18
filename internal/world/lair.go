@@ -16,6 +16,13 @@ import (
 // sublocation (PROG_subloc_monster in olympia/oly.h).
 const ProgSublocMonster = 2
 
+// ProgBalrog is the NPC program of a monster that attacks everyone it
+// meets (PROG_balrog in olympia/oly.h).
+const ProgBalrog = 4
+
+// ItemBalrog is the balrog beast (item_balrog in olympia/oly.h).
+const ItemBalrog = itemBalrog
+
 // Items lair treasure uses (olympia/oly.h).
 const (
 	itemPeasant      id.EntityID = 10

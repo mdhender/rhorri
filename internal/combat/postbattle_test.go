@@ -281,3 +281,57 @@ func TestArtifactTiedMonsterTakesNoPrisoners(t *testing.T) {
 		t.Fatalf("prisoners taken: tied %d, untied %d", taken[true], taken[false])
 	}
 }
+
+// A pillage that ends raises a guarding mob of 12-36 angry peasants one
+// time in three, from the province's one mob cookie
+// (olympia/combat.c:end_pillage, npc.c:create_peasant_mob).
+func TestPillageRaisesPeasantMob(t *testing.T) {
+	formed, guarding := 0, 0
+	for seed := uint64(1); seed <= 12; seed++ {
+		sc := simtest.New(t, seed, seed+100, combat.Register)
+		w := sc.World
+		prov := sc.AddProvince(10000, model.SubPlain, "Richland")
+		sc.Give(prov.ID, combat.ItemPeasant, 2000)
+		sc.Give(prov.ID, sim.ItemGold, 2000)
+		sc.Give(prov.ID, sim.ItemMobCookie, 1)
+		pl := sc.AddPlayer(500, "Pillager", 10)
+		raider := sc.AddNoble(5000, pl.ID, prov.ID, "Raider")
+		sc.Give(raider.ID, sim.ItemGold, 500)
+		sc.Give(raider.ID, combat.ItemKnight, 20)
+		sc.SubmitOrders(fmt.Sprintf("begin %s\nunit %s\npillage\nend\n", pl.ID, raider.ID))
+		sc.RunTurn()
+
+		var mobs []*model.Entity
+		for _, c := range w.ByKind(model.KindChar) {
+			if c.Char.UnitItem == sim.ItemAngryPeasant {
+				mobs = append(mobs, c)
+			}
+		}
+		if len(mobs) == 0 {
+			if w.HasItem(prov.ID, sim.ItemMobCookie) != 1 {
+				t.Fatalf("seed %d: no mob, but the mob cookie is gone", seed)
+			}
+			continue
+		}
+		formed++
+		mob := mobs[0]
+		if len(mobs) != 1 || w.HasItem(prov.ID, sim.ItemMobCookie) != 0 {
+			t.Fatalf("seed %d: %d mobs, %d cookies left; want 1 and 0", seed, len(mobs), w.HasItem(prov.ID, sim.ItemMobCookie))
+		}
+		if mob.Misc.NPCHome != prov.ID || w.Player(mob.ID) != w.System.IndepPlayer {
+			t.Fatalf("seed %d: mob home=%s player=%s", seed, mob.Misc.NPCHome, w.Player(mob.ID))
+		}
+		// A mob that attacks the pillager and loses stops guarding and
+		// loses its men.
+		if !mob.Char.Guard {
+			continue
+		}
+		guarding++
+		if n := w.HasItem(mob.ID, sim.ItemAngryPeasant); n < 12 || n > 36 {
+			t.Fatalf("seed %d: mob has %d angry peasants, want 12-36", seed, n)
+		}
+	}
+	if formed == 0 || formed == 12 || guarding == 0 {
+		t.Fatalf("mobs formed after %d of 12 pillages (%d guarding), want about a third", formed, guarding)
+	}
+}

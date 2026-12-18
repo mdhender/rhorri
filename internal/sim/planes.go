@@ -34,7 +34,9 @@ func isWildLandTerrain(sk model.Subkind) bool {
 	return sk >= model.SubForest && sk <= model.SubSwamp
 }
 
-func inSpecialPlane(w *world.World, loc id.EntityID) bool {
+// InSpecialPlane reports whether loc is in Faery, Hades, or the Cloudlands
+// (in_faery, in_hades, in_clouds in olympia/oly.h).
+func InSpecialPlane(w *world.World, loc id.EntityID) bool {
 	reg := w.Region(loc)
 	if reg == id.Zero {
 		return false
@@ -129,7 +131,7 @@ func pickOverworldWilderness(w *world.World) id.EntityID {
 		if world.LocDepthOf(loc.Kind, loc.Subkind) != model.DepthProvince {
 			continue
 		}
-		if inSpecialPlane(w, loc.ID) {
+		if InSpecialPlane(w, loc.ID) {
 			continue
 		}
 		if !isWildLandTerrain(loc.Subkind) {
@@ -218,7 +220,7 @@ func LinkOpener(e *Engine, who, where id.EntityID) bool {
 	if !ok ||
 		world.LocDepthOf(we.Kind, we.Subkind) != model.DepthProvince ||
 		!isWildLandTerrain(we.Subkind) ||
-		inSpecialPlane(w, where) ||
+		InSpecialPlane(w, where) ||
 		provinceHasSubkind(w, where, model.SubFaeryHill) ||
 		provinceHasSubkind(w, where, model.SubCity) ||
 		w.HasItem(where, ItemPeasant) > 100 {

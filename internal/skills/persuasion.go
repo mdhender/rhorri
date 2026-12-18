@@ -72,139 +72,6 @@ func flushUnitOrders(w *world.World, who id.EntityID) {
 	})
 }
 
-// --- Cookie NPC spawning (olympia/npc.c:may_cookie_npc, do_cookie_npc) ---
-
-type cookieSpec struct {
-	kind       model.Kind
-	subkind    model.Subkind
-	unitItem   id.EntityID
-	terrain    model.Subkind // SubNone = any; provOrCity checked separately
-	provOrCity bool
-	manKind    id.EntityID
-	low, high  int
-	name       string
-	notHere    string
-	noCookies  string
-}
-
-var cookieTable = map[id.EntityID]cookieSpec{
-	ItemMobCookie: {
-		kind:       model.KindChar,
-		subkind:    model.SubNI,
-		unitItem:   ItemAngryPeasant,
-		provOrCity: true,
-		manKind:    ItemAngryPeasant,
-		low:        12,
-		high:       36,
-		name:       "Peasant mob",
-		notHere:    "Mobs can only be raised in provinces and cities.",
-		noCookies:  "A mob has already been raised from this place.",
-	},
-	ItemUndeadCookie: {
-		kind:      model.KindChar,
-		subkind:   model.SubDemonLord,
-		terrain:   model.SubGraveyard,
-		manKind:   ItemCorpse,
-		low:       15,
-		high:      25,
-		name:      "Demon lord",
-		notHere:   "Demon lords may only be summoned in graveyards.",
-		noCookies: "A demon lord may not be summoned here.",
-	},
-	ItemRainCookie: {
-		kind:      model.KindStorm,
-		subkind:   model.SubRain,
-		name:      "Rain",
-		notHere:   "Rain may not be summoned here.",
-		noCookies: "There is no storm to be summoned from this province.",
-	},
-	ItemWindCookie: {
-		kind:      model.KindStorm,
-		subkind:   model.SubWind,
-		name:      "Wind",
-		notHere:   "Wind may not be summoned here.",
-		noCookies: "There is no storm to be summoned from this province.",
-	},
-	ItemFogCookie: {
-		kind:      model.KindStorm,
-		subkind:   model.SubFog,
-		name:      "Fog",
-		notHere:   "Fog may not be summoned here.",
-		noCookies: "There is no storm to be summoned from this province.",
-	},
-}
-
-func mayCookieNPC(ctx *sim.Context, where, cookie id.EntityID) bool {
-	spec, ok := cookieTable[cookie]
-	if !ok {
-		return false
-	}
-	w := ctx.World
-	we, exists := w.Get(where)
-	if !exists {
-		return false
-	}
-	badPlace := false
-	if spec.terrain != model.SubNone && we.Subkind != spec.terrain {
-		badPlace = true
-	}
-	if spec.provOrCity && we.Subkind != model.SubCity && w.LocDepth(where) != model.DepthProvince {
-		badPlace = true
-	}
-	if badPlace {
-		ctx.Engine.Emit(ctx.Who, model.EventSkill, "cookie_wrong_loc", spec.notHere, nil)
-		return false
-	}
-	if w.HasItem(where, cookie) < 1 {
-		ctx.Engine.Emit(ctx.Who, model.EventSkill, "cookie_depleted", spec.noCookies, nil)
-		return false
-	}
-	return true
-}
-
-func doCookieNPC(ctx *sim.Context, where, cookie, place id.EntityID) id.EntityID {
-	if !mayCookieNPC(ctx, where, cookie) {
-		return id.Zero
-	}
-	spec := cookieTable[cookie]
-	w := ctx.World
-	indep := ensureIndepPlayer(w)
-
-	var spawned *model.Entity
-	var err error
-	if spec.kind == model.KindChar {
-		health := 100
-		if spec.subkind == model.SubNI {
-			health = -1
-		}
-		spawned, err = w.NewChar(spec.subkind, spec.unitItem, place, health, indep, model.LoyNPC, 0, spec.name)
-	} else {
-		spawned, err = w.Alloc(spec.kind, spec.subkind, true)
-		if err == nil {
-			spawned.Name = spec.name
-			err = w.SetWhere(spawned.ID, place)
-		}
-	}
-	if err != nil || spawned == nil {
-		return id.Zero
-	}
-	if spawned.Misc == nil {
-		spawned.Misc = &model.Misc{}
-	}
-	spawned.Misc.NPCHome = where
-	spawned.Misc.NPCCookie = cookie
-	spawned.Misc.SummonedBy = ctx.Who
-	spawned.Misc.NPCCreated = w.System.Clock.Turn
-
-	if spec.manKind != id.Zero && spec.high >= spec.low {
-		if qty, err := w.System.RNG.Range(spec.low, spec.high); err == nil && qty > 0 {
-			_ = w.AddItem(spawned.ID, spec.manKind, qty)
-		}
-	}
-	w.SubItem(where, cookie, 1)
-	return spawned.ID
-}
-
 // --- Bribe Noble [1301] / BRIBE (olympia/swear.c:v_bribe, d_bribe) ---
 
 func cmdBribeStart(ctx *sim.Context) (int, bool) {
@@ -438,7 +305,7 @@ func cmdRaiseMobStart(ctx *sim.Context) (int, bool) {
 		return 0, false
 	}
 	where := ctx.World.Subloc(ctx.Who)
-	if !mayCookieNPC(ctx, where, ItemMobCookie) {
+	if !sim.MayCookieNPC(ctx.Engine, ctx.Who, where, ItemMobCookie) {
 		return 0, false
 	}
 	if ctx.World.HasItem(where, ItemPeasant) < 100 {
@@ -457,7 +324,7 @@ func cmdRaiseMobFinish(ctx *sim.Context) (bool, bool) {
 			"Insufficient peasantry to raise a mob.", nil)
 		return true, false
 	}
-	mob := doCookieNPC(ctx, where, ItemMobCookie, where)
+	mob := sim.DoCookieNPC(ctx.Engine, ctx.Who, where, ItemMobCookie, where)
 	if mob == id.Zero {
 		ctx.Engine.Emit(ctx.Who, model.EventSkill, "raise_failed", "Failed to raise peasant mob.", nil)
 		return true, false

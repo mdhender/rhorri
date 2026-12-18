@@ -16,33 +16,35 @@ import (
 )
 
 const (
-	itemPeasantID     = id.EntityID(10)
-	itemRidingHorseID = id.EntityID(52)
-	itemPegasusID     = id.EntityID(54)
-	itemLanaBarkID    = id.EntityID(64)
-	itemAviniaLeafID  = id.EntityID(65)
-	itemYewID         = id.EntityID(68)
-	itemMallornWoodID = id.EntityID(70)
-	itemOxID          = id.EntityID(76)
-	itemLumberID      = id.EntityID(77)
-	itemIronID        = id.EntityID(79)
-	itemLeatherID     = id.EntityID(80)
-	itemMithrilID     = id.EntityID(82)
-	itemGateCrystalID = id.EntityID(83)
-	itemFishID        = id.EntityID(87)
-	itemJewelID       = id.EntityID(92)
-	itemBasketID      = id.EntityID(94)
-	itemPotID         = id.EntityID(95)
-	itemFishOilID     = id.EntityID(97)
-	itemLeadID        = id.EntityID(102)
-	itemDriedFishID   = id.EntityID(255)
-	itemGlueID        = id.EntityID(261)
-	itemFogCookieID   = id.EntityID(274)
-	itemWindCookieID  = id.EntityID(275)
-	itemRainCookieID  = id.EntityID(276)
-	itemMageMenialID  = id.EntityID(277)
-	itemOrcID         = id.EntityID(287)
-	itemPettyThiefID  = id.EntityID(294)
+	itemPeasantID      = id.EntityID(10)
+	itemRidingHorseID  = id.EntityID(52)
+	itemPegasusID      = id.EntityID(54)
+	itemLanaBarkID     = id.EntityID(64)
+	itemAviniaLeafID   = id.EntityID(65)
+	itemYewID          = id.EntityID(68)
+	itemMallornWoodID  = id.EntityID(70)
+	itemOxID           = id.EntityID(76)
+	itemLumberID       = id.EntityID(77)
+	itemIronID         = id.EntityID(79)
+	itemLeatherID      = id.EntityID(80)
+	itemMithrilID      = id.EntityID(82)
+	itemGateCrystalID  = id.EntityID(83)
+	itemFishID         = id.EntityID(87)
+	itemJewelID        = id.EntityID(92)
+	itemBasketID       = id.EntityID(94)
+	itemPotID          = id.EntityID(95)
+	itemFishOilID      = id.EntityID(97)
+	itemLeadID         = id.EntityID(102)
+	itemDriedFishID    = id.EntityID(255)
+	itemGlueID         = id.EntityID(261)
+	itemMobCookieID    = id.EntityID(101)
+	itemUndeadCookieID = id.EntityID(273)
+	itemFogCookieID    = id.EntityID(274)
+	itemWindCookieID   = id.EntityID(275)
+	itemRainCookieID   = id.EntityID(276)
+	itemMageMenialID   = id.EntityID(277)
+	itemOrcID          = id.EntityID(287)
+	itemPettyThiefID   = id.EntityID(294)
 
 	skillAlchemyID  = id.EntityID(1500)
 	skillTradingID  = id.EntityID(1800)
@@ -79,6 +81,9 @@ func SeedWorld(w *world.World, cat *catalog.Catalog) error {
 		return err
 	}
 	if err := SeedTaxes(w); err != nil {
+		return err
+	}
+	if err := SeedNPCCookies(w); err != nil {
 		return err
 	}
 	if err := SeedWeatherCookies(w); err != nil {
@@ -589,6 +594,26 @@ func SeedTaxes(w *world.World) error {
 		w.SubItem(e.ID, itemMageMenialID, w.HasItem(e.ID, itemMageMenialID))
 		if err := w.AddItem(e.ID, itemMageMenialID, 1); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// SeedNPCCookies lets every land province and city raise one peasant mob
+// and every graveyard summon one demon lord
+// (olympia/seed.c:seed_mob_cookies, seed_undead_cookies).
+func SeedNPCCookies(w *world.World) error {
+	for _, e := range w.ByKind(model.KindLoc) {
+		if (e.Subkind == model.SubCity || world.LocDepthOf(e.Kind, e.Subkind) == model.DepthProvince) &&
+			e.Subkind != model.SubOcean && w.HasItem(e.ID, itemMobCookieID) == 0 {
+			if err := w.AddItem(e.ID, itemMobCookieID, 1); err != nil {
+				return err
+			}
+		}
+		if e.Subkind == model.SubGraveyard && w.HasItem(e.ID, itemUndeadCookieID) == 0 {
+			if err := w.AddItem(e.ID, itemUndeadCookieID, 1); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
