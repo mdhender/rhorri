@@ -349,7 +349,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			pl.Name = *apName
 			pl.Player = &model.Player{
 				FullName:    *apName,
-				FirstTurn:   w.System.Clock.Turn,
+				FirstTurn:   w.System.Clock.Turn + 1, // add.c: the next turn run is its first
 				Nation:      nationID,
 				NoblePoints: startNPs,
 				JumpStart:   jumpStart,

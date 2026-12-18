@@ -39,6 +39,14 @@ func RenderPlayerReport(w *world.World, playerID id.EntityID, turn int) (string,
 	fmt.Fprintf(&b, "Olympia: TAG Turn Report — %s %s\n", name, playerID.Bracketed())
 	fmt.Fprintf(&b, "Turn %d — %s, Year %d (Game %d)\n", turn, gt.MonthName(), gt.Year(), w.System.GameNumber)
 	fmt.Fprintf(&b, "Noble Points: %d\n", pe.Player.NoblePoints)
+	if pe.Subkind == model.SubPlayerRegular {
+		// c1.c:print_hiring_status
+		n := pe.Player.NPTurnsLeft(turn)
+		if n == 0 {
+			n = model.NumMonths
+		}
+		fmt.Fprintf(&b, "The next NP will be received at the end of turn %d.\n", turn+n)
+	}
 	if pe.Player.Nation != id.Zero {
 		if nat, ok := w.Get(pe.Player.Nation); ok {
 			fmt.Fprintf(&b, "Nation: %s %s\n", nat.Name, nat.ID.Bracketed())

@@ -203,10 +203,11 @@ func TestStudySolitudeAndNoblePoints(t *testing.T) {
 		t.Fatalf("Forestry learned without paying its noble point")
 	}
 
-	// The turn's end grants one NP; the next study completes and spends it.
-	if pl.Player.NoblePoints != 1 {
-		t.Fatalf("noble points = %d, want 1", pl.Player.NoblePoints)
+	// With an NP in hand, the next study completes and spends it.
+	if pl.Player.NoblePoints != 0 {
+		t.Fatalf("noble points = %d, want 0", pl.Player.NoblePoints)
 	}
+	pl.Player.NoblePoints = 1
 	submit(sc, pl.ID, hermit.ID, "study 1600")
 	sc.RunTurn()
 	if know(sc, hermit.ID, skills.SkillForestry) != model.SkillKnown || learnedDay(sc, hermit.ID) != 1 {

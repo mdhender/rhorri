@@ -97,6 +97,14 @@ type Player struct {
 	NationList    bool          `json:"nation_list,omitempty"`
 }
 
+// NPTurnsLeft returns how many turns after turn the player's next Noble
+// Point arrives; 0 means it arrives at the end of turn. A player gets one
+// at the end of FirstTurn+6 and every NumMonths turns after
+// (olympia/c1.c:next_np_turn).
+func (p *Player) NPTurnsLeft(turn int) int {
+	return (p.FirstTurn%NumMonths + NumMonths - 1 - (turn+1)%NumMonths) % NumMonths
+}
+
 // Attitudes tracks a character or player's diplomatic/combat stances.
 type Attitudes struct {
 	Neutral []id.EntityID `json:"neutral,omitempty"`

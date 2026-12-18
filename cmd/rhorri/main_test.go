@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"rhorri"
+	"rhorri/internal/game"
 	"rhorri/internal/id"
 	"rhorri/internal/model"
 	"rhorri/internal/store"
@@ -233,6 +234,118 @@ func TestCLIMapgenDefaults(t *testing.T) {
 	if _, err := os.Stat(bad); !os.IsNotExist(err) {
 		t.Fatalf("rejected mapgen wrote %s (stat err %v)", bad, err)
 	}
+}
+
+// TestCLINoblePointsYearly checks that a regular faction gains one Noble
+// Point at the end of its seventh turn and every eight turns after
+// (olympia/day.c:add_noble_points, c1.c:next_np_turn), counted from the first
+// turn it plays (add.c: first_turn = turn + 1), and that NPC factions gain
+// none. Each CLI run-turn saves and reloads, including on award turns; the
+// result must match an uninterrupted in-memory run (Refs #63).
+func TestCLINoblePointsYearly(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "world")
+	cli := func(args ...string) string {
+		t.Helper()
+		var out, errBuf bytes.Buffer
+		if code := run(context.Background(), args, &out, &errBuf); code != 0 {
+			t.Fatalf("%v exit %d: %s", args, code, errBuf.String())
+		}
+		return out.String()
+	}
+	load := func() *world.World {
+		t.Helper()
+		w, err := store.Load(dir)
+		if err != nil {
+			t.Fatalf("store.Load: %v", err)
+		}
+		return w
+	}
+	playerNamed := func(w *world.World, name string) *model.Entity {
+		t.Helper()
+		for _, pl := range w.ByKind(model.KindPlayer) {
+			if pl.Name == name {
+				return pl
+			}
+		}
+		t.Fatalf("no player %q", name)
+		return nil
+	}
+
+	cli("mapgen", "--store", dir, "--seed", "77",
+		"--width", "12", "--height", "12", "--islands", "2", "--island-size", "15", "--border", "1", "--shelf", "1")
+	cli("add-player", "--store", dir, "--name", "Early", "--nation", "Imperial Empire")
+	earlyNP := playerNamed(load(), "Early").Player.NoblePoints
+	cli("run-turn", "--store", dir, "--turns", "3")
+	cli("add-player", "--store", dir, "--name", "Late", "--nation", "Imperial Empire")
+
+	w0 := load()
+	early, late := playerNamed(w0, "Early"), playerNamed(w0, "Late")
+	if early.Player.FirstTurn != 1 || late.Player.FirstTurn != 4 {
+		t.Fatalf("first turns = %d, %d; want 1, 4", early.Player.FirstTurn, late.Player.FirstTurn)
+	}
+	if early.Player.NoblePoints != earlyNP {
+		t.Fatalf("Early NP after turns 1-3 = %d, want %d", early.Player.NoblePoints, earlyNP)
+	}
+	lateNP := late.Player.NoblePoints
+	npcNP := map[id.EntityID]int{}
+	for _, pl := range w0.ByKind(model.KindPlayer) {
+		if pl.Subkind != model.SubPlayerRegular && pl.Player != nil {
+			npcNP[pl.ID] = pl.Player.NoblePoints
+		}
+	}
+	if len(npcNP) == 0 {
+		t.Fatal("generated world has no NPC factions")
+	}
+
+	// Early (first turn 1) gains at turns 7 and 15; Late (first turn 4) at 10.
+	gains := func(turn, first int) int {
+		n := 0
+		for at := first + 6; at <= turn; at += 8 {
+			n++
+		}
+		return n
+	}
+	for turn := 4; turn <= 16; turn++ {
+		cli("run-turn", "--store", dir)
+		w := load()
+		if got, want := playerNamed(w, "Early").Player.NoblePoints, earlyNP+gains(turn, 1); got != want {
+			t.Fatalf("turn %d: Early NP = %d, want %d", turn, got, want)
+		}
+		if got, want := playerNamed(w, "Late").Player.NoblePoints, lateNP+gains(turn, 4); got != want {
+			t.Fatalf("turn %d: Late NP = %d, want %d", turn, got, want)
+		}
+		for pid, np := range npcNP {
+			if pe, _ := w.Get(pid); pe.Player.NoblePoints != np {
+				t.Fatalf("turn %d: NPC faction %s NP = %d, want %d", turn, pid, pe.Player.NoblePoints, np)
+			}
+		}
+	}
+	if !strings.Contains(cli("report", "--store", dir, "--player", early.ID.Code()),
+		"The next NP will be received at the end of turn 23.") {
+		t.Fatal("Early's turn-16 report does not name turn 23 for its next NP")
+	}
+	if !strings.Contains(cli("report", "--store", dir, "--player", late.ID.Code()),
+		"The next NP will be received at the end of turn 18.") {
+		t.Fatal("Late's turn-16 report does not name turn 18 for its next NP")
+	}
+
+	eng, err := game.NewEngine(w0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 13 {
+		if err := eng.RunTurn(); err != nil {
+			t.Fatal(err)
+		}
+		if diags := world.Check(w0); len(diags) > 0 {
+			t.Fatalf("turn %d: world.Check: %v", w0.System.Clock.Turn, diags)
+		}
+	}
+	memDir := filepath.Join(t.TempDir(), "memory")
+	if err := store.Save(memDir, w0); err != nil {
+		t.Fatal(err)
+	}
+	assertDirsByteIdentical(t, dir, memDir)
 }
 
 func TestCLIMapgenDeterminismAndCheck(t *testing.T) {

@@ -252,9 +252,9 @@ func TestEatDeadBodyLostSoulAntipathyAndRefusals(t *testing.T) {
 	if findEvent(sc, pl2.ID, "noble_passed_on") != nil {
 		t.Fatalf("expected eat_dead to inhibit noble_passed_on NP return")
 	}
-	// pl2 receives +1 monthly turn NP only, not +1 from the defiled body.
-	if pl2.Player.NoblePoints != npsBefore+1 {
-		t.Fatalf("expected eat_dead to inhibit NP return to old lord (monthly +1 only): before=%d after=%d", npsBefore, pl2.Player.NoblePoints)
+	// pl2 gets nothing back for the defiled body (and no yearly NP this turn).
+	if pl2.Player.NoblePoints != npsBefore {
+		t.Fatalf("expected eat_dead to inhibit NP return to old lord: before=%d after=%d", npsBefore, pl2.Player.NoblePoints)
 	}
 	if findEvent(sc, pl2.ID, "spirit_defiled") == nil {
 		t.Fatalf("expected spirit_defiled notification to old lord")
@@ -477,12 +477,12 @@ func TestCreateFleshGolemAndDecay(t *testing.T) {
 		t.Fatalf("expected donor dead body to be consumed")
 	}
 	// Unlike eat_dead, Create Flesh Golem leaves OldLord intact so donor's player regains +1 NP
-	// (on top of +1 monthly turn NP -> +2 total).
+	// (no yearly NP falls on this turn).
 	if findEvent(sc, pl2.ID, "noble_passed_on") == nil {
 		t.Fatalf("expected noble_passed_on event for donor faction")
 	}
-	if pl2.Player.NoblePoints != npsBefore+2 {
-		t.Fatalf("expected +1 monthly and +1 body NP returned to donor faction: before=%d after=%d", npsBefore, pl2.Player.NoblePoints)
+	if pl2.Player.NoblePoints != npsBefore+1 {
+		t.Fatalf("expected +1 body NP returned to donor faction: before=%d after=%d", npsBefore, pl2.Player.NoblePoints)
 	}
 	// Verify decay effect is attached and crumbles the flesh golem on its last day.
 	foundEff := false

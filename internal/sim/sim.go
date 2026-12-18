@@ -749,7 +749,8 @@ func (e *Engine) postMonth() {
 			continue
 		}
 		pl.Player.SentOrders = false
-		if pl.Subkind == model.SubPlayerRegular {
+		// Regular factions gain one NP per game year of play (day.c:add_noble_points).
+		if pl.Subkind == model.SubPlayerRegular && pl.Player.NPTurnsLeft(w.System.Clock.Turn) == 0 {
 			pl.Player.NoblePoints++
 		}
 	}
