@@ -1,8 +1,10 @@
 # Porting from C to Go
 
-Here is a high-level plan for porting Olympia: The Age of Gods (TAG) (~80K lines of C across 63 engine files plus mapgen/island) into rhorri.
+This roadmap tracks the Go port of Rich Skrenta and Scott Turner's Olympia: The Age of Gods (TAG) into rhorri.
 
-Because we are not matching C output byte-for-byte, we can design clean Go domain models, JSON persistence, and structured event logging from day one—while still preserving TAG's rules, mechanics, and determinism.
+**Next:** finish [Phase 7 NPC verification](https://github.com/mdhender/rhorri/issues/57), then address [default map generation](https://github.com/mdhender/rhorri/issues/62) and [Noble Point timing](https://github.com/mdhender/rhorri/issues/63). Phases 1–7 describe the initial implementation. Phases 8–13 track the remaining work, including gaps in those earlier phases.
+
+The audit at `e4846fd` (0.6.17-alpha) estimated **35–50 focused implementation and verification sessions** through game readiness. The parser and engine recognized 79 of 112 active C player command names. Go covered 226 of 240 distinct active C `USE` IDs. Those counts include aliases and automatic skills; they measure dispatch, not rule correctness. Complete the mechanics before the reports that describe them.
 
 # Guiding Architecture
 
@@ -100,14 +102,65 @@ Port in focused vertical slices registered via `internal/game.NewEngine` (keepin
 1. Engine prep & NPC order framework (`npc.c`, `internal/npc`, `internal/sim`, `internal/game`): add a `sim.Engine.QueueNPCOrders` callback (`do_npc_orders`) to avoid downward imports, implement the core NPC order scheduler and turn hooks, and wire initial AI order queueing into `mapgen.SeedOrcs` (`internal/mapgen/seed.go`), `world.CreateMonsterStack` (`internal/world/lair.go`), and `sim.createElvenHunt` (`internal/sim/planes.go`, connecting `PROG_elf` patrolling with `CheckFaeryEncounter`).
 2. Savages and city monster bounties (`savage.c`, `update_bounties`): savage raids/attacks and city monster bounty generation and payouts. City guards are not part of Phase 7; see #61.
 3. Wandering beasts, undead/demon lords, Hades/Faery denizens, deep-mine Balrogs, and pillage mobs (`npc.c`, `adv.c`): wandering monster AI, undead/demon lord orders, Hades/Faery NPCs, deep-mine Balrog spawns (`depth > 15` in `CheckMineCalamity`), peasant mob spawns during `pillage` (`combat.c:4482`), and any clear `#if 0` NPC hooks (such as `auto_faery`) behind `World.System.Allow*` GM options.
-4. Phase 7 verification & Phase 8 review: multi-turn NPC determinism and save/reload byte-identity tests with `world.Check(w)` clean after every turn, plus a review of Phase 8. The Phase 6 scenario (`internal/skills/phase6_scenario_test.go`) seeds lair monsters and Faery elven hunts, so once they get NPC orders, extend it to check their actions rather than letting them silently change its per-feature results.
+4. [#57: Verify NPC turns](https://github.com/mdhender/rhorri/issues/57). Exercise the programs above through `game.NewEngine`. Check actual lair and Faery Hunt actions in `internal/skills/phase6_scenario_test.go`. Require clean `world.Check(w)` results each turn and byte-identical stores and player reports across a restart. City guards remain a separate decision in [#61](https://github.com/mdhender/rhorri/issues/61).
 
-## Phase 8 — Full Reporting, Administration & Polish
+## Phase 8: Reliable worlds, faction growth and player orders
 
-1. Complete turn reports (report.c, display.c, summary.c): resolve inventory/skill names via `World.ItemName`/`World.SkillName`, add Market Report, Pending Trades, Garrison Report (`garr.c:garrison_summary`), Ship Report, and Storm Report (`storm.c:storm_report` for Priests of Eres) sections, conceal character sightings in foggy/misty provinces (`doc/r.texi` "Summon fog"), add full `show_loc` vision reports (`internal/skills/religion.go`), plus ASCII maps (map.c) and lore sheets (lore.c).
-2. Olympia Times (times.c).
-3. Full player onboarding (add.c, expanding the minimal `add-player` added in Phase 4) and GM utilities (gm.c, including the GM immediate `ARTIFACT` command `v_make_artifact`).
-4. Deferred work review: audit all remaining `// SIMPLIFIED:` markers, issue #1, and open follow-up issues (e.g. #49, #52) to check whether any deferred work remains to be completed.
+1. [#62: Island placement](https://github.com/mdhender/rhorri/issues/62). The default 24×24 four-island map failed for 35 of seeds 1–100, including seed 1. Generate valid, repeatable worlds without dropping islands or relaxing spacing. Reject impossible inputs clearly.
+2. [#63: Noble Points](https://github.com/mdhender/rhorri/issues/63). Award one point per eight turns relative to faction entry (`day.c:add_noble_points`, `c1.c:next_np_turn`). The audit's idle faction went from 10 to 18 instead of 11. Test late joiners and reload at the award boundary.
+3. [#64: FORM](https://github.com/mdhender/rhorri/issues/64). Reserve and report unformed IDs. Check city, ownership and point requirements, including interrupted formation and reuse of an ID.
+4. [#65: Loyalty](https://github.com/mdhender/rhorri/issues/65). Implement `HONOR`/`HONOUR`, `OATH`, `SWEAR` and `TERRORIZE` with costs, loyalty changes and faction transfers. Check order ownership after a transfer.
+5. [#66: EXPLORE](https://github.com/mdhender/rhorri/issues/66). Discover hidden routes and locations, apply Improved Explore [3488] and persist knowledge only for entitled factions.
+6. [#67: FLAG and WAIT](https://github.com/mdhender/rhorri/issues/67). Support multiple alternative conditions, negation and aliases from `c1.c:wait_tags`. Cover weather, ships, ownership, calendar, flags, isolation and teachers. Check immediate and interrupted waits and connect ferry signals in Phase 9.
+7. [#68: Order syntax](https://github.com/mdhender/rhorri/issues/68). Parse counted `MESSAGE` and `POST` blocks. Route `GO`, `ENTER`, `EXIT`, `STONE`, `TAKE`, `MALLORN`, `OPIUM` and `YEW` through existing handlers. Exclude the retired `TELL` and special turn-13 `XYZZY` from required gameplay.
+
+**Exit check:** create a world with CLI defaults and use submitted orders to form a second noble, coordinate units and discover a site. Reload mid-scenario and compare both factions' knowledge and balances.
+
+## Phase 9: Movement, permissions and turn scheduling
+
+1. [#69: ATTACK and MOVE](https://github.com/mdhender/rhorri/issues/69). Support directional targets, `ATTACK OUT`, alternate destinations, travel and seizure flags (`move.c:v_move_attack`). Include the [#52 artifact-tie check](https://github.com/mdhender/rhorri/issues/52) before committing an attack.
+2. [#70: ACCEPT](https://github.com/mdhender/rhorri/issues/70). Apply `c1.c:will_accept` consistently to `GIVE` and teleportation. Check limits, expiry, garrison restrictions and refusal without losing items.
+3. [#71: Fees and borders](https://github.com/mdhender/rhorri/issues/71). Connect `FEE`, `MAXPAY` and monthly tariffs to movement and smuggling. Extend `BORDER` to eligible sublocations so NPC orders can secure strongholds and lairs.
+4. [#72: Ferries](https://github.com/mdhender/rhorri/issues/72). Implement `FERRY`, `UNLOAD`, fares, capacity and `WAIT FERRY`. Decide boarding syntax separately: `r.texi` documents `BOARD`, but `glob.c` disables it.
+5. [#73: Scheduling review](https://github.com/mdhender/rhorri/issues/73). Reconcile the 34 priority differences with `glob.c`, `input.c` and the rules before changing them. Check player-level `BANNER` and `STOP`, GM-only `EMOTE`, and the order of production, taxes, maintenance and loyalty decay.
+6. [#74: Ranks and hazards](https://github.com/mdhender/rhorri/issues/74). Recalculate noble ranks from ownership. Check ocean flight exhaustion, inn calamities, weekly Hades corruption and periodic noncreator curse erosion against `garr.c`, `move.c` and `day.c`.
+
+**Exit check:** use competing orders where priority changes the result. Verify denied and successful entry, transfer and payment exactly once, and restart across a month boundary.
+
+## Phase 10: Skills, artifacts and deferred mechanics
+
+1. [#75: Widen Entrance [1494]](https://github.com/mdhender/rhorri/issues/75). Enforce `EntranceSize` during entry and implement widening. Compare the five-day `use.c` entry with the one-week rule and catalog data. Test just below, at and above capacity.
+2. [#76: Passive skills and practice](https://github.com/mdhender/rhorri/issues/76). Verify Avoid Illness [3481], Improved Recovery [3482], Acute Senses [3487] and Improved Explore [3488] at their points of use. Reconcile `USE` 1107 and 1990 with `PRACTICE`. Keep obsolete 1104/1105 uses and old religion IDs 2001–2009 out of dispatch.
+3. [#77: Monster attrition and mobs](https://github.com/mdhender/rhorri/issues/77). Complete `day.c:lose_monsters` without duplicating elf losses. Reconcile `u.c:v_reclaim` with body restoration and the NPC `DIE` workaround. Verify mob cleanup and cookie return.
+4. Review the Pen Crown's yearly check and optional Sun Staff lifecycle (`day.c:do_pen_crown`, `do_staff`) against TAG settings and rules. Establish which behaviors apply before adding hooks.
+5. Keep unresolved decisions separate: [#49 persuasion chance](https://github.com/mdhender/rhorri/issues/49), [#59 blessed soldier](https://github.com/mdhender/rhorri/issues/59) and [#61 city guards](https://github.com/mdhender/rhorri/issues/61). Record rulings and intentional differences in [#1](https://github.com/mdhender/rhorri/issues/1).
+
+**Exit check:** compare trained and untrained units with the same seed. Verify effects, costs and experience across reloads, including cases where a skill should do nothing.
+
+## Phase 11: Reports, knowledge and Olympia Times
+
+1. [#78: Player and location reports](https://github.com/mdhender/rhorri/issues/78). Use `World.ItemName` and `World.SkillName`. Show effects, combat abilities, capacities, fees, markets, pending trades, garrisons, taxation and ships. Include storm reports for eligible Priests of Eres (`storm.c:storm_report`). Apply fog, mist and faction visibility to sightings.
+2. [#79: Visions, maps and lore](https://github.com/mdhender/rhorri/issues/79). Share location and character rendering with `internal/skills/religion.go:emitVision` for [2434] and [3533]. Add ASCII maps and lore sheets (`map.c`, `lore.c`) without revealing undiscovered sites.
+3. [#80: Olympia Times](https://github.com/mdhender/rhorri/issues/80). Handle `PRESS`, `RUMOR`/`RUMORS`, `TIMES`, attribution, anonymity and subscriptions. Decide which `FORMAT`, `NOTAB` and `SPLIT` preferences apply to local reports.
+
+**Exit check:** review golden reports for two observers of the same location with different knowledge, including remote visions and a non-subscriber. Rendering must leave the world unchanged.
+
+## Phase 12: Onboarding and GM administration
+
+1. [#81: Faction lifecycle](https://github.com/mdhender/rhorri/issues/81). Expand `add-player` with nation-specific resources and starting cities. Reconcile `add.c:pick_starting_city` with `internal/combat/death.go:pickRestoreCity` when capitals are absent. Cover `QUIT`, `REALNAME` and `NATIONLIST`.
+2. [#82: GM operations](https://github.com/mdhender/rhorri/issues/82). Provide GM `ARTIFACT` creation (`v_make_artifact`). Classify the 26 immediate names, three GM-only names and 12 ingestion directives as supported, replaced or retired. Include inspection, correction, resend, lore, player settings, inactivity and turn limits. A mail server and obsolete debug commands are outside the required CLI scope.
+
+**Exit check:** onboard and retire factions through the CLI. Confirm ordinary orders cannot invoke GM operations and rejected changes leave saved data intact. This is the feature-complete alpha milestone.
+
+## Phase 13: Multiplayer verification and release readiness
+
+[#83: Sustained multiplayer play](https://github.com/mdhender/rhorri/issues/83). The audit ran seeds 2, 3 and 42 for 50 turns each without submitted player orders. All 150 world checks passed. Turn-two stores and reports matched after a turn-one restart. Repeat with active factions before hosting a game.
+
+1. Run 50–100 turns on multiple fixed seeds through generation, onboarding, order ingestion, simulation and reports. Exercise synchronized travel, trade, faction growth, combat, magic and victory conditions.
+2. Check `world.Check(w)` every turn. Compare uninterrupted runs with restarts during outstanding orders. Check per-player reports, visibility, ownership and economic outcomes, not just byte equality.
+3. Record the seed, orders and first failing turn for each regression. Keep minimal reproductions. Reconcile remaining `// SIMPLIFIED:` markers with [#1](https://github.com/mdhender/rhorri/issues/1) and open issues, distinguishing completed work from outstanding decisions.
+
+**Release check:** all local checks pass, active scenarios reproduce after restart, and every remaining exception has a documented disposition.
 
 # Verification Strategy (Without Byte-for-Byte C Matching)
 
@@ -115,11 +168,10 @@ Since we are not comparing raw output against C goldens, confidence comes from f
 
 1. Unit tests per subsystem with fixed PCG seeds (including regression tests for every `// INTENT:` bug fix).
 2. Determinism & save/reload tests: Running 2 turns in memory must produce byte-identical JSON store and reports to running 1 turn → saving → reloading → running turn 2.
-3. Invariant tests: Running check.c after every simulated turn (no dangling EntityIDs, valid containment trees, non-negative inventories, consistent road/gate links).
+3. Invariant tests: Run `world.Check(w)` after every simulated turn (no dangling EntityIDs, valid containment trees, non-negative inventories, consistent road/gate links).
 4. Scenario golden tests: Curated multi-turn Go scenarios under testdata/ (movement, trading, building, combat, magic, religion) whose Go-native outputs are pinned and reviewed on intentional changes.
 
 # Tools and Helpers
 
-- **Scenario testing (Phases 4–7):** Use a small typed Go fluent scenario builder paired with plain-text `begin/unit/end` order blocks rather than embedding a scripting interpreter. Revisit Starlark (`go.starlark.net`) only if a scriptable GM/immediate-mode console is desired in Phase 8.
-
+- **Scenario testing:** Use `internal/sim/simtest` with plain-text `begin/unit/end` order blocks. Revisit Starlark (`go.starlark.net`) only if Phase 12 needs a scriptable GM console.
 
