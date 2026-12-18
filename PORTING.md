@@ -2,7 +2,7 @@
 
 This roadmap tracks the Go port of Rich Skrenta and Scott Turner's Olympia: The Age of Gods (TAG) into rhorri.
 
-**Phase 7 is complete.** Phase 8 starts with [default map generation](https://github.com/mdhender/rhorri/issues/62) and [Noble Point timing](https://github.com/mdhender/rhorri/issues/63). Phases 1–7 describe the initial implementation. Phases 8–13 track the remaining work, including gaps in those earlier phases.
+**Phase 7 is complete.** Phase 8's first batch (#62–65) is done; [#66](https://github.com/mdhender/rhorri/issues/66)–[#68](https://github.com/mdhender/rhorri/issues/68) and [starting cities (#85)](https://github.com/mdhender/rhorri/issues/85) remain. Phases 1–7 describe the initial implementation. Phases 8–13 track the remaining work, including gaps in those earlier phases.
 
 The audit at `e4846fd` (0.6.17-alpha) estimated **35–50 focused implementation and verification sessions** through game readiness. The parser and engine recognized 79 of 112 active C player command names. Go covered 226 of 240 distinct active C `USE` IDs. Those counts include aliases and automatic skills; they measure dispatch, not rule correctness. Complete the mechanics before the reports that describe them.
 
@@ -113,6 +113,7 @@ Port in focused vertical slices registered via `internal/game.NewEngine` (keepin
 5. [#66: EXPLORE](https://github.com/mdhender/rhorri/issues/66). Discover hidden routes and locations, apply Improved Explore [3488] and persist knowledge only for entitled factions.
 6. [#67: FLAG and WAIT](https://github.com/mdhender/rhorri/issues/67). Support multiple alternative conditions, negation and aliases from `c1.c:wait_tags`. Cover weather, ships, ownership, calendar, flags, isolation and teachers. Check immediate and interrupted waits and connect ferry signals in Phase 9.
 7. [#68: Order syntax](https://github.com/mdhender/rhorri/issues/68). Parse counted `MESSAGE` and `POST` blocks. Route `GO`, `ENTER`, `EXIT`, `STONE`, `TAKE`, `MALLORN`, `OPIUM` and `YEW` through existing handlers. Exclude the retired `TELL` and special turn-13 `XYZZY` from required gameplay.
+8. [#85: Starting cities](https://github.com/mdhender/rhorri/issues/85). Generated worlds have no nation capitals, so `add-player` starts every faction in the Faery city, where elves kill it by turn 3. Seed a distinct overworld capital for each nation and start factions as `add.c:pick_starting_city` does. Split from #81 because the exit check needs factions that survive.
 
 **Exit check:** create a world with CLI defaults and use submitted orders to form a second noble, coordinate units and discover a site. Reload mid-scenario and compare both factions' knowledge and balances.
 
@@ -147,7 +148,7 @@ Port in focused vertical slices registered via `internal/game.NewEngine` (keepin
 
 ## Phase 12: Onboarding and GM administration
 
-1. [#81: Faction lifecycle](https://github.com/mdhender/rhorri/issues/81). Expand `add-player` with nation-specific resources and starting cities. Reconcile `add.c:pick_starting_city` with `internal/combat/death.go:pickRestoreCity` when capitals are absent. Cover `QUIT`, `REALNAME` and `NATIONLIST`.
+1. [#81: Faction lifecycle](https://github.com/mdhender/rhorri/issues/81). Expand `add-player` with nation-specific resources. Reconcile restoration (`internal/combat/death.go:pickRestoreCity`) with the starting cities from [#85](https://github.com/mdhender/rhorri/issues/85). Cover `QUIT`, `REALNAME` and `NATIONLIST`.
 2. [#82: GM operations](https://github.com/mdhender/rhorri/issues/82). Provide GM `ARTIFACT` creation (`v_make_artifact`). Classify the 26 immediate names, three GM-only names and 12 ingestion directives as supported, replaced or retired. Include inspection, correction, resend, lore, player settings, inactivity and turn limits. A mail server and obsolete debug commands are outside the required CLI scope.
 
 **Exit check:** onboard and retire factions through the CLI. Confirm ordinary orders cannot invoke GM operations and rejected changes leave saved data intact. This is the feature-complete alpha milestone.
