@@ -11,6 +11,7 @@ import (
 
 	"rhorri/internal/id"
 	"rhorri/internal/model"
+	"rhorri/internal/orders"
 	"rhorri/internal/world"
 )
 
@@ -441,47 +442,125 @@ func cmdAttitude(att model.Attitude) func(*Context) (int, bool) {
 	}
 }
 
-// cmdMessage implements MESSAGE <target> <text...> (olympia/c2.c:v_message).
+// popTextBlock pops the text lines queued after a MESSAGE or POST order:
+// n lines, or when n is 0 the lines up to one reading END
+// (olympia/c2.c:parse_text_list).
+func popTextBlock(ctx *Context, n int) ([]string, bool) {
+	pl := ctx.World.Player(ctx.Who)
+	var lines []string
+	for {
+		line, ok := orders.PopOrder(ctx.World, pl, ctx.Who)
+		if !ok {
+			return nil, false
+		}
+		if n == 0 {
+			if strings.EqualFold(strings.TrimSpace(line), "end") {
+				return lines, true
+			}
+			lines = append(lines, line)
+			continue
+		}
+		lines = append(lines, line)
+		if n--; n == 0 {
+			return lines, true
+		}
+	}
+}
+
+// textBlock reads the order's text, refusing it when the text runs out or a
+// line is too long (olympia/c2.c:parse_text_list, line_length_check).
+func textBlock(ctx *Context, what string) ([]string, bool) {
+	n, _ := orders.TextBlockLines(orders.ParsedOrder{Command: ctx.Cmd.Line, Args: ctx.Args})
+	lines, ok := popTextBlock(ctx, n)
+	if !ok {
+		ctx.Engine.emit(ctx.Who, model.EventOrder, what+"_error", "Ran out of posting text.", nil)
+		return nil, false
+	}
+	for _, l := range lines {
+		if len(l) > orders.MaxTextLine {
+			ctx.Engine.emit(ctx.Who, model.EventOrder, what+"_error",
+				fmt.Sprintf("Line length of %s text exceeds %d characters. %s rejected.",
+					what, orders.MaxTextLine, strings.ToUpper(what[:1])+what[1:]), nil)
+			return nil, false
+		}
+	}
+	return lines, true
+}
+
+// cmdMessage implements MESSAGE <lines> <target> followed by the text: the
+// target noble's faction receives it (olympia/c2.c:v_message).
 func cmdMessage(ctx *Context) (int, bool) {
-	if len(ctx.Args) < 2 {
-		ctx.Engine.emit(ctx.Who, model.EventOrder, "message_error", "MESSAGE requires target and text.", nil)
+	lines, ok := textBlock(ctx, "message")
+	if !ok {
 		return 0, false
 	}
-	targ, err := id.ParseBracketed(ctx.Args[0])
-	if err != nil {
-		ctx.Engine.emit(ctx.Who, model.EventOrder, "message_error", fmt.Sprintf("Invalid target %q.", ctx.Args[0]), nil)
+	var targ id.EntityID
+	if len(ctx.Args) > 1 {
+		targ, _ = id.ParseBracketed(ctx.Args[1])
+	}
+	te, ok := ctx.World.Get(targ)
+	if !ok || targ == id.Zero {
+		arg := ""
+		if len(ctx.Args) > 1 {
+			arg = ctx.Args[1]
+		}
+		ctx.Engine.emit(ctx.Who, model.EventOrder, "message_error", fmt.Sprintf("%s is not a valid entity.", arg), nil)
 		return 0, false
 	}
-	if _, ok := ctx.World.Get(targ); !ok {
-		ctx.Engine.emit(ctx.Who, model.EventOrder, "message_error", fmt.Sprintf("Target %s not found.", targ), nil)
+	// SIMPLIFIED: doc/r.texi "message" lets the target be a noble, a player
+	// or a location; olympia/c2.c:v_message accepts only characters. Only
+	// nobles receive messages until #86 is decided.
+	if te.Kind != model.KindChar {
+		ctx.Engine.emit(ctx.Who, model.EventOrder, "message_error", fmt.Sprintf("May not send a message to %s.", targ.Bracketed()), nil)
 		return 0, false
 	}
-	text := strings.Join(ctx.Args[1:], " ")
-	ctx.Engine.emitTarget(ctx.Who, targ, model.EventGeneral, "message", text, map[string]any{"text": text})
+	me, _ := ctx.World.Get(ctx.Who)
+	ctx.Engine.emit(targ, model.EventGeneral, "message_received",
+		fmt.Sprintf("Received a message from %s %s:", me.Name, ctx.Who.Bracketed()),
+		map[string]any{"from": ctx.Who.Code(), "text": lines})
+	for i, l := range lines {
+		if i == 0 {
+			l = `"` + l
+		}
+		if i == len(lines)-1 {
+			l += `"`
+		}
+		ctx.Engine.emit(targ, model.EventGeneral, "message_text", "   "+l, nil)
+	}
+	ctx.Engine.emit(ctx.Who, model.EventGeneral, "message", "Message delivered.",
+		map[string]any{"to": targ.Code()})
 	return 0, true
 }
 
-// cmdPost implements POST <text...> creating a KindPost notice in the current location.
+// cmdPost implements POST <lines> followed by the text: a sign in the
+// location that every noble there sees (olympia/c2.c:v_post).
 func cmdPost(ctx *Context) (int, bool) {
-	if len(ctx.Args) < 1 {
-		ctx.Engine.emit(ctx.Who, model.EventOrder, "post_error", "POST requires message text.", nil)
+	lines, ok := textBlock(ctx, "post")
+	if !ok {
 		return 0, false
 	}
 	locID := ctx.World.Subloc(ctx.Who)
-	if locID == id.Zero {
-		return 0, false
-	}
-	text := strings.Join(ctx.Args, " ")
 	post, err := ctx.World.Alloc(model.KindPost, model.SubNone, false)
 	if err != nil {
 		return 0, false
 	}
-	post.Name = text
+	post.Misc = &model.Misc{PostText: lines, PostedBy: ctx.Who}
 	_ = ctx.World.SetWhere(post.ID, locID)
 	ctx.Engine.emit(ctx.Who, model.EventGeneral, "post",
-		fmt.Sprintf("Posted notice at %s: %s", locID, text),
-		map[string]any{"post": post.ID.Code(), "text": text})
+		fmt.Sprintf("Posted a sign in %s.", locID.Bracketed()),
+		map[string]any{"post": post.ID.Code(), "text": lines})
 	return 0, true
+}
+
+// removeOldPosts takes down last turn's signs.
+//
+// INTENT: doc/r.texi "post" says "Signs remain visible for one turn";
+// olympia/c2.c:v_post creates them and nothing removes them.
+func removeOldPosts(w *world.World) {
+	for _, p := range w.ByKind(model.KindPost) {
+		_ = w.SetWhere(p.ID, id.Zero)
+		_ = w.Remove(p.ID)
+	}
 }
 
 // cmdStack implements STACK <target> (olympia/stack.c:v_stack).

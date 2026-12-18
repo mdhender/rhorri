@@ -414,6 +414,8 @@ type Misc struct {
 	MineDelay      int           `json:"mine_delay,omitempty"`
 	CmdAllow       string        `json:"cmd_allow,omitempty"`
 	OpiumDouble    bool          `json:"opium_double,omitempty"`
+	PostText       []string      `json:"post_text,omitempty"`
+	PostedBy       id.EntityID   `json:"posted_by,omitempty"`
 }
 
 // Command holds an in-progress order on a unit (struct command).

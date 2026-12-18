@@ -189,13 +189,15 @@ func RenderPlayerReport(w *world.World, playerID id.EntityID, turn int) (string,
 				}
 				fmt.Fprintf(&b, "    %-5s -> %s %s (%d days)\n", dirLabel, destName, ex.Destination.Bracketed(), ex.Distance)
 			}
-			var sublocs, chars []id.EntityID
+			var sublocs, chars, posts []id.EntityID
 			for _, childID := range le.Here {
 				ce, ok := w.Get(childID)
 				if !ok {
 					continue
 				}
 				switch ce.Kind {
+				case model.KindPost:
+					posts = append(posts, childID)
 				case model.KindLoc, model.KindShip:
 					if ce.Loc != nil && ce.Loc.Hidden && !w.IsKnown(playerID, childID) {
 						continue
@@ -212,6 +214,27 @@ func RenderPlayerReport(w *world.World, playerID id.EntityID, turn int) (string,
 				for _, sid := range sublocs {
 					se, _ := w.Get(sid)
 					fmt.Fprintf(&b, "      %s %s (%s)\n", se.Name, sid.Bracketed(), se.Subkind)
+				}
+			}
+			// Signs posted here (olympia/display.c:show_loc_posts).
+			for _, pid := range posts {
+				pe, _ := w.Get(pid)
+				if pe.Misc == nil {
+					continue
+				}
+				by := pe.Misc.PostedBy.Bracketed()
+				if ce, ok := w.Get(pe.Misc.PostedBy); ok && ce.Name != "" {
+					by = ce.Name + " " + by
+				}
+				fmt.Fprintf(&b, "    Posted by %s:\n", by)
+				for i, l := range pe.Misc.PostText {
+					if i == 0 {
+						l = `"` + l
+					}
+					if i == len(pe.Misc.PostText)-1 {
+						l += `"`
+					}
+					fmt.Fprintf(&b, "      %s\n", l)
 				}
 			}
 			if len(chars) > 0 {

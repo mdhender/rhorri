@@ -1,0 +1,223 @@
+// Copyright (c) 2026 Michael D Henderson.
+// SPDX-License-Identifier: MIT
+
+package sim_test
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"rhorri/internal/id"
+	"rhorri/internal/model"
+	"rhorri/internal/orders"
+	"rhorri/internal/report"
+	"rhorri/internal/sim"
+	"rhorri/internal/store"
+	"rhorri/internal/world"
+)
+
+// eventLines lists the messages of who's events with the given codes.
+func eventLines(w *world.World, who id.EntityID, codes ...string) []string {
+	var out []string
+	for _, ev := range w.Events {
+		if ev.Actor == who && slices.Contains(codes, ev.Code) {
+			out = append(out, ev.Message)
+		}
+	}
+	return out
+}
+
+// TestMessageAndPostText sends MESSAGE and POST with counted and
+// END-terminated text blocks (olympia/eat.c:do_eat_command,
+// c2.c:parse_text_list, v_message, v_post; doc/r.texi "message", "post").
+// Text lines are never orders: quotes, '#', UNIT and END inside the text are
+// kept, the orders after a block still run, a truncated block or an overlong
+// line is refused, and only the right factions read the text (Refs #68).
+func TestMessageAndPostText(t *testing.T) {
+	sc := NewScenario(t, 68, 1)
+	w := sc.World
+	plain := sc.AddProvince(10000, model.SubPlain, "Plain")
+	city := sc.AddSubloc(20000, model.SubCity, "Drassa", plain.ID)
+	alpha := sc.AddPlayer(500, "Alpha", 3)
+	beta := sc.AddPlayer(501, "Beta", 3)
+	gamma := sc.AddPlayer(502, "Gamma", 3)
+	sender := sc.AddNoble(5000, alpha.ID, city.ID, "Sender")
+	poster := sc.AddNoble(5001, alpha.ID, city.ID, "Poster")
+	short := sc.AddNoble(5002, alpha.ID, city.ID, "Short")
+	reader := sc.AddNoble(5100, beta.ID, city.ID, "Reader")
+	outsider := sc.AddNoble(5200, gamma.ID, plain.ID, "Outsider")
+
+	long := strings.Repeat("x", orders.MaxTextLine+1)
+	res, err := orders.EatOrders(w, strings.NewReader(fmt.Sprintf(`begin %s
+unit %s
+message 3 %s
+  Meet me at the "old mill" # bring gold
+  unit %s
+  end
+name "Sent"
+message 0 %s
+  move north
+END
+message 1 %s
+  to the city itself
+message 1 %s
+  %s
+unit %s
+post 2
+  All ye beware!
+  #2 is mine
+name "Posted"
+end
+`, alpha.ID, sender.ID, reader.ID, poster.ID, reader.ID, city.ID, reader.ID, long, poster.ID)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "longer than 60 characters") {
+		t.Fatalf("warnings = %q, want one for the long line", res.Warnings)
+	}
+	// The block's UNIT and END lines are text, so Poster keeps its own orders.
+	if got := orders.UnitOrders(w, alpha.ID, poster.ID); len(got) != 4 || got[0] != "post 2" || got[2] != "#2 is mine" {
+		t.Fatalf("Poster orders = %q", got)
+	}
+	// A truncated block is reported at ingestion and refused when it runs.
+	res, err = orders.EatOrders(w, strings.NewReader(fmt.Sprintf("begin %s\nunit %s\nmessage 3 %s\n  only one line\n", alpha.ID, short.ID, reader.ID)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "end of input reached before end of message text") {
+		t.Fatalf("warnings = %q, want a truncated block", res.Warnings)
+	}
+	sc.RunTurn()
+
+	if got := eventLines(w, sender.ID, "message", "message_error"); !slices.Equal(got, []string{
+		"Message delivered.",
+		"Message delivered.",
+		"May not send a message to " + city.ID.Bracketed() + ".",
+		"Line length of message text exceeds 60 characters. Message rejected.",
+	}) {
+		t.Fatalf("Sender events = %q", got)
+	}
+	if sender.Name != "Sent" || poster.Name != "Posted" {
+		t.Fatalf("names %q %q: the orders after a block did not run", sender.Name, poster.Name)
+	}
+	if got := eventLines(w, short.ID, "message", "message_error"); !slices.Equal(got, []string{"Ran out of posting text."}) {
+		t.Fatalf("Short events = %q", got)
+	}
+	from := "Received a message from Sender " + sender.ID.Bracketed() + ":"
+	if got := eventLines(w, reader.ID, "message_received", "message_text"); !slices.Equal(got, []string{
+		from,
+		`   "Meet me at the "old mill" # bring gold`,
+		"   unit " + poster.ID.Code(),
+		`   end"`,
+		"Received a message from Sent " + sender.ID.Bracketed() + ":",
+		`   "move north"`,
+	}) {
+		t.Fatalf("Reader received %q", got)
+	}
+	for _, ev := range w.Events {
+		if ev.Code == "message_received" || ev.Code == "message_text" {
+			if !slices.Equal(ev.Audience, []id.EntityID{beta.ID}) {
+				t.Fatalf("%s seen by %v, want Beta only", ev.Code, ev.Audience)
+			}
+		}
+	}
+	if w.Province(reader.ID) != plain.ID || w.Subloc(reader.ID) != city.ID {
+		t.Fatal("message text was run as an order")
+	}
+
+	// The sign shows in the city's report for everyone there, but not for a
+	// faction outside the city, and it is gone after a turn.
+	sign := fmt.Sprintf("    Posted by Posted %s:\n      \"All ye beware!\n      #2 is mine\"\n", poster.ID.Bracketed())
+	for _, c := range []struct {
+		pl   id.EntityID
+		want bool
+	}{{alpha.ID, true}, {beta.ID, true}, {gamma.ID, false}} {
+		rep, err := report.RenderPlayerReport(w, c.pl, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(rep, sign) != c.want {
+			t.Fatalf("%s sees the sign: %v, want %v\n%s", c.pl, !c.want, c.want, rep)
+		}
+	}
+	_ = outsider
+	sc.RunTurn()
+	if n := len(w.ByKind(model.KindPost)); n != 0 {
+		t.Fatalf("%d signs left after a turn, want 0", n)
+	}
+}
+
+// TestOrderShortcuts runs GO, ENTER, EXIT, TAKE, STONE, MALLORN, OPIUM and
+// YEW beside the canonical orders they stand for and requires identical
+// stores (olympia/glob.c; move.c:v_enter, v_exit; produce.c:v_quarry,
+// v_mallorn, v_opium, v_yew) (Refs #68).
+func TestOrderShortcuts(t *testing.T) {
+	run := func(t *testing.T, lines [][]string) *world.World {
+		sc := NewScenario(t, 68, 2)
+		plain := sc.AddProvince(10000, model.SubPlain, "Plain")
+		forest := sc.AddProvince(10001, model.SubForest, "Forest")
+		sc.LinkProvinces(plain.ID, forest.ID, model.DirEast)
+		city := sc.AddSubloc(20000, model.SubCity, "Drassa", plain.ID)
+		pl := sc.AddPlayer(500, "Alpha", 3)
+		units := []id.EntityID{5000, 5001, 5002, 5003}
+		for i, u := range units {
+			sc.AddNoble(u, pl.ID, plain.ID, fmt.Sprintf("U%d", i))
+		}
+		sc.Give(plain.ID, sim.ItemGold, 30)
+		var b strings.Builder
+		fmt.Fprintf(&b, "begin %s\n", pl.ID)
+		for i, u := range units {
+			fmt.Fprintf(&b, "unit %s\n%s\n", u, strings.ReplaceAll(strings.Join(lines[i], "\n"), "CITY", city.ID.Code()))
+		}
+		b.WriteString("end\n")
+		sc.SubmitOrders(b.String())
+		sc.RunTurn()
+		return sc.World
+	}
+	short := run(t, [][]string{
+		{"go east", "go west"},
+		{"enter CITY", "exit", "enter", "exit"},
+		{"take 1 10", "take 1"},
+		{"stone 5", "mallorn", "opium 2", "yew 1 3"},
+	})
+	canon := run(t, [][]string{
+		{"move east", "move west"},
+		{"move CITY", "move out", "move in", "move out"},
+		{"get 1 10", "get 1"},
+		{"collect stone 5", "collect mallorn", "collect opium 2", "collect yew 1 3"},
+	})
+	// Each shortcut reached its handler: the taker picked up all 30 gold and
+	// each harvest asked for its own resource's skill.
+	if got := eventLines(short, 5003, "harvest_missing_skill"); !slices.Equal(got, []string{
+		"Requires Stone quarrying (1402).", "Requires Harvest mallorn wood (1630).",
+		"Requires Harvest opium (1605).", "Requires Harvest yew (1603).",
+	}) {
+		t.Fatalf("harvest events %q", got)
+	}
+	if short.HasItem(5002, sim.ItemGold) != 30 {
+		t.Fatalf("taker has %d gold, want 30", short.HasItem(5002, sim.ItemGold))
+	}
+	dirA, dirB := filepath.Join(t.TempDir(), "short"), filepath.Join(t.TempDir(), "canon")
+	if err := store.Save(dirA, short); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(dirB, canon); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(dirA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		a, _ := os.ReadFile(filepath.Join(dirA, e.Name()))
+		b, err := os.ReadFile(filepath.Join(dirB, e.Name()))
+		if err != nil || !bytes.Equal(a, b) {
+			t.Fatalf("%s differs between shortcut and canonical orders", e.Name())
+		}
+	}
+}

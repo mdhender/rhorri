@@ -6,6 +6,7 @@
 package orders
 
 import (
+	"strconv"
 	"strings"
 
 	"rhorri/internal/model"
@@ -125,6 +126,9 @@ func ParseLine(line string) (ParsedOrder, bool) {
 
 	verb := strings.ToLower(toks[0])
 	args := toks[1:]
+	if sc, ok := orderShortcuts[verb]; ok {
+		verb, args = sc(args)
+	}
 
 	// Bare direction shorthands (n, s, e, w, north, in, out, ...) expand to "move <dir>".
 	if dir, err := model.ParseDirection(verb); err == nil && dir != model.DirNone {
@@ -145,6 +149,55 @@ func ParseLine(line string) (ParsedOrder, bool) {
 		Args:        args,
 		Conditional: cond,
 	}, true
+}
+
+// orderShortcuts rewrites TAG's shortcut orders as the orders they stand
+// for (olympia/glob.c). GO is MOVE; ENTER is MOVE IN, or MOVE to its first
+// argument; EXIT is MOVE OUT (move.c:v_enter, v_exit); TAKE is GET; STONE,
+// MALLORN, OPIUM and YEW are COLLECT of that resource (produce.c:v_quarry,
+// v_mallorn, v_opium, v_yew). The retired TELL and the turn-13 XYZZY
+// easter egg stay unknown orders.
+var orderShortcuts = map[string]func(args []string) (string, []string){
+	"go": func(args []string) (string, []string) { return "move", args },
+	"enter": func(args []string) (string, []string) {
+		if len(args) == 0 {
+			return "move", []string{"in"}
+		}
+		return "move", args[:1]
+	},
+	"exit":    func([]string) (string, []string) { return "move", []string{"out"} },
+	"take":    func(args []string) (string, []string) { return "get", args },
+	"stone":   collectShortcut("stone"),
+	"mallorn": collectShortcut("mallorn"),
+	"opium":   collectShortcut("opium"),
+	"yew":     collectShortcut("yew"),
+}
+
+func collectShortcut(resource string) func([]string) (string, []string) {
+	return func(args []string) (string, []string) {
+		return "collect", append([]string{resource}, args...)
+	}
+}
+
+// TextBlockLines returns how many text lines follow a MESSAGE or POST order,
+// 0 meaning "until a line reading END", and whether the order takes a text
+// block at all (olympia/eat.c:do_eat_command, c2.c:parse_text_list).
+func TextBlockLines(po ParsedOrder) (int, bool) {
+	if po.Command != "message" && po.Command != "post" {
+		return 0, false
+	}
+	n := 0
+	if len(po.Args) > 0 {
+		n, _ = strconv.Atoi(po.Args[0])
+	}
+	return max(n, 0), true
+}
+
+// TextLine cleans one line of MESSAGE or POST text: control characters
+// become spaces and leading blanks go, but a '#' is text, not a comment
+// (olympia/eat.c:eat_line_2).
+func TextLine(raw string) string {
+	return strings.TrimLeft(SanitizeControl(raw), " \t")
 }
 
 // IsStopLine reports whether a raw order line is a STOP order.

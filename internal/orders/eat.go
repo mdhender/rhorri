@@ -15,6 +15,10 @@ import (
 	"rhorri/internal/world"
 )
 
+// MaxTextLine is the longest line of MESSAGE or POST text accepted
+// (olympia/oly.h:MAX_POST).
+const MaxTextLine = 60
+
 // EatResult summarizes an order submission processed by EatOrders.
 type EatResult struct {
 	PlayerID     id.EntityID
@@ -130,13 +134,45 @@ func EatOrders(w *world.World, r io.Reader) (*EatResult, error) {
 			}
 			if activeUnit == id.Zero {
 				res.Warnings = append(res.Warnings, fmt.Sprintf("line %d: order %q with no active unit", lineNum, strings.TrimSpace(raw)))
+			} else {
+				trimmed := strings.TrimSpace(StripComment(SanitizeControl(raw)))
+				if err := QueueOrder(w, activePlayer, activeUnit, trimmed); err != nil {
+					return nil, err
+				}
+				res.OrdersQueued++
+			}
+			// MESSAGE and POST text follows the order. It is read as text even
+			// when the unit is refused, so a line such as END or UNIT inside it
+			// is never taken as an order (olympia/eat.c:do_eat_command).
+			n, ok := TextBlockLines(po)
+			if !ok {
 				continue
 			}
-			trimmed := strings.TrimSpace(StripComment(SanitizeControl(raw)))
-			if err := QueueOrder(w, activePlayer, activeUnit, trimmed); err != nil {
-				return nil, err
+			start, done, tooLong := lineNum, false, false
+			for !done && scanner.Scan() {
+				lineNum++
+				text := TextLine(scanner.Text())
+				if len(text) > MaxTextLine {
+					tooLong = true
+				}
+				if activeUnit != id.Zero {
+					if err := QueueOrder(w, activePlayer, activeUnit, text); err != nil {
+						return nil, err
+					}
+				}
+				if n == 0 {
+					done = strings.EqualFold(strings.TrimSpace(text), "end")
+				} else {
+					n--
+					done = n == 0
+				}
 			}
-			res.OrdersQueued++
+			if !done {
+				res.Warnings = append(res.Warnings, fmt.Sprintf("line %d: end of input reached before end of %s text", start, po.Command))
+			}
+			if tooLong {
+				res.Warnings = append(res.Warnings, fmt.Sprintf("line %d: %s text has a line longer than %d characters and will be rejected", start, po.Command, MaxTextLine))
+			}
 		}
 	}
 

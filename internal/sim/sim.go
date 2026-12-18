@@ -215,6 +215,7 @@ func (e *Engine) RunTurn() error {
 	w.System.Clock.Day = 0
 	w.System.PostHasRun = false
 	e.flags = nil
+	removeOldPosts(w)
 
 	e.preMonth()
 	e.processInterruptedUnits()
