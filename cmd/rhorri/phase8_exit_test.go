@@ -24,8 +24,9 @@ import (
 // built with CLI defaults, two factions use submitted orders to form a
 // second noble each, coordinate units with WAIT STACK and a cross-faction
 // WAIT FLAG, and walk from their own capitals to a neighbouring province,
-// where one of them discovers a hidden site with EXPLORE. The CLI saves and reloads the store
-// between every turn, including in the middle of the walk and the search;
+// where one of them discovers a hidden site with EXPLORE. The walk and the
+// discovery finish in turn 1; the CLI saves and reloads the store between
+// every turn, in the middle of the eight-order search that follows;
 // the result must match an uninterrupted in-memory run byte for byte, and
 // only the explorer's faction may know the site (Refs #85).
 func TestPhase8ExitCheck(t *testing.T) {

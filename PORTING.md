@@ -117,13 +117,13 @@ Port in focused vertical slices registered via `internal/game.NewEngine` (keepin
 
 **Exit check:** create a world with CLI defaults and use submitted orders to form a second noble, coordinate units and discover a site. Reload mid-scenario and compare both factions' knowledge and balances.
 
-**Status: complete (0.11.0-alpha).**
+**Status: complete (0.11.2-alpha).**
 
 - #62–68 and #85 are closed.
 - The exit check passes (`cmd/rhorri/phase8_exit_test.go`). On a default world, two factions start in their own capitals and each form a noble. Both lords leave on a flag from one new noble, and one faction finds a hidden site. Reloads between all four turns give the same store as an uninterrupted run, and only the finder's faction knows the site.
 - Capitals: each nation, in ID order, takes the largest overworld city in a region that holds no capital yet (ruling on #85). A default world has four continents, so every nation gets one.
-- MESSAGE and POST take counted or END-terminated text blocks. GO, ENTER, EXIT, TAKE, STONE, MALLORN, OPIUM and YEW parse as MOVE, GET and COLLECT. TELL and XYZZY stay unknown.
-- Still open, outside the phase: [#86](https://github.com/mdhender/rhorri/issues/86), which decides whether players and locations may receive messages.
+- MESSAGE and POST take counted or END-terminated text blocks; a skipped conditional MESSAGE or POST takes its text with it. GO, ENTER, EXIT, TAKE, STONE, MALLORN, OPIUM and YEW parse as MOVE, GET and COLLECT. TELL and XYZZY stay unknown.
+- Still open, outside the phase: [#86](https://github.com/mdhender/rhorri/issues/86). The owner ruled that MESSAGE may reach any valid entity, as `doc/r.texi` says, but only nobles receive messages so far, and who reads a message sent to a location is not yet decided.
 
 ## Phase 9: Movement, permissions and turn scheduling
 
