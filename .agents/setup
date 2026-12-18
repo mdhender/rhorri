@@ -37,17 +37,70 @@ install_go() {
 
 persist_path() {
 	# Amp keeps PATH directories that profile scripts add to later shells.
-	local line='export PATH="$HOME/.local/go/bin:$HOME/go/bin:$PATH"'
+	local line='export PATH="$HOME/.local/go/bin:$HOME/go/bin:$HOME/.local/bin:$PATH"'
 	grep -Fqx "$line" "$HOME/.bash_profile" 2>/dev/null || printf '\n%s\n' "$line" >>"$HOME/.bash_profile"
 }
 
 step "Installing Go $go_version"
 timed install_go
 persist_path
-export PATH="$go_bin:$HOME/go/bin:$PATH"
+export PATH="$go_bin:$HOME/go/bin:$HOME/.local/bin:$PATH"
 
 step "Downloading Go modules"
 timed go mod download
 
 step "Building packages and tests"
 timed go vet ./...
+
+# Legacy C engines, so threads can run them and compare behavior with the port.
+# The base image has gcc, make and libc headers; the engines also need
+# CMake >= 4.1 (Debian ships 3.31) and Ninja, which come from PyPI via uv.
+legacy_root="$HOME/legacy"
+
+install_cmake() {
+	uv tool install -q 'cmake>=4.1,<5'
+	uv tool install -q ninja
+	cmake --version | head -1
+}
+
+checkout() {
+	local repo="$1" dir="$legacy_root/$1"
+	if [ -d "$dir/.git" ]; then
+		git -C "$dir" fetch -q --depth 1 origin
+		git -C "$dir" reset -q --hard FETCH_HEAD
+	else
+		git clone -q --depth 1 "https://github.com/playbymail/$repo.git" "$dir"
+	fi
+	git -C "$dir" log -1 --format='    %h %s'
+}
+
+build_g3() {
+	cd "$legacy_root/olympia-g3"
+	cmake --preset debug >/dev/null
+	cmake --build --preset debug >/dev/null
+}
+
+build_tag() {
+	# olympia-tag builds only on macOS as published. On glibc it needs
+	# _DEFAULT_SOURCE (strcasecmp, index), OPEN_MAX, libm, and two GCC format
+	# warnings turned off that its -Werror=format would otherwise promote.
+	cd "$legacy_root/olympia-tag"
+	cmake --preset debug \
+		-DCMAKE_C_FLAGS='-D_DEFAULT_SOURCE -DOPEN_MAX=256 -Wno-format-zero-length -Wno-format-overflow' \
+		-DCMAKE_C_STANDARD_LIBRARIES=-lm >/dev/null
+	cmake --build --preset debug >/dev/null
+}
+
+step "Installing CMake and Ninja"
+timed install_cmake
+
+mkdir -p -- "$legacy_root"
+for repo in olympia-tag olympia-g3; do
+	step "Updating $legacy_root/$repo"
+	timed checkout "$repo"
+done
+
+step "Building olympia-g3"
+(timed build_g3)
+step "Building olympia-tag"
+(timed build_tag)

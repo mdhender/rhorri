@@ -29,6 +29,11 @@ Never edit them.
 | Data templates           | `tag/new/` in the tarball (`skill`, `item`, `nation`, `system`, `defines`) | Starting data for skills, items and nations. |
 | Known C bugs             | https://github.com/playbymail/olympia-tag/issues | Check here before you report a bug in the C as new. |
 
+In an Amp orb, `.agents/setup` puts shallow clones of `playbymail/olympia-tag` and `playbymail/olympia-g3` under `~/legacy/`, already built (`build/debug/`).
+Run a golden turn with `./run/olympia-<tag|g3>.sh`, then `./tests/olympia/golden_check.sh`.
+TAG needs Linux build flags (see `.agents/setup`), and on Linux one file of its golden turn, `save/2/205`, lists the same entries in a different order from the macOS manifest.
+The rules (`doc/r.texi`) are in the TAG clone; the original tarball is not.
+
 When you port a behavior, read the C first, then the rules for the same feature, then compare them (see below).
 
 ## Implementation vs. intent
