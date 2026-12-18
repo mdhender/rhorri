@@ -223,6 +223,7 @@ const (
 	UseKeySlavePotion          = 3
 	UseKeyProjCast             = 5
 	UseKeyQuickCast            = 6
+	UseKeyFaeryStone           = 8
 	UseKeyWeightlessnessPotion = 16
 	UseKeyFieryPotion          = 17
 )

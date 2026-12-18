@@ -678,6 +678,8 @@ func useItem(ctx *sim.Context, item id.EntityID) (int, bool) {
 			return 0, false
 		}
 		return useQuickCastPotion(ctx, item)
+	case UseKeyFaeryStone:
+		return useFaeryStone(ctx, item)
 	}
 	e.Emit(ctx.Who, model.EventSkill, "use_item_nothing", "Nothing happens.", nil)
 	return 0, false

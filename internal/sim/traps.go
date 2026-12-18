@@ -112,6 +112,9 @@ func (e *Engine) checkArrivalEffects(who, where id.EntityID, flying bool) {
 	for _, ef := range sprung {
 		w.DeleteEffect(where, ef.Type, ef.Subtype)
 	}
+	if _, ok := w.Get(leader); ok {
+		CheckFaeryEncounter(e, leader, where)
+	}
 }
 
 // reportUrchinSpies tells each priest of Ham whose urchin follows who what

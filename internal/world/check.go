@@ -175,6 +175,38 @@ func Check(w *World) []Diagnostic {
 						add(eid, "loc.dangling_exit", fmt.Sprintf("%s exit points to missing entity %s", pair.name, pair.dest))
 					} else if dest.Kind != model.KindLoc {
 						add(eid, "loc.exit_not_loc", fmt.Sprintf("%s exit points to %s of kind %s", pair.name, pair.dest, dest.Kind))
+					} else if e.Subkind == model.SubCloud || dest.Subkind == model.SubCloud {
+						// Cloudlands vertical links must be bidirectional (olympia/cloud.c).
+						if pair.name == "up" && (dest.Loc == nil || dest.Loc.Down != eid) {
+							add(eid, "loc.asymmetric_vertical", fmt.Sprintf("up exit to %s lacks matching down exit", pair.dest))
+						}
+						if pair.name == "down" && (dest.Loc == nil || dest.Loc.Up != eid) {
+							add(eid, "loc.asymmetric_vertical", fmt.Sprintf("down exit to %s lacks matching up exit", pair.dest))
+						}
+					}
+				}
+			}
+			if e.Subloc != nil {
+				for _, lt := range e.Subloc.LinkTo {
+					if lt == id.Zero {
+						continue
+					}
+					dest, ok := w.Get(lt)
+					if !ok {
+						add(eid, "loc.dangling_link_to", fmt.Sprintf("link_to points to missing entity %s", lt))
+					} else if dest.Subloc == nil || !slices.Contains(dest.Subloc.LinkFrom, eid) {
+						add(eid, "loc.asymmetric_link", fmt.Sprintf("link_to %s lacks matching link_from", lt))
+					}
+				}
+				for _, lf := range e.Subloc.LinkFrom {
+					if lf == id.Zero {
+						continue
+					}
+					src, ok := w.Get(lf)
+					if !ok {
+						add(eid, "loc.dangling_link_from", fmt.Sprintf("link_from points to missing entity %s", lf))
+					} else if src.Subloc == nil || !slices.Contains(src.Subloc.LinkTo, eid) {
+						add(eid, "loc.asymmetric_link", fmt.Sprintf("link_from %s lacks matching link_to", lf))
 					}
 				}
 			}

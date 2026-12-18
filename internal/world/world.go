@@ -37,6 +37,7 @@ type SystemConfig struct {
 	HadesPit       id.EntityID    `json:"hades_pit,omitempty"`
 	HadesPlayer    id.EntityID    `json:"hades_player,omitempty"`
 	CloudRegion    id.EntityID    `json:"cloud_region,omitempty"`
+	CloudAnchor    id.EntityID    `json:"cloud_anchor,omitempty"`
 	PostHasRun     bool           `json:"post_has_run,omitempty"`
 	SeedHasRun     bool           `json:"seed_has_run,omitempty"`
 	// MonsterSublocInit is set once the wild sublocations have been seeded
@@ -48,6 +49,7 @@ type SystemConfig struct {
 	AllowUnbless      bool `json:"allow_unbless,omitempty"`
 	AllowListStorms   bool `json:"allow_list_storms,omitempty"`
 	AllowBindStorm    bool `json:"allow_bind_storm,omitempty"`
+	AllowFaeryStone   bool `json:"allow_faery_stone,omitempty"`
 	// AuraculumBound plays doc/r.texi "Forge auraculum": an auraculum may
 	// be destroyed only in the province where it was forged, and destroying
 	// it kills its maker. Off, an auraculum is destroyed like any artifact

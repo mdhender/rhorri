@@ -272,14 +272,15 @@ func TestSpecialStaff(t *testing.T) {
 	}
 }
 
-// The Elfstone waits for the Faery plane (#48); using it does nothing.
-func TestElfstoneDoesNothingYet(t *testing.T) {
+// Using an Elfstone (ArtProtFaery) spends a charge and attempts to summon a
+// closed Faery hill; when no closed hill exists, it fizzles and burns 1 charge.
+func TestElfstoneUseSpendsCharge(t *testing.T) {
 	sc, here, _, pl := artifactWorld(t, 77, 78)
 	elf := sc.AddNoble(5000, pl.ID, here.ID, "Elf friend")
 	addArtifact(t, sc, 7001, elf.ID, model.Artifact{Type: model.ArtProtFaery, Uses: 3})
 	run(sc, pl.ID, fmt.Sprintf("unit %s\nuse 7001\n", elf.ID))
-	if findEvent(sc, elf.ID, "use_item_nothing") == nil || sc.World.ArtifactOf(7001).Uses != 3 {
-		t.Fatal("elfstone did something")
+	if findEvent(sc, elf.ID, "faery_stone_fizzles") == nil || sc.World.ArtifactOf(7001).Uses != 2 {
+		t.Fatalf("expected faery_stone_fizzles and uses=2, got uses=%d", sc.World.ArtifactOf(7001).Uses)
 	}
 }
 

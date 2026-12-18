@@ -87,11 +87,79 @@ func useArtifact(ctx *sim.Context, item id.EntityID, a *model.Artifact) (int, bo
 		return useArtOrb(ctx, item, a)
 	case model.ArtCrown:
 		return useArtCrown(ctx, item, a)
+	case model.ArtProtFaery:
+		return useFaeryArtifact(ctx, item, a)
 	}
-	// SIMPLIFIED: the Elfstone (ArtProtFaery, v_use_faery_artifact) opens a
-	// way to Faery and arrives with the Faery plane in #48.
 	ctx.Engine.Emit(ctx.Who, model.EventSkill, "use_item_nothing", "Nothing happens.", nil)
 	return 0, false
+}
+
+// useFaeryArtifact uses an Elfstone (ArtProtFaery) to reopen a closed Faery
+// hill from inside or summon a closed Faery hill to an overworld wilderness
+// province (olympia/faery.c:v_use_faery_artifact).
+func useFaeryArtifact(ctx *sim.Context, item id.EntityID, a *model.Artifact) (int, bool) {
+	e, w, who := ctx.Engine, ctx.World, ctx.Who
+	if a.Uses < 1 {
+		e.Emit(who, model.EventSkill, "faery_stone_vanished",
+			fmt.Sprintf("%s gives off a blinding glow and suddenly vanishes!", entityName(w, item)),
+			map[string]any{"item": item.Code()})
+		w.DestroyUniqueItem(who, item)
+		return 0, false
+	}
+	a.Uses--
+
+	here := w.Subloc(who)
+	if he, ok := w.Get(here); ok && he.Subkind == model.SubFaeryHill {
+		if !sim.IsFaeryHillOpen(w, here) {
+			e.Emit(who, model.EventSkill, "faery_hill_reopened",
+				fmt.Sprintf("%s glows brightly and the way to Faery is opened.", entityName(w, item)),
+				map[string]any{"item": item.Code(), "hill": here.Code()})
+			sim.OpenFaeryHill(e, here)
+		} else {
+			e.Emit(who, model.EventSkill, "faery_stone_glow",
+				fmt.Sprintf("%s glows briefly, but nothing happens.", entityName(w, item)),
+				map[string]any{"item": item.Code()})
+		}
+		return 0, true
+	}
+	sim.LinkOpener(e, who, here)
+	return 0, true
+}
+
+// useFaeryStone implements the legacy #if 0 UseKeyFaeryStone item handler
+// behind World.System.AllowFaeryStone (olympia/faery.c:v_use_faery_stone).
+func useFaeryStone(ctx *sim.Context, item id.EntityID) (int, bool) {
+	e, w, who := ctx.Engine, ctx.World, ctx.Who
+	if !w.System.AllowFaeryStone {
+		e.Emit(who, model.EventSkill, "use_item_nothing", "Nothing happens.", nil)
+		return 0, false
+	}
+	ie, ok := w.Get(item)
+	if !ok || ie.Item == nil || ie.Item.Magic == nil || ie.Item.Magic.OrbUseCount < 1 {
+		e.Emit(who, model.EventSkill, "faery_stone_vanished",
+			"The stone gives off a blinding glow and suddenly vanishes!",
+			map[string]any{"item": item.Code()})
+		w.DestroyUniqueItem(who, item)
+		return 0, false
+	}
+	ie.Item.Magic.OrbUseCount--
+
+	here := w.Subloc(who)
+	if he, ok := w.Get(here); ok && he.Subkind == model.SubFaeryHill {
+		if !sim.IsFaeryHillOpen(w, here) {
+			e.Emit(who, model.EventSkill, "faery_hill_reopened",
+				"The stone glows brightly and the way to Faery is opened.",
+				map[string]any{"item": item.Code(), "hill": here.Code()})
+			sim.OpenFaeryHill(e, here)
+		} else {
+			e.Emit(who, model.EventSkill, "faery_stone_glow",
+				"The stone glows briefly, but nothing happens.",
+				map[string]any{"item": item.Code()})
+		}
+		return 0, true
+	}
+	sim.LinkOpener(e, who, here)
+	return 0, true
 }
 
 // useArtDestroy destroys every beast of the artifact's kind in the

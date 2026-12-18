@@ -458,6 +458,25 @@ func CreateCloudlands(w *world.World) error {
 		if err := w.SetExit(olympus, model.DirUp, grid[2][1]); err != nil {
 			return err
 		}
+		// Anchor Cloudlands grid[0][0] above (row(olympus)-2, col(olympus)-1)
+		// so float_cloudlands drifts from the initial Mt. Olympus position.
+		mw, mh := w.System.MapWidth, w.System.MapHeight
+		if mw <= 0 {
+			mw = 100
+		}
+		if mh <= 0 {
+			mh = 100
+		}
+		ar := ((world.RegionRow(olympus)-2)%mh + mh) % mh
+		ac := ((world.RegionCol(olympus)-1)%mw + mw) % mw
+		if anchor, err := world.RCToProvince(ar, ac); err == nil {
+			if _, ok := w.Get(anchor); ok {
+				w.System.CloudAnchor = anchor
+			}
+		}
+		if w.System.CloudAnchor == id.Zero {
+			w.System.CloudAnchor = olympus
+		}
 	}
 
 	return nil
