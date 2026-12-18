@@ -95,15 +95,19 @@ Port in self-contained vertical slices behind the skill dispatch framework (use.
 
 ## Phase 7 — NPCs & World Life
 
-1. Monster/NPC AI (npc.c, savage.c, adv.c), registered via `internal/game.NewEngine`: wandering beasts, savages, city guards, undead/demon lords, Faery/Hades denizens, wiring initial AI order queueing (`do_npc_orders`) into `mapgen.SeedOrcs`, deep-mine Balrog spawns (`depth > 15` in `CheckMineCalamity`), peasant mob spawns during `pillage` (`combat.c:4482`), and city monster bounties (`update_bounties`).
-2. Phase review: based on what has been coded so far, check whether any updates are needed for Phase 8.
+Port in focused vertical slices registered via `internal/game.NewEngine` (keeping `internal/npc` out of `sim.New` and gating world-wide hooks when the relevant NPC player or population is absent so synthetic unit tests keep deterministic RNG streams):
+
+1. Engine prep & NPC order framework (`npc.c`, `internal/npc`, `internal/sim`, `internal/game`): add a `sim.Engine.QueueNPCOrders` callback (`do_npc_orders`) to avoid downward imports, implement the core NPC order scheduler and turn hooks, and wire initial AI order queueing into `mapgen.SeedOrcs` (`internal/mapgen/seed.go`), `world.CreateMonsterStack` (`internal/world/lair.go`), and `sim.createElvenHunt` (`internal/sim/planes.go`, connecting `PROG_elf` patrolling with `CheckFaeryEncounter`).
+2. Savages, city guards, and city monster bounties (`savage.c`, `npc.c`, `update_bounties`): savage raids/attacks, city guard patrols, and city monster bounty generation and payouts.
+3. Wandering beasts, undead/demon lords, Hades/Faery denizens, deep-mine Balrogs, and pillage mobs (`npc.c`, `adv.c`): wandering monster AI, undead/demon lord orders, Hades/Faery NPCs, deep-mine Balrog spawns (`depth > 15` in `CheckMineCalamity`), peasant mob spawns during `pillage` (`combat.c:4482`), and any clear `#if 0` NPC hooks (such as `auto_faery`) behind `World.System.Allow*` GM options.
+4. Phase 7 verification & Phase 8 review: multi-turn NPC determinism and save/reload byte-identity tests with `world.Check(w)` clean after every turn, plus a review of Phase 8.
 
 ## Phase 8 — Full Reporting, Administration & Polish
 
-1. Complete turn reports (report.c, display.c, summary.c): resolve inventory/skill names via `World.ItemName`/`World.SkillName`, add Market Report, Pending Trades, Garrison Report (`garr.c:garrison_summary`), and Ship Report sections, plus ASCII maps (map.c) and lore sheets (lore.c).
+1. Complete turn reports (report.c, display.c, summary.c): resolve inventory/skill names via `World.ItemName`/`World.SkillName`, add Market Report, Pending Trades, Garrison Report (`garr.c:garrison_summary`), Ship Report, and Storm Report (`storm.c:storm_report` for Priests of Eres) sections, conceal character sightings in foggy/misty provinces (`doc/r.texi` "Summon fog"), add full `show_loc` vision reports (`internal/skills/religion.go`), plus ASCII maps (map.c) and lore sheets (lore.c).
 2. Olympia Times (times.c).
-3. Full player onboarding (add.c, expanding the minimal `add-player` added in Phase 4) and GM utilities (gm.c).
-4. Deferred work review: audit all `// SIMPLIFIED:` markers and issue #1 to check whether any deferred work remains to be completed.
+3. Full player onboarding (add.c, expanding the minimal `add-player` added in Phase 4) and GM utilities (gm.c, including the GM immediate `ARTIFACT` command `v_make_artifact`).
+4. Deferred work review: audit all remaining `// SIMPLIFIED:` markers, issue #1, and open follow-up issues (e.g. #49, #52) to check whether any deferred work remains to be completed.
 
 # Verification Strategy (Without Byte-for-Byte C Matching)
 
