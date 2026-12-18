@@ -107,7 +107,7 @@ end
 	if got := eventLines(w, sender.ID, "message", "message_error"); !slices.Equal(got, []string{
 		"Message delivered.",
 		"Message delivered.",
-		"May not send a message to " + city.ID.Bracketed() + ".",
+		"Message delivered.",
 		"Line length of message text exceeds 60 characters. Message rejected.",
 	}) {
 		t.Fatalf("Sender events = %q", got)
@@ -141,7 +141,7 @@ end
 		t.Fatalf("Reader received %q", got)
 	}
 	for _, ev := range w.Events {
-		if ev.Code == "message_received" || ev.Code == "message_text" {
+		if (ev.Code == "message_received" || ev.Code == "message_text") && ev.Actor == reader.ID {
 			if !slices.Equal(ev.Audience, []id.EntityID{beta.ID}) {
 				t.Fatalf("%s seen by %v, want Beta only", ev.Code, ev.Audience)
 			}
@@ -170,6 +170,94 @@ end
 	sc.RunTurn()
 	if n := len(w.ByKind(model.KindPost)); n != 0 {
 		t.Fatalf("%d signs left after a turn, want 0", n)
+	}
+}
+
+// TestMessageTargets sends MESSAGE to a player, to locations and to entities
+// nobody reads. doc/r.texi "message": "The target may be any valid entity,
+// such as a noble, a player, or a location (including provinces, cities,
+// ships, buildings, or other sublocations)"; olympia/c2.c:v_message accepts
+// only characters. Per the owner's rulings on #86, a player's faction reads
+// a message to it, and a message to a location reaches only the factions
+// whose report shows that location.
+func TestMessageTargets(t *testing.T) {
+	sc := NewScenario(t, 86, 1)
+	w := sc.World
+	plain := sc.AddProvince(10000, model.SubPlain, "Plain")
+	city := sc.AddSubloc(20000, model.SubCity, "Drassa", plain.ID)
+	alpha := sc.AddPlayer(500, "Alpha", 3)
+	beta := sc.AddPlayer(501, "Beta", 3)
+	gamma := sc.AddPlayer(502, "Gamma", 3)
+	delta := sc.AddPlayer(503, "Delta", 3)
+	sender := sc.AddNoble(5000, alpha.ID, city.ID, "Sender")
+	sc.AddNoble(5100, beta.ID, city.ID, "Reader")
+	sc.AddNoble(5200, gamma.ID, plain.ID, "Outsider")
+	if err := w.Add(&model.Entity{ID: sim.ItemGold, Kind: model.KindItem, Name: "gold"}); err != nil {
+		t.Fatal(err)
+	}
+	sc.SubmitOrders(fmt.Sprintf(`begin %s
+unit %s
+message 1 %s
+  to delta
+message 1 %s
+  to the city
+message 1 %s
+  to the plain
+message 1 %s
+  to the gold
+message 1 zz99
+  to nobody
+end
+`, alpha.ID, sender.ID, delta.ID, city.ID, plain.ID, sim.ItemGold))
+	sc.RunTurn()
+
+	if got := eventLines(w, sender.ID, "message", "message_error"); !slices.Equal(got, []string{
+		"Message delivered.",
+		"Message delivered.",
+		"Message delivered.",
+		"May not send a message to " + sim.ItemGold.Bracketed() + ".",
+		"zz99 is not a valid entity.",
+	}) {
+		t.Fatalf("Sender events = %q", got)
+	}
+	for _, c := range []struct {
+		target id.EntityID
+		head   string
+		aud    []id.EntityID
+	}{
+		{delta.ID, "Received a message from Sender " + sender.ID.Bracketed() + ":", []id.EntityID{delta.ID}},
+		{city.ID, "Received a message at Drassa " + city.ID.Bracketed() + " from Sender " + sender.ID.Bracketed() + ":", []id.EntityID{alpha.ID, beta.ID}},
+		{plain.ID, "Received a message at Plain " + plain.ID.Bracketed() + " from Sender " + sender.ID.Bracketed() + ":", []id.EntityID{gamma.ID}},
+	} {
+		var got []model.Event
+		for _, ev := range w.Events {
+			if ev.Actor == c.target && (ev.Code == "message_received" || ev.Code == "message_text") {
+				got = append(got, ev)
+			}
+		}
+		if len(got) != 2 || got[0].Message != c.head || !slices.Equal(got[0].Audience, c.aud) || !slices.Equal(got[1].Audience, c.aud) {
+			t.Fatalf("message to %s: %+v; want %q seen by %v", c.target, got, c.head, c.aud)
+		}
+	}
+	// Each faction's report shows exactly the messages it may read.
+	for _, c := range []struct {
+		pl   id.EntityID
+		want []string
+	}{
+		{alpha.ID, []string{"to the city"}},
+		{beta.ID, []string{"to the city"}},
+		{gamma.ID, []string{"to the plain"}},
+		{delta.ID, []string{"to delta"}},
+	} {
+		rep, err := report.RenderPlayerReport(w, c.pl, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, text := range []string{"to delta", "to the city", "to the plain", "to the gold", "to nobody"} {
+			if strings.Contains(rep, `"`+text+`"`) != slices.Contains(c.want, text) {
+				t.Fatalf("%s report shows %q: %v, want %v\n%s", c.pl, text, !slices.Contains(c.want, text), slices.Contains(c.want, text), rep)
+			}
+		}
 	}
 }
 

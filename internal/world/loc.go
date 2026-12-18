@@ -496,3 +496,36 @@ func removeID(list []id.EntityID, target id.EntityID) []id.EntityID {
 	}
 	return list
 }
+
+// ReportLocations lists, in ID order, the locations pl's turn report
+// describes: the one each of its nobles is directly in.
+func (w *World) ReportLocations(pl id.EntityID) []id.EntityID {
+	pe, ok := w.Get(pl)
+	if !ok || pe.Player == nil {
+		return nil
+	}
+	var locs []id.EntityID
+	for _, uid := range pe.Player.Units {
+		if u, ok := w.Get(uid); !ok || u.Char == nil {
+			continue
+		}
+		if loc := w.Subloc(uid); loc != id.Zero && !slices.Contains(locs, loc) {
+			locs = append(locs, loc)
+		}
+	}
+	id.Sort(locs)
+	return locs
+}
+
+// LocationReaders lists, in ID order, the players whose turn report
+// describes loc (ReportLocations).
+func (w *World) LocationReaders(loc id.EntityID) []id.EntityID {
+	var out []id.EntityID
+	for _, pl := range w.ByKind(model.KindPlayer) {
+		if slices.Contains(w.ReportLocations(pl.ID), loc) {
+			out = append(out, pl.ID)
+		}
+	}
+	id.Sort(out)
+	return out
+}

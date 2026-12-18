@@ -95,9 +95,6 @@ func RenderPlayerReport(w *world.World, playerID id.EntityID, turn int) (string,
 	units := slices.Clone(pe.Player.Units)
 	id.Sort(units)
 
-	seenLocs := make(map[id.EntityID]bool)
-	var locOrder []id.EntityID
-
 	for _, uid := range units {
 		u, ok := w.Get(uid)
 		if !ok || u.Char == nil {
@@ -116,10 +113,6 @@ func RenderPlayerReport(w *world.World, playerID id.EntityID, turn int) (string,
 		if locID != id.Zero {
 			if le, ok := w.Get(locID); ok {
 				fmt.Fprintf(&b, "  Location: %s %s (%s)\n", le.Name, le.ID.Bracketed(), le.Subkind)
-			}
-			if !seenLocs[locID] {
-				seenLocs[locID] = true
-				locOrder = append(locOrder, locID)
 			}
 		}
 		fmt.Fprintf(&b, "  Health: %d  Loyalty: %s-%d\n", u.Char.Health, u.Char.LoyaltyKind, u.Char.LoyaltyRate)
@@ -165,7 +158,8 @@ func RenderPlayerReport(w *world.World, playerID id.EntityID, turn int) (string,
 		}
 	}
 
-	id.Sort(locOrder)
+	// MESSAGE to a location reaches the same readers (world.LocationReaders).
+	locOrder := w.ReportLocations(playerID)
 	if len(locOrder) > 0 {
 		b.WriteString("\nLocations:\n")
 		for _, locID := range locOrder {

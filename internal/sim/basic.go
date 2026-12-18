@@ -487,7 +487,7 @@ func textBlock(ctx *Context, what string) ([]string, bool) {
 }
 
 // cmdMessage implements MESSAGE <lines> <target> followed by the text: the
-// target noble's faction receives it (olympia/c2.c:v_message).
+// target's readers receive it (olympia/c2.c:v_message).
 func cmdMessage(ctx *Context) (int, bool) {
 	lines, ok := textBlock(ctx, "message")
 	if !ok {
@@ -506,17 +506,42 @@ func cmdMessage(ctx *Context) (int, bool) {
 		ctx.Engine.emit(ctx.Who, model.EventOrder, "message_error", fmt.Sprintf("%s is not a valid entity.", arg), nil)
 		return 0, false
 	}
-	// SIMPLIFIED: doc/r.texi "message" lets the target be a noble, a player
-	// or a location; olympia/c2.c:v_message accepts only characters. Only
-	// nobles receive messages until #86 is decided.
-	if te.Kind != model.KindChar {
+	// INTENT: olympia/c2.c:v_message refuses every target but a character;
+	// doc/r.texi "message" says "The target may be any valid entity, such
+	// as a noble, a player, or a location (including provinces, cities,
+	// ships, buildings, or other sublocations)", and the owner ruled for the
+	// rules on #86. A player's faction reads a message to it; a message to a
+	// location reaches the factions whose report shows that location. Other
+	// entities, such as items and skills, have no reader and are refused.
+	me, _ := ctx.World.Get(ctx.Who)
+	head := fmt.Sprintf("Received a message from %s %s:", me.Name, ctx.Who.Bracketed())
+	var aud []id.EntityID
+	switch {
+	case te.Kind == model.KindChar:
+		if pl := ctx.World.Player(targ); pl != id.Zero {
+			aud = []id.EntityID{pl}
+		}
+	case te.Kind == model.KindPlayer:
+		aud = []id.EntityID{targ}
+	case te.Kind == model.KindLoc || te.Kind == model.KindShip:
+		head = fmt.Sprintf("Received a message at %s %s from %s %s:", te.Name, targ.Bracketed(), me.Name, ctx.Who.Bracketed())
+		aud = ctx.World.LocationReaders(targ)
+	default:
 		ctx.Engine.emit(ctx.Who, model.EventOrder, "message_error", fmt.Sprintf("May not send a message to %s.", targ.Bracketed()), nil)
 		return 0, false
 	}
-	me, _ := ctx.World.Get(ctx.Who)
-	ctx.Engine.emit(targ, model.EventGeneral, "message_received",
-		fmt.Sprintf("Received a message from %s %s:", me.Name, ctx.Who.Bracketed()),
-		map[string]any{"from": ctx.Who.Code(), "text": lines})
+	deliver := func(code, msg string, data map[string]any) {
+		ctx.World.Emit(model.Event{
+			Category: model.EventGeneral,
+			Code:     code,
+			Actor:    targ,
+			Location: ctx.World.Subloc(targ),
+			Audience: aud,
+			Message:  msg,
+			Data:     data,
+		})
+	}
+	deliver("message_received", head, map[string]any{"from": ctx.Who.Code(), "text": lines})
 	for i, l := range lines {
 		if i == 0 {
 			l = `"` + l
@@ -524,7 +549,7 @@ func cmdMessage(ctx *Context) (int, bool) {
 		if i == len(lines)-1 {
 			l += `"`
 		}
-		ctx.Engine.emit(targ, model.EventGeneral, "message_text", "   "+l, nil)
+		deliver("message_text", "   "+l, nil)
 	}
 	ctx.Engine.emit(ctx.Who, model.EventGeneral, "message", "Message delivered.",
 		map[string]any{"to": targ.Code()})
