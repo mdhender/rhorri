@@ -19,6 +19,12 @@ func usableSkill(sk id.EntityID) bool {
 	return ok
 }
 
+// GenerateOneTreasure gives monster one random treasure
+// (olympia/quest.c:generate_one_treasure).
+func GenerateOneTreasure(e *sim.Engine, monster id.EntityID) error {
+	return e.World.GenerateOneTreasure(monster, usableSkill)
+}
+
 // CreateRandomArtifact makes a random artifact for holder
 // (olympia/artifacts.c:create_random_artifact).
 //

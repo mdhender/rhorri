@@ -29,6 +29,7 @@ func seedLairs(e *sim.Engine) {
 	}
 	made, err := w.SeedMonsterSublocs(usableSkill)
 	w.System.MonsterSublocInit = true
+	queueLairOrders(e, made)
 	reportLairs(e, "lairs_seeded", made, err)
 }
 
@@ -40,7 +41,23 @@ func reseedLairs(e *sim.Engine) {
 		return
 	}
 	made, err := w.ReseedMonsterSublocs(usableSkill)
+	queueLairOrders(e, made)
 	reportLairs(e, "lairs_reseeded", made, err)
+}
+
+// queueLairOrders starts each new lair monster on its NPC program.
+//
+// INTENT: olympia/npc.c:create_monster_stack queues the stack's orders from
+// its beast's own program before olympia/quest.c:new_monster switches it to
+// PROG_subloc_monster, so a new lair monster's first orders could lead it
+// out of its lair. The orders are queued once it guards the lair.
+func queueLairOrders(e *sim.Engine, made []id.EntityID) {
+	if e.QueueNPCOrders == nil {
+		return
+	}
+	for _, m := range made {
+		e.QueueNPCOrders(m)
+	}
 }
 
 // reportLairs tells the GM how many lair monsters were made, as

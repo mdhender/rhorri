@@ -40,9 +40,9 @@ func (w *World) skillEntity(sk id.EntityID) *model.Entity {
 	return nil
 }
 
-// skillSchool returns the category skill at the root of sk's required-skill
+// SkillSchool returns the category skill at the root of sk's required-skill
 // chain (olympia/use.c:skill_school).
-func (w *World) skillSchool(sk id.EntityID) id.EntityID {
+func (w *World) SkillSchool(sk id.EntityID) id.EntityID {
 	for range 64 {
 		def := w.SkillDef(sk)
 		if def == nil {
@@ -70,7 +70,7 @@ func (w *World) PriestOf(who id.EntityID) id.EntityID {
 			continue
 		}
 		if se := w.skillEntity(s.Skill); se != nil && se.Subkind == model.SubReligion {
-			return w.skillSchool(s.Skill)
+			return w.SkillSchool(s.Skill)
 		}
 	}
 	for _, it := range e.Items {
@@ -80,7 +80,7 @@ func (w *World) PriestOf(who id.EntityID) id.EntityID {
 		}
 		sk := id.EntityID(def.Artifact.Param1)
 		if se := w.skillEntity(sk); se != nil && se.Subkind == model.SubReligion {
-			return w.skillSchool(sk)
+			return w.SkillSchool(sk)
 		}
 	}
 	return id.Zero

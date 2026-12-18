@@ -641,8 +641,11 @@ func SeedWeatherCookies(w *world.World) error {
 // SeedOrcs places initial NPC orc stacks in ~15% of mountain provinces
 // (olympia/seed.c:seed_orcs).
 //
-// SIMPLIFIED: olympia/seed.c:seed_orcs calls do_npc_orders() to queue initial
-// turn AI orders; turn-time NPC AI order generation is deferred to Phase 7.
+// olympia/seed.c:seed_orcs also queues each stack's first orders
+// (do_npc_orders). Seeding runs before any engine exists, and the first
+// turn's queue_npc_orders (internal/npc) flushes and requeues the orders of
+// every idle independent unit before any order runs, so the orcs get the
+// same start without it.
 func SeedOrcs(w *world.World) error {
 	r := w.System.RNG
 	for _, p := range collectProvinces(w) {

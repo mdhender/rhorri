@@ -127,6 +127,33 @@ func canSneak(w *world.World, who, dest id.EntityID) bool {
 	return w.CharReallyHidden(who) && w.Province(dest) == dest
 }
 
+// PeacefulEnter reports whether who can move from from into where without a
+// fight: a hostile ruler or a closed border that does not admit who keeps
+// him out unless he can sneak in (olympia/move.c:peaceful_enter).
+func PeacefulEnter(w *world.World, who, from, where id.EntityID) bool {
+	ruler := w.ControlsLoc(where)
+	if ruler != id.Zero && w.IsHostile(ruler, who) && !canSneak(w, who, where) {
+		return false
+	}
+	pl := w.PlayerControlsLoc(where)
+	if pl == id.Zero || ruler == id.Zero {
+		return true
+	}
+	de, ok := w.Get(where)
+	if !ok {
+		return false
+	}
+	closed := (de.Loc != nil && de.Loc.Control != nil && de.Loc.Control.Closed) ||
+		(de.Subloc != nil && de.Subloc.Control != nil && de.Subloc.Control.Closed)
+	if !closed || w.SomewhereInside(where, from) {
+		return true
+	}
+	if fe, ok := w.Get(from); ok && (fe.Subkind == model.SubMine || fe.Subkind == model.SubMineNotDone) {
+		return true
+	}
+	return w.WillAdmit(pl, who, ruler) || canSneak(w, who, where)
+}
+
 func checkEntryAdmission(w *world.World, who, dest id.EntityID) (bool, string) {
 	de, ok := w.Get(dest)
 	if !ok {

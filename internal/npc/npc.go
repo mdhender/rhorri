@@ -1,0 +1,182 @@
+// Copyright (c) 2026 Michael D Henderson.
+// SPDX-License-Identifier: MIT
+
+// Package npc runs the AI of independent monsters and other NPC units: each
+// month and whenever a unit finishes its orders, it picks the unit's next
+// orders from its NPC program and queues them (olympia/npc.c).
+package npc
+
+import (
+	"fmt"
+	"slices"
+
+	"rhorri/internal/id"
+	"rhorri/internal/model"
+	"rhorri/internal/orders"
+	"rhorri/internal/sim"
+	"rhorri/internal/world"
+)
+
+// NPC programs stored in model.Character.NPCProg (PROG_* in olympia/oly.h).
+const (
+	ProgBandit        = 1
+	ProgSublocMonster = world.ProgSublocMonster
+	ProgNPCToken      = 3
+	ProgBalrog        = 4
+	ProgDumbMonster   = 5
+	ProgSmartMonster  = 6
+	ProgOrc           = 7
+	ProgElf           = 8
+	ProgDaemon        = 9
+)
+
+// defaultSplit is the stack size an NPC beast splits at when its item names
+// none (olympia/oly.h:item_split).
+const defaultSplit = 50
+
+// Register adds the NPC order engine to e: the THINK order, NPC breeding,
+// the monthly queueing of NPC orders, and e.QueueNPCOrders for code that
+// creates monsters.
+func Register(e *sim.Engine) {
+	e.QueueNPCOrders = func(who id.EntityID) {
+		doNPCOrders(e, who, false, false)
+	}
+	e.Register(sim.CommandSpec{Name: "think", Priority: 0, Start: cmdThink})
+	registerBreed(e)
+	e.OnPreMonth(queueNPCOrders)
+}
+
+// programs maps each ported NPC program to the function that picks its
+// orders (olympia/npc.c:do_npc_orders).
+//
+// SIMPLIFIED: program 0 (unsworn nobles, lost souls, demon lords, savages,
+// and peasant mobs), bandits, Balrogs, NPC tokens, dumb and smart monsters,
+// and daemons wait for later Phase 7 slices (see PORTING.md). Units running
+// them get no orders.
+var programs = map[int]func(e *sim.Engine, who id.EntityID){
+	ProgSublocMonster: autoSubloc,
+	ProgOrc:           autoOrc,
+	ProgElf:           autoElf,
+}
+
+// queueNPCOrders gives every idle unit of the independent and Faery players
+// fresh orders at the start of the month (olympia/npc.c:queue_npc_orders).
+// Worlds without those players, or without units, are left alone.
+//
+// INTENT: queue_npc_orders loops only over indep_player's units, so the
+// Faery Hunts (faery_player's PROG_elf units) never think and never patrol;
+// their units are included.
+//
+// SIMPLIFIED: init_savage_attacks and auto_hades wait for the savage and
+// Hades slices of Phase 7.
+func queueNPCOrders(e *sim.Engine) {
+	w := e.World
+	for _, pl := range []id.EntityID{w.System.IndepPlayer, w.System.FaeryPlayer} {
+		if pl == id.Zero {
+			continue
+		}
+		pe, ok := w.Get(pl)
+		if !ok || pe.Player == nil {
+			continue
+		}
+		for _, who := range slices.Clone(pe.Player.Units) {
+			doNPCOrders(e, who, true, false)
+		}
+	}
+}
+
+// doNPCOrders queues who's next orders from its NPC program, then a THINK
+// order that picks more once those are done (olympia/npc.c:do_npc_orders).
+// With flush, who's leftover orders are dropped first. Unless queueOrders is
+// set, a unit still running an order is left alone.
+func doNPCOrders(e *sim.Engine, who id.EntityID, flush, queueOrders bool) {
+	w := e.World
+	ent, ok := w.Get(who)
+	if !ok || ent.Kind != model.KindChar || ent.Char == nil {
+		return
+	}
+	if ent.Char.LoyaltyKind == model.LoySummon || w.IsPrisoner(who) {
+		return
+	}
+	if !queueOrders && ent.Command != nil && ent.Command.State != "" && ent.Command.State != sim.StateDone {
+		return
+	}
+	program, ok := programs[ent.Char.NPCProg]
+	if !ok {
+		return
+	}
+	pl := w.Player(who)
+	if _, ok := orders.TopOrder(w, pl, who); ok && flush {
+		orders.FlushUnitOrders(w, pl, who)
+	}
+	program(e, who)
+	if _, ok := w.Get(who); ok {
+		queue(e, who, "think")
+	}
+}
+
+// cmdThink implements THINK, the order an NPC queues after its others so it
+// picks new ones when they are done. A stack grown past twice its split size
+// first loses the excess (olympia/npc.c:v_think).
+func cmdThink(ctx *sim.Context) (int, bool) {
+	w, who := ctx.World, ctx.Who
+	if !w.IsRealNPC(who) {
+		return 0, false
+	}
+	if item := unitItem(w, who); item != id.Zero {
+		split := itemSplit(w, item)
+		if have := w.HasItem(who, item); have > split*2 {
+			ctx.Engine.Emit(id.Zero, model.EventSystem, "npc_overstuffed",
+				fmt.Sprintf("Overstuffed stack %s dropping %d.", who, have-split),
+				map[string]any{"unit": who.Code(), "qty": have - split})
+			w.SubItem(who, item, have-split)
+		}
+	}
+	doNPCOrders(ctx.Engine, who, false, true)
+	return 1, true
+}
+
+// queue appends an order line to who's order queue.
+func queue(e *sim.Engine, who id.EntityID, format string, args ...any) {
+	w := e.World
+	_ = orders.QueueOrder(w, w.Player(who), who, fmt.Sprintf(format, args...))
+}
+
+// say reports what an NPC is doing to its own player (wout(who, ...)).
+func say(e *sim.Engine, who id.EntityID, code, msg string) {
+	e.Emit(who, model.EventGeneral, code, msg, nil)
+}
+
+// rnd returns a random number in [lo, hi] from the world's generator.
+func rnd(w *world.World, lo, hi int) int {
+	n, err := w.System.RNG.Range(lo, hi)
+	if err != nil {
+		return lo
+	}
+	return n
+}
+
+// unitItem returns the beast a monster stack is made of (noble_item).
+func unitItem(w *world.World, who id.EntityID) id.EntityID {
+	if e, ok := w.Get(who); ok && e.Char != nil {
+		return e.Char.UnitItem
+	}
+	return id.Zero
+}
+
+// itemSplit returns the stack size at which NPC beasts of kind item split
+// (olympia/oly.h:item_split).
+func itemSplit(w *world.World, item id.EntityID) int {
+	if def := w.ItemDef(item); def != nil && def.NPCSplit > 0 {
+		return def.NPCSplit
+	}
+	return defaultSplit
+}
+
+// name returns an entity's display name.
+func name(w *world.World, eid id.EntityID) string {
+	if e, ok := w.Get(eid); ok && e.Name != "" {
+		return fmt.Sprintf("%s [%s]", e.Name, eid.Code())
+	}
+	return "[" + eid.Code() + "]"
+}

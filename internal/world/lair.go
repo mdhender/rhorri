@@ -85,7 +85,7 @@ func (w *World) GenerateTreasure(unit id.EntityID, divisor int, usable func(id.E
 	count := 0
 	for unitMM > 0 {
 		if w.rnd(1, oneTreasure) < unitMM {
-			if err := w.generateOneTreasure(unit, usable); err != nil {
+			if err := w.GenerateOneTreasure(unit, usable); err != nil {
 				return count, err
 			}
 			count++
@@ -135,13 +135,13 @@ func (w *World) unitItem(unit id.EntityID) id.EntityID {
 	return id.Zero
 }
 
-// generateOneTreasure gives a monster one treasure: 45% gold, 25% an
+// GenerateOneTreasure gives a monster one treasure: 45% gold, 25% an
 // artifact, 10% rare trade goods, 10% horses, 5% a prisoner, and 5% a book
 // (olympia/quest.c:generate_one_treasure).
 //
 // INTENT: the C tests rnd(1,100) with "<" against 45, 70, 80, 90, and 95,
 // giving 44% gold and 6% books; its comment gives the shares above.
-func (w *World) generateOneTreasure(monster id.EntityID, usable func(id.EntityID) bool) error {
+func (w *World) GenerateOneTreasure(monster id.EntityID, usable func(id.EntityID) bool) error {
 	choice := w.rnd(1, 100)
 	switch {
 	case choice <= 45:
@@ -177,10 +177,9 @@ func (w *World) generateOneTreasure(monster id.EntityID, usable func(id.EntityID
 }
 
 // CreateMonsterStack makes an independent stack of total beasts of kind
-// item at where (olympia/npc.c:create_monster_stack).
-//
-// SIMPLIFIED: create_monster_stack also queues the stack's first NPC
-// orders (do_npc_orders); NPC orders wait for Phase 7.
+// item at where (olympia/npc.c:create_monster_stack). The caller queues the
+// stack's first orders with sim.Engine.QueueNPCOrders once its NPC program
+// is final, since the world has no engine.
 func (w *World) CreateMonsterStack(item id.EntityID, total int, where id.EntityID) (*model.Entity, error) {
 	if total < 1 {
 		return nil, fmt.Errorf("world: create monster stack: total %d", total)
@@ -413,9 +412,9 @@ func (w *World) ControlledHumansHere(where id.EntityID) id.EntityID {
 	return id.Zero
 }
 
-// firstCharacter returns the first character directly in where
+// FirstCharacter returns the first character directly in where
 // (olympia/u.c:first_character).
-func (w *World) firstCharacter(where id.EntityID) id.EntityID {
+func (w *World) FirstCharacter(where id.EntityID) id.EntityID {
 	e, ok := w.Get(where)
 	if !ok {
 		return id.Zero
@@ -456,7 +455,7 @@ func (w *World) ReseedMonsterSublocs(usable func(id.EntityID) bool) ([]id.Entity
 			continue
 		}
 		sites++
-		if owner := w.firstCharacter(where.ID); owner != id.Zero && w.IsNPC(owner) {
+		if owner := w.FirstCharacter(where.ID); owner != id.Zero && w.IsNPC(owner) {
 			if e, _ := w.Get(owner); e.Char != nil && e.Char.NPCProg == ProgSublocMonster {
 				laired++
 			}
@@ -485,7 +484,7 @@ func (w *World) AddLairMonster(usable func(id.EntityID) bool) (*model.Entity, er
 		if !w.lairSite(where, true) {
 			continue
 		}
-		if owner := w.firstCharacter(where.ID); owner != id.Zero && w.IsRealNPC(owner) {
+		if owner := w.FirstCharacter(where.ID); owner != id.Zero && w.IsRealNPC(owner) {
 			continue
 		}
 		sum++

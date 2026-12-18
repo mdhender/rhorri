@@ -9,6 +9,7 @@ package game
 import (
 	"rhorri/internal/catalog"
 	"rhorri/internal/combat"
+	"rhorri/internal/npc"
 	"rhorri/internal/sim"
 	"rhorri/internal/skills"
 	"rhorri/internal/world"
@@ -27,6 +28,7 @@ func NewEngine(w *world.World, cat *catalog.Catalog, opts ...Option) (*sim.Engin
 	}
 	combat.Register(eng)
 	skills.Register(eng)
+	npc.Register(eng)
 	for _, opt := range opts {
 		if opt != nil {
 			opt(eng)

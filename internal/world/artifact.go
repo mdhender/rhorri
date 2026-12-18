@@ -250,7 +250,7 @@ func (w *World) randomUseSkill(usable func(id.EntityID) bool) id.EntityID {
 	}
 	choice, sum := id.Zero, 0
 	for _, sk := range cat.SkillIDs() {
-		if w.skillSchool(sk) != sk && usable(sk) {
+		if w.SkillSchool(sk) != sk && usable(sk) {
 			sum++
 			if w.rnd(1, sum) == 1 {
 				choice = sk
@@ -366,7 +366,7 @@ func (w *World) MakeTeachBook(holder id.EntityID, rare, category bool, sub model
 		return nil, fmt.Errorf("world: make_teach_book: no catalog")
 	}
 	schoolSub := func(sk id.EntityID) model.Subkind {
-		if e := w.skillEntity(w.skillSchool(sk)); e != nil {
+		if e := w.skillEntity(w.SkillSchool(sk)); e != nil {
 			return e.Subkind
 		}
 		return model.SubNone
@@ -382,14 +382,14 @@ func (w *World) MakeTeachBook(holder id.EntityID, rare, category bool, sub model
 	// too, as STUDY does (olympia/use.c:check_study).
 	forbidden := w.bookProscriptions(holder)
 	proscribed := func(sk id.EntityID) bool {
-		return slices.Contains(forbidden, sk) || slices.Contains(forbidden, w.skillSchool(sk))
+		return slices.Contains(forbidden, sk) || slices.Contains(forbidden, w.SkillSchool(sk))
 	}
 	skill, count := id.Zero, 0
 	for _, sk := range cat.SkillIDs() {
 		if sk == advSorcery || sk == basicReligion || proscribed(sk) {
 			continue
 		}
-		school := w.skillSchool(sk)
+		school := w.SkillSchool(sk)
 		if sk != school {
 			if def := w.SkillDef(school); def == nil || !slices.Contains(def.Offered, sk) {
 				continue
@@ -438,7 +438,7 @@ func (w *World) MakeTeachBook(holder id.EntityID, rare, category bool, sub model
 	schools := func(keep func(id.EntityID) bool) []id.EntityID {
 		var out []id.EntityID
 		for _, sk := range cat.SkillIDs() {
-			if w.skillSchool(sk) == sk && keep(sk) {
+			if w.SkillSchool(sk) == sk && keep(sk) {
 				out = append(out, sk)
 			}
 		}

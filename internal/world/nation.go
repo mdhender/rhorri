@@ -68,6 +68,23 @@ func (w *World) ProvinceAdmin(whereOrGarr id.EntityID) id.EntityID {
 	return w.BuildingOwner(ge.Misc.GarrCastle)
 }
 
+// ControlsLoc returns the character that rules where: the garrison of a
+// province, or of a city's province, otherwise the first character inside
+// (olympia/move.c:controls_loc).
+func (w *World) ControlsLoc(where id.EntityID) id.EntityID {
+	e, ok := w.Get(where)
+	if !ok || (e.Kind != model.KindLoc && e.Kind != model.KindShip) {
+		return id.Zero
+	}
+	if e.Kind == model.KindLoc && LocDepthOf(e.Kind, e.Subkind) == model.DepthProvince {
+		return w.GarrisonHere(where)
+	}
+	if e.Subkind == model.SubCity {
+		return w.GarrisonHere(w.Province(where))
+	}
+	return w.FirstCharacter(where)
+}
+
 // PlayerControlsLoc returns the player that controls where: the player of
 // the province's ruler for a province or city, otherwise the player of the
 // first character inside (olympia/move.c:player_controls_loc).
@@ -97,7 +114,7 @@ func (w *World) NPsInvested(who id.EntityID) int {
 				total += def.NPReq
 			}
 		}
-		if w.skillSchool(s.Skill) == s.Skill {
+		if w.SkillSchool(s.Skill) == s.Skill {
 			categories++
 		}
 	}

@@ -86,6 +86,10 @@ type Engine struct {
 	// TrapAttack makes up to attacks attacks on who's stack, each killing a
 	// man or wounding a noble with chance percent (olympia/combat.c:do_trap_attack).
 	TrapAttack func(who id.EntityID, attacks, chance int)
+	// QueueNPCOrders queues a new NPC unit's first AI orders, so code that
+	// creates monsters can start them acting without importing internal/npc
+	// (olympia/npc.c:do_npc_orders). It is nil until npc.Register runs.
+	QueueNPCOrders func(who id.EntityID)
 
 	mineCollapseDay int
 	weatherDays     []int

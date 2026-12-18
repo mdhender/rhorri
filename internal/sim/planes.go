@@ -451,12 +451,6 @@ func CheckFaeryEncounter(e *Engine, who, where id.EntityID) {
 	if w.Region(where) != w.System.FaeryRegion {
 		return
 	}
-	pl := w.Player(who)
-	ple, ok := w.Get(pl)
-	if !ok || ple.Subkind != model.SubPlayerRegular {
-		return
-	}
-
 	// Verify there is an active Faery Hunt in where.
 	var huntID id.EntityID
 	if loc, ok := w.Get(where); ok {
@@ -470,10 +464,29 @@ func CheckFaeryEncounter(e *Engine, who, where id.EntityID) {
 	if huntID == id.Zero {
 		return
 	}
+	if target := FaeryHuntEncounter(e, huntID, who, where); target != id.Zero {
+		_ = w.SetAttitude(w.System.FaeryPlayer, target, model.AttHostile)
+		if e.AttackTarget != nil {
+			e.AttackTarget(huntID, target, false)
+		}
+	}
+}
 
+// FaeryHuntEncounter runs a Faery Hunt's meeting with who's stack in where:
+// it greets elf friends and priests of Timeid, warns members the Faery
+// player has not seen before, and returns the first warned member whose
+// warning has run out, for the hunt to attack (olympia/npc.c:elf_attack).
+// It returns id.Zero when nobody should be attacked or who does not belong
+// to a regular player.
+func FaeryHuntEncounter(e *Engine, hunt, who, where id.EntityID) id.EntityID {
+	w := e.World
+	ple, ok := w.Get(w.Player(who))
+	if !ok || ple.Subkind != model.SubPlayerRegular {
+		return id.Zero
+	}
 	fp, ok := w.Get(w.System.FaeryPlayer)
 	if !ok {
-		return
+		return id.Zero
 	}
 	if fp.Misc == nil {
 		fp.Misc = &model.Misc{}
@@ -482,18 +495,18 @@ func CheckFaeryEncounter(e *Engine, who, where id.EntityID) {
 	for _, member := range w.StackMembers(who) {
 		if w.HasArtifact(member, model.ArtProtFaery, 0, 0, true) != id.Zero || hasChargedFaeryStone(w, member) {
 			e.emit(member, model.EventGeneral, "faery_greeting", "Well met, elf friend.",
-				map[string]any{"hunt": huntID.Code(), "where": where.Code()})
+				map[string]any{"hunt": hunt.Code(), "where": where.Code()})
 			continue
 		}
 		if w.HasSkill(member, skillTimeidID) == model.SkillKnown {
 			e.emit(member, model.EventGeneral, "faery_greeting", "The peace of the Lady to you, priest.",
-				map[string]any{"hunt": huntID.Code(), "where": where.Code()})
+				map[string]any{"hunt": hunt.Code(), "where": where.Code()})
 			continue
 		}
 		if !slices.Contains(fp.Misc.NPCMemory, member) {
 			e.emit(member, model.EventGeneral, "faery_warning",
 				"You are not welcome in Faery. Leave or die.",
-				map[string]any{"hunt": huntID.Code(), "where": where.Code()})
+				map[string]any{"hunt": hunt.Code(), "where": where.Code()})
 			fp.Misc.NPCMemory = append(fp.Misc.NPCMemory, member)
 			_ = w.AddEffect(member, model.Effect{
 				Type: model.EffectFaeryWarning,
@@ -501,13 +514,10 @@ func CheckFaeryEncounter(e *Engine, who, where id.EntityID) {
 				Data: 1,
 			})
 		} else if w.GetEffect(member, model.EffectFaeryWarning, 0) == 0 {
-			_ = w.SetAttitude(w.System.FaeryPlayer, member, model.AttHostile)
-			if e.AttackTarget != nil {
-				e.AttackTarget(huntID, member, false)
-				return
-			}
+			return member
 		}
 	}
+	return id.Zero
 }
 
 func createElvenHunt(e *Engine) bool {
@@ -552,6 +562,14 @@ func createElvenHunt(e *Engine) bool {
 	u1.Char.NPCProg = progElf
 	u2.Char.NPCProg = progElf
 	u2.Char.Behind = 9
+	// INTENT: olympia/faery.c:create_elven_hunt sets PROG_elf but queues
+	// only "wait time 0", and queue_npc_orders thinks only for indep_player
+	// units, so auto_elf never runs for a Faery Hunt. The hunts patrol and
+	// warn intruders as PROG_elf describes (olympia/npc.c:auto_elf).
+	if e.QueueNPCOrders != nil {
+		e.QueueNPCOrders(u1.ID)
+		e.QueueNPCOrders(u2.ID)
+	}
 	return true
 }
 

@@ -139,7 +139,7 @@ var buildingSpecs = []buildSpec{
 		effort:      2500,
 		minDays:     1,
 		defaultName: "Orc Stronghold",
-		locCheck:    orcStrongholdLocOK,
+		locCheck:    OrcStrongholdLocOK,
 	},
 }
 
@@ -341,17 +341,57 @@ func cityLocOK(w *world.World, _, where id.EntityID) string {
 	return ""
 }
 
-func orcStrongholdLocOK(w *world.World, who, where id.EntityID) string {
+// OrcStrongholdLocOK returns why who cannot start an orc stronghold in
+// where, or "" if he can: only orc stacks build them, and not in safe
+// havens, inside buildings, among 100 or more peasants, or where a
+// stronghold already stands (olympia/build.c:real_orc_loc_okay).
+func OrcStrongholdLocOK(w *world.World, who, where id.EntityID) string {
+	if e, ok := w.Get(who); !ok || e.Char == nil || !w.IsRealNPC(who) || e.Char.UnitItem != ItemOrc {
+		return "Only orcs may build orc strongholds."
+	}
 	if isSafeHaven(w, where) {
 		return "Building is not permitted in safe havens."
 	}
 	if w.LocDepth(where) == model.DepthBuild {
 		return "Cannot build an orc stronghold inside another building."
 	}
+	if w.HasItem(where, ItemPeasant) >= 100 {
+		return "Orcs will not build a stronghold among so many peasants."
+	}
 	if countSublocs(w, where, model.SubOrcStronghold, model.SubOrcStrongholdNotDone) > 0 {
 		return "There is already an orc stronghold here."
 	}
 	return ""
+}
+
+// startingWorkers returns the crew who has to start a building and what it
+// is made of: an NPC monster stack's own beasts, otherwise workers
+// (olympia/build.c:build_structure).
+func startingWorkers(w *world.World, who id.EntityID) (int, string) {
+	if item := npcWorkItem(w, who); item != id.Zero {
+		return w.HasItem(who, item), w.ItemName(item)
+	}
+	return w.HasItem(who, ItemWorker), "workers"
+}
+
+// buildWorkers returns how many workers who puts into a day of
+// construction: his workers plus, for an NPC monster stack, all of its
+// beasts (olympia/build.c:daily_build).
+func buildWorkers(w *world.World, who id.EntityID) int {
+	n := w.HasItem(who, ItemWorker)
+	if item := npcWorkItem(w, who); item != id.Zero {
+		n += w.HasItem(who, item)
+	}
+	return n
+}
+
+// npcWorkItem returns the beast an NPC monster stack is made of, or id.Zero
+// for anyone else.
+func npcWorkItem(w *world.World, who id.EntityID) id.EntityID {
+	if e, ok := w.Get(who); ok && e.Char != nil && w.IsRealNPC(who) {
+		return e.Char.UnitItem
+	}
+	return id.Zero
 }
 
 func hasBuildSkill(w *world.World, who id.EntityID, spec *buildSpec) bool {
@@ -393,10 +433,9 @@ func cmdBuildStart(ctx *Context) (int, bool) {
 		return 0, false
 	}
 
-	workers := w.HasItem(ctx.Who, ItemWorker)
-	if workers < spec.minWorkers {
+	if crew, need := startingWorkers(w, ctx.Who); crew < spec.minWorkers {
 		ctx.Engine.emit(ctx.Who, model.EventOrder, "build_missing_workers",
-			fmt.Sprintf("Need at least %d workers to build a %s.", spec.minWorkers, spec.name), nil)
+			fmt.Sprintf("Need at least %d %s to build a %s.", spec.minWorkers, need, spec.name), nil)
 		return 0, false
 	}
 
@@ -511,7 +550,7 @@ func cmdBuildFinish(ctx *Context) (bool, bool) {
 		return true, true
 	}
 
-	workers := w.HasItem(ctx.Who, ItemWorker)
+	workers := buildWorkers(w, ctx.Who)
 	if workers < 1 {
 		ctx.Engine.emit(ctx.Who, model.EventGeneral, "build_paused",
 			fmt.Sprintf("No workers remaining; construction of %s halted.", bldg.Name), nil)
