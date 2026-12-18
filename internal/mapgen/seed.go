@@ -80,6 +80,9 @@ func SeedWorld(w *world.World, cat *catalog.Catalog) error {
 	if err := SeedPopulation(w); err != nil {
 		return err
 	}
+	if err := SeedCapitals(w); err != nil {
+		return err
+	}
 	if err := SeedTaxes(w); err != nil {
 		return err
 	}
@@ -570,6 +573,74 @@ func SeedPopulation(w *world.World) error {
 		if err := w.AddItem(provID, itemPeasantID, qty); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// SeedCapitals gives each nation without one a capital: a distinct
+// overworld city (the tag/new/nation template leaves "cp" for the GM to fill
+// in). Nations choose in ascending ID order. The first takes the largest
+// city, measured by the peasants in its province; each later nation takes
+// the city farthest, in provinces, from the capitals already chosen. Ties
+// go to the larger city, then the lower ID. Faery, Hades and the Cloudlands
+// are never chosen. (Owner ruling on #85.)
+func SeedCapitals(w *world.World) error {
+	var cities []*model.Entity
+	for _, c := range w.BySubkind(model.SubCity) {
+		if !w.OnSpecialPlane(c.ID) && w.Province(c.ID) != id.Zero {
+			cities = append(cities, c)
+		}
+	}
+	var pending []*model.Entity
+	taken := map[id.EntityID]bool{}
+	for _, n := range w.Nations() {
+		if n.Nation.Capital == id.Zero {
+			pending = append(pending, n)
+		} else {
+			taken[n.Nation.Capital] = true
+		}
+	}
+	if len(pending) == 0 {
+		return nil
+	}
+	if len(cities)-len(taken) < len(pending) {
+		return fmt.Errorf("mapgen: seed_capitals: %d overworld cities for %d nations without a capital",
+			len(cities)-len(taken), len(pending))
+	}
+	size := func(c *model.Entity) int { return w.HasItem(w.Province(c.ID), itemPeasantID) }
+	provinces := collectProvinces(w)
+	for _, n := range pending {
+		var dist map[id.EntityID]int
+		if len(taken) > 0 {
+			dist = bfsProvinceDist(w, provinces, func(p *model.Entity) bool {
+				for c := range taken {
+					if w.Province(c) == p.ID {
+						return true
+					}
+				}
+				return false
+			})
+		}
+		far := func(c *model.Entity) int {
+			if dist == nil {
+				return 0
+			}
+			if d, ok := dist[w.Province(c.ID)]; ok {
+				return d
+			}
+			return len(provinces) // unreachable: farther than anything reachable
+		}
+		var best *model.Entity
+		for _, c := range cities { // ascending ID, so ties keep the lower ID
+			if taken[c.ID] {
+				continue
+			}
+			if best == nil || far(c) > far(best) || (far(c) == far(best) && size(c) > size(best)) {
+				best = c
+			}
+		}
+		n.Nation.Capital = best.ID
+		taken[best.ID] = true
 	}
 	return nil
 }

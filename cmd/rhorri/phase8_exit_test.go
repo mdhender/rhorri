@@ -23,8 +23,8 @@ import (
 // TestPhase8ExitCheck is the Phase 8 exit check (PORTING.md): on a world
 // built with CLI defaults, two factions use submitted orders to form a
 // second noble each, coordinate units with WAIT STACK and a cross-faction
-// WAIT FLAG, and walk to a neighbouring province where one of them
-// discovers a hidden site with EXPLORE. The CLI saves and reloads the store
+// WAIT FLAG, and walk from their own capitals to a neighbouring province,
+// where one of them discovers a hidden site with EXPLORE. The CLI saves and reloads the store
 // between every turn, including in the middle of the walk and the search;
 // the result must match an uninterrupted in-memory run byte for byte, and
 // only the explorer's faction may know the site (Refs #85).
@@ -68,25 +68,24 @@ func TestPhase8ExitCheck(t *testing.T) {
 	heirA, heirB := a.Player.Unformed[0], b.Player.Unformed[0]
 	npA, npB := a.Player.NoblePoints, b.Player.NoblePoints
 
-	// The site: the first hidden inner location in a province beside the
-	// start, nearest first.
-	city := w0.Subloc(lordA)
-	prov := w0.Province(city)
-	exits := w0.ExitsFromLocNSEW(a.ID, prov)
-	slices.SortStableFunc(exits, func(x, y world.ExitView) int { return x.Distance - y.Distance })
-	var dir8 model.Direction
-	var site id.EntityID
-	for _, ex := range exits {
-		for _, in := range w0.ExitsFromLoc(a.ID, ex.Destination) {
-			if in.Hidden && in.Direction == model.DirIn && site == id.Zero {
-				dir8, site = ex.Direction, in.Destination
+	// Each lord's goal: the first hidden inner location in a province beside
+	// its capital, nearest first.
+	goal := func(pl, lord id.EntityID) (model.Direction, id.EntityID, id.EntityID) {
+		prov := w0.Province(lord)
+		exits := w0.ExitsFromLocNSEW(pl, prov)
+		slices.SortStableFunc(exits, func(x, y world.ExitView) int { return x.Distance - y.Distance })
+		for _, ex := range exits {
+			for _, in := range w0.ExitsFromLoc(pl, ex.Destination) {
+				if in.Hidden && in.Direction == model.DirIn {
+					return ex.Direction, ex.Destination, in.Destination
+				}
 			}
 		}
+		t.Fatalf("no hidden site beside %s", prov)
+		return 0, 0, 0
 	}
-	if site == id.Zero {
-		t.Fatal("no hidden site beside the start")
-	}
-	target := w0.LocationDirection(prov, dir8)
+	dirA, targetA, site := goal(a.ID, lordA)
+	dirB, targetB, _ := goal(b.ID, lordB)
 
 	orderDir := t.TempDir()
 	submit := func(name, text string) {
@@ -107,7 +106,7 @@ move %s
 %sunit %s
 flag ready
 end
-`, a.ID, lordA, heirA, heirA, dir8, explores, heirA))
+`, a.ID, lordA, heirA, heirA, dirA, explores, heirA))
 	submit("b.txt", fmt.Sprintf(`begin %s
 unit %s
 form %s "Ward"
@@ -115,7 +114,7 @@ wait flag ready %s
 exit
 move %s
 end
-`, b.ID, lordB, heirB, heirA, dir8))
+`, b.ID, lordB, heirB, heirA, dirB))
 
 	const turns = 4
 	w0 = load()
@@ -127,10 +126,10 @@ end
 	// Both factions formed a noble, which FORM stacks under its lord, and
 	// both lords left once A's new noble raised its flag.
 	for _, c := range []struct {
-		pl         *model.Entity
-		heir, lord id.EntityID
-		np         int
-	}{{a, heirA, lordA, npA}, {b, heirB, lordB, npB}} {
+		pl                 *model.Entity
+		heir, lord, target id.EntityID
+		np                 int
+	}{{a, heirA, lordA, targetA, npA}, {b, heirB, lordB, targetB, npB}} {
 		if e, ok := w.Get(c.heir); !ok || e.Kind != model.KindChar || w.Player(c.heir) != c.pl.ID {
 			t.Fatalf("%s: noble %s not formed", c.pl.Name, c.heir)
 		}
@@ -138,8 +137,8 @@ end
 		if pe.Player.NoblePoints != c.np-1 {
 			t.Fatalf("%s NP = %d, want %d", c.pl.Name, pe.Player.NoblePoints, c.np-1)
 		}
-		if w.Province(c.lord) != target {
-			t.Fatalf("%s lord in %s, want %s", c.pl.Name, w.Province(c.lord), target)
+		if w.Province(c.lord) != c.target {
+			t.Fatalf("%s lord in %s, want %s", c.pl.Name, w.Province(c.lord), c.target)
 		}
 	}
 	if w.StackParent(heirA) != lordA || w.StackParent(heirB) != lordB {

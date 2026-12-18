@@ -10,15 +10,17 @@ import (
 	"path/filepath"
 	"testing"
 
+	"rhorri/internal/id"
 	"rhorri/internal/model"
 	"rhorri/internal/store"
 	"rhorri/internal/world"
 )
 
 // TestCLIStartingCities adds a faction of each nation to worlds built with
-// CLI defaults and runs idle turns past turn 3. No faction starts on Faery,
-// Hades or the Cloudlands, a requested city the nation does not control is
-// ignored, and every faction's noble is alive at the end
+// CLI defaults and runs idle turns past turn 3. Each starts in its own
+// nation's capital, never on Faery, Hades or the Cloudlands; a requested
+// city the nation does not control is ignored; and every faction's noble is
+// alive at the end
 // (olympia/add.c:pick_starting_city; Refs #85).
 func TestCLIStartingCities(t *testing.T) {
 	for _, seed := range []int{1, 2, 3} {
@@ -60,16 +62,22 @@ func TestCLIStartingCities(t *testing.T) {
 
 			w = load()
 			var nobles []model.Entity
+			capitals := map[id.EntityID]bool{}
 			for _, pl := range w.ByKind(model.KindPlayer) {
 				if pl.Subkind != model.SubPlayerRegular {
 					continue
 				}
 				n, _ := w.Get(pl.Player.Units[0])
 				city, _ := w.Get(w.Subloc(n.ID))
-				if city.Subkind != model.SubCity || w.OnSpecialPlane(city.ID) {
-					t.Fatalf("%s starts in %s %s", pl.Name, city.Name, city.ID)
+				capital := w.NationDef(pl.Player.Nation).Capital
+				if city.ID != capital || city.Subkind != model.SubCity || w.OnSpecialPlane(city.ID) {
+					t.Fatalf("%s starts in %s %s, want its capital %s", pl.Name, city.Name, city.ID, capital)
 				}
+				capitals[capital] = true
 				nobles = append(nobles, *n)
+			}
+			if len(capitals) != 3 {
+				t.Fatalf("%d distinct capitals, want 3", len(capitals))
 			}
 			if len(nobles) != 3 {
 				t.Fatalf("%d factions, want 3", len(nobles))

@@ -92,7 +92,7 @@ func TestSeedWorldSeedsNations(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := world.New(7, 8)
-	g, err := GenerateGrid(w.System.RNG, 12, 12, 2, IslandOptions{Border: 1, Shelf: 1, TargetSize: 12})
+	g, err := GenerateGrid(w.System.RNG, 16, 16, 3, IslandOptions{Border: 1, Shelf: 1, TargetSize: 22})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,13 @@ func TestSeedWorldSeedsNations(t *testing.T) {
 	}
 	for _, n := range nations {
 		src := cat.Nation(n.ID)
-		if src == nil || n.Name != src.Name || !reflect.DeepEqual(n.Nation, src.Nation) {
+		// SeedCapitals fills in the capital the catalog leaves blank.
+		live := *n.Nation
+		if c, ok := w.Get(live.Capital); !ok || c.Subkind != model.SubCity {
+			t.Fatalf("nation %s capital %s is not a city", n.ID, live.Capital)
+		}
+		live.Capital = 0
+		if src == nil || n.Name != src.Name || !reflect.DeepEqual(&live, src.Nation) {
 			t.Fatalf("nation %s = %+v, catalog %+v", n.ID, n.Nation, src)
 		}
 		if n.Nation == src.Nation {

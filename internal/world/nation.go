@@ -140,9 +140,9 @@ func (w *World) StartingCity(nat, requested id.EntityID, random bool) (id.Entity
 			return nd.Capital, nil
 		}
 	}
-	// SIMPLIFIED: a world without capitals (#85) starts the faction in the
-	// lowest-numbered city on the overworld, never in Faery, Hades or the
-	// Cloudlands.
+	// mapgen.SeedCapitals gives every nation a capital. A world built
+	// without seeding has none, so start in the lowest-numbered overworld
+	// city, never in Faery, Hades or the Cloudlands.
 	for _, c := range w.BySubkind(model.SubCity) {
 		if !w.OnSpecialPlane(c.ID) {
 			return c.ID, nil
