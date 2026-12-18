@@ -172,8 +172,12 @@ func TestForcedMarch(t *testing.T) {
 }
 
 // Combat and Heroism training skills: Fight to the death [1102], Personal Fight
-// to the Death [3403], Swordplay [1105]/[3401], Defense [3402], Archery [1902],
+// to the Death [3403], Swordplay [3401], Defense [3402], Archery [1902],
 // Combat Tactics [1131], and Defense Tactics [1132].
+//
+// INTENT: olympia/use.c:151 lets USE 1105 raise attack like Swordplay; in TAG
+// 1105 is Train Swordsmen, which doc/r.texi "Train Swordsmen [1105]" says only
+// enables TRAIN, so USE refuses it (playbymail/olympia-tag#41).
 func TestCombatAndHeroTrainingSkills(t *testing.T) {
 	sc := newScenario(t)
 	prov := sc.AddProvince(10000, model.SubPlain, "Training Ground")
@@ -181,7 +185,7 @@ func TestCombatAndHeroTrainingSkills(t *testing.T) {
 	n := sc.AddNoble(5000, pl.ID, prov.ID, "Champion")
 	sc.Teach(n.ID, skills.SkillCombat).
 		Teach(n.ID, skills.SkillFightToDeath).
-		Teach(n.ID, skills.SkillSwordplay).
+		Teach(n.ID, skills.SkillTrainSwordsmen).
 		Teach(n.ID, skills.SkillAttackTactics).
 		Teach(n.ID, skills.SkillDefenseTactics).
 		Teach(n.ID, skills.SkillRanger).
@@ -234,8 +238,9 @@ func TestCombatAndHeroTrainingSkills(t *testing.T) {
 	// Tactics refuse further practice once multiplier reaches 2.0 (50 experience).
 	sc.World.GetSkillEntry(n.ID, skills.SkillAttackTactics).Experience = 50
 	sc.World.GetSkillEntry(n.ID, skills.SkillDefenseTactics).Experience = 50
-	// Also test Combat Swordplay [1105] and clamping of break points.
-	submit(sc, pl.ID, n.ID, "use 1131", "use 1132", "use 1105", "use 1102 150", "use 3403 -5")
+	// Train Swordsmen [1105] has no use; Swordplay [3401] still trains attack.
+	// Also test clamping of break points.
+	submit(sc, pl.ID, n.ID, "use 1131", "use 1132", "use 1105", "use 3401", "use 1102 150", "use 3403 -5")
 	sc.RunTurn()
 	if err := world.Check(sc.World); err != nil {
 		t.Fatalf("world.Check: %v", err)
@@ -243,8 +248,11 @@ func TestCombatAndHeroTrainingSkills(t *testing.T) {
 	if len(events(sc, n.ID, "tactics_maxed")) != 2 {
 		t.Fatalf("expected 2 tactics_maxed refusals, got %d", len(events(sc, n.ID, "tactics_maxed")))
 	}
+	if len(events(sc, n.ID, "use_none")) != 1 {
+		t.Fatalf("USE 1105 (Train Swordsmen) was not refused")
+	}
 	if n.Char.Attack != 82 {
-		t.Fatalf("Attack after USE 1105 = %d, want 82", n.Char.Attack)
+		t.Fatalf("Attack after USE 1105 and USE 3401 = %d, want 82 (only Swordplay [3401] trains)", n.Char.Attack)
 	}
 	if n.Char.BreakPoint != 100 || n.Char.PersonalBreakPoint != 0 {
 		t.Fatalf("clamped breaks = %d/%d, want 100/0", n.Char.BreakPoint, n.Char.PersonalBreakPoint)

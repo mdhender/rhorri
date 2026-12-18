@@ -184,8 +184,8 @@ func buildPhase6Scenario(t *testing.T) (*simtest.Scenario, phase6Actors) {
 	a.champion = sc.AddNoble(5006, p1, yard.ID, "Champion")
 	sc.Teach(a.champion.ID, skills.SkillCombat).
 		Teach(a.champion.ID, skills.SkillFightToDeath).
-		Teach(a.champion.ID, skills.SkillSwordplay).
 		Teach(a.champion.ID, skills.SkillHeroism).
+		Teach(a.champion.ID, skills.SkillSwordplay2).
 		Teach(a.champion.ID, skills.SkillDefense2).
 		Teach(a.champion.ID, skills.SkillAttackTactics).
 		Teach(a.champion.ID, skills.SkillDefenseTactics)
@@ -319,7 +319,7 @@ func phase6Turn1Orders(sc *simtest.Scenario, a phase6Actors) {
 		unitOrders(a.demagogue.ID, "raise"),
 		unitOrders(a.breeder.ID, "use 2233 76 76"),
 		unitOrders(a.alchemist.ID, "use 1501"),
-		unitOrders(a.champion.ID, "use 1102 25", "use 1105", "use 1131"),
+		unitOrders(a.champion.ID, "use 1102 25", "use 3401", "use 1131"),
 		unitOrders(a.mage.ID, "use 2801"),
 		unitOrders(a.gatemage.ID, "use 3001"),
 		unitOrders(a.evoker.ID, "behind 2", "use 2840 2", fmt.Sprintf("stack %s", a.front.ID)),

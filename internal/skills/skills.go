@@ -21,8 +21,7 @@ const (
 	SkillShipcraft      id.EntityID = 1000
 	SkillCombat         id.EntityID = 1100
 	SkillFightToDeath   id.EntityID = 1102
-	SkillDefense        id.EntityID = 1104
-	SkillSwordplay      id.EntityID = 1105
+	SkillTrainSwordsmen id.EntityID = 1105
 	SkillAttackTactics  id.EntityID = 1131
 	SkillDefenseTactics id.EntityID = 1132
 	SkillUseBeasts      id.EntityID = 1195

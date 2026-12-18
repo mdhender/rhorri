@@ -64,8 +64,12 @@ var useTable = map[id.EntityID]useEntry{
 	1098: bridge("remove-ram"),
 	// Combat [1100]
 	1102: {start: startFightToDeath},
-	1104: {defaultWait: 7, start: startTrainStat, finish: finishDefense},
-	1105: {defaultWait: 7, start: startTrainStat, finish: finishSwordplay},
+	// INTENT: olympia/use.c:148,151 still give 1104 and 1105 the G1-era
+	// personal Defense and Swordplay uses (d_defense, d_swordplay). TAG
+	// dropped 1104 from new/skill and made 1105 Train Swordsmen, which
+	// doc/r.texi "Train Swordsmen [1105]" says only enables TRAIN
+	// (make.c:111,121); personal training moved to Heroism [3401]/[3402].
+	// Neither has a USE entry here (playbymail/olympia-tag#41).
 	1106: {start: useImplicit}, // weaponsmith
 	1131: {noUseExp: true, start: startAttackTactics, finish: finishPracticeViaUse},
 	1132: {noUseExp: true, start: startDefenseTactics, finish: finishPracticeViaUse},
