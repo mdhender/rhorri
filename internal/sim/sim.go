@@ -388,6 +388,23 @@ func (e *Engine) loadNextCommand(ent *model.Entity) {
 	}
 }
 
+// TransferOrders gives who's orders to the faction that now owns it, after a
+// transfer away from oldPl (olympia/swear.c:set_lord): oldPl's queue and any
+// order it loaded go, a running order is interrupted, and the new faction's
+// first order loads (input.c:init_load_sup).
+func (e *Engine) TransferOrders(who, oldPl id.EntityID) {
+	orders.FlushUnitOrders(e.World, oldPl, who)
+	ent, ok := e.World.Get(who)
+	if !ok {
+		return
+	}
+	if ent.Command != nil && ent.Command.State == StateLoad {
+		ent.Command.Clear()
+	}
+	e.InterruptOrder(who)
+	e.LoadOrders(who)
+}
+
 // LoadOrders readies an idle unit's next queued order, so a unit created
 // mid-turn starts acting the next time orders start rather than next turn
 // (olympia/input.c:init_load_sup).

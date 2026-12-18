@@ -133,6 +133,15 @@ swear %s
 end
 `, lw.beta.ID, lw.captor.ID, lw.turncoat.ID, lw.broke.ID, lw.stalwart.ID, lw.spy.ID, lw.vassal.ID, lw.captor.ID))
 		sc.RunTurn()
+		// Alpha's WAIT for Turncoat was loaded but could not start while he
+		// was a prisoner. The conversion on day 7 drops it with the rest of
+		// Alpha's orders (swear.c:set_lord, order.c:flush_unit_orders), so
+		// it never runs under Beta.
+		for _, ev := range sc.World.Events {
+			if ev.Actor == lw.turncoat.ID && ev.Code == "wait_done" {
+				t.Fatalf("Alpha's loaded order ran after the conversion: %+v", ev)
+			}
+		}
 
 		if reload {
 			dir := filepath.Join(t.TempDir(), "mid")

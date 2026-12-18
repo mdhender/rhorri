@@ -9,7 +9,6 @@ import (
 
 	"rhorri/internal/id"
 	"rhorri/internal/model"
-	"rhorri/internal/orders"
 )
 
 func (e *Engine) registerLoyaltyCommands() {
@@ -206,8 +205,7 @@ func cmdTerrorizeFinish(ctx *Context) (bool, bool) {
 			oldPl := w.Player(target)
 			if w.UnitDeserts(target, w.Player(ctx.Who), model.LoyFear, severity) == nil {
 				// The new lord's orders replace the old one's (swear.c:set_lord).
-				orders.FlushUnitOrders(w, oldPl, target)
-				ctx.Engine.InterruptOrder(target)
+				ctx.Engine.TransferOrders(target, oldPl)
 				te.Char.FreshHire = true
 				ctx.Engine.emitTarget(ctx.Who, target, model.EventGeneral, "terrorize_converted",
 					fmt.Sprintf("%s has been convinced to join us.", te.Name),

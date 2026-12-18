@@ -9,6 +9,7 @@ import (
 
 	"rhorri/internal/id"
 	"rhorri/internal/model"
+	"rhorri/internal/orders"
 	"rhorri/internal/sim"
 	"rhorri/internal/skills"
 )
@@ -46,6 +47,9 @@ func TestBribeNobleOutcomesAndRegressions(t *testing.T) {
 	loyal.Char.LoyaltyRate = 300
 	_ = sc.World.AddEffect(loyal.ID, model.Effect{Type: model.EffectGuardLoyalty, Days: 30, Data: 1})
 
+	// Rivals' orders for Mercenary go with him: the WAIT is interrupted and
+	// the NAME after it never runs (swear.c:set_lord).
+	submit(sc, p2.ID, mark.ID, "wait time 20", `name "Loyalist"`)
 	submit(sc, p1.ID, briber.ID,
 		fmt.Sprintf("bribe %s 1100 1", mark.ID),
 		fmt.Sprintf("bribe %s 250", wavering.ID),
@@ -68,6 +72,10 @@ func TestBribeNobleOutcomesAndRegressions(t *testing.T) {
 	}
 	if sc.World.StackParent(mark.ID) != briber.ID {
 		t.Fatalf("mark stack parent = %s, want %s", sc.World.StackParent(mark.ID), briber.ID)
+	}
+	if mark.Name != "Mercenary" || len(orders.UnitOrders(sc.World, p2.ID, mark.ID)) != 0 {
+		t.Fatalf("mark named %q with Rivals' queue %q: the old faction's orders survived the bribe",
+			mark.Name, orders.UnitOrders(sc.World, p2.ID, mark.ID))
 	}
 	if len(events(sc, briber2.ID, "bribe_new_lord")) != 1 {
 		t.Fatal("expected second bribe on mark in same month to fail with bribe_new_lord")

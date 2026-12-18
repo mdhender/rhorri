@@ -178,9 +178,9 @@ func cmdBribeFinish(ctx *sim.Context) (bool, bool) {
 	switch outcome {
 	case outcomeSwitch:
 		newRate := (amount - bribeThresh) / 2
+		oldPl := w.Player(target)
 		if err := w.UnitDeserts(target, w.Player(ctx.Who), model.LoyContract, newRate); err == nil {
-			flushUnitOrders(w, target)
-			ctx.Engine.InterruptOrder(target)
+			ctx.Engine.TransferOrders(target, oldPl)
 			te.Char.FreshHire = true
 			if flag != 0 {
 				_ = w.JoinStack(target, ctx.Who)
@@ -194,8 +194,7 @@ func cmdBribeFinish(ctx *sim.Context) (bool, bool) {
 		if w.Player(target) != dp {
 			oldPl := w.Player(target)
 			if err := w.UnitDeserts(target, dp, model.LoyUnsworn, 0); err == nil {
-				flushUnitOrders(w, target)
-				ctx.Engine.InterruptOrder(target)
+				ctx.Engine.TransferOrders(target, oldPl)
 				ctx.Engine.Emit(ctx.Who, model.EventSkill, "bribe_deserted",
 					fmt.Sprintf("%s left the service of %s, but didn't join us.", te.Name, oldPl),
 					map[string]any{"target": target.Code(), "gold": amount})
@@ -280,14 +279,14 @@ func finishPersuadeOath(ctx *sim.Context) (bool, bool) {
 			map[string]any{"target": target.Code()})
 		return true, true
 	}
+	oldPl := w.Player(target)
 	if err := w.UnitDeserts(target, w.Player(ctx.Who), model.LoyContract, 250); err != nil {
 		ctx.Engine.Emit(ctx.Who, model.EventSkill, "persuade_failed",
 			fmt.Sprintf("Failed to convince %s to join us.", te.Name),
 			map[string]any{"target": target.Code()})
 		return true, true
 	}
-	flushUnitOrders(w, target)
-	ctx.Engine.InterruptOrder(target)
+	ctx.Engine.TransferOrders(target, oldPl)
 	te.Char.FreshHire = true
 	if flag != 0 {
 		_ = w.JoinStack(target, ctx.Who)
