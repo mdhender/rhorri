@@ -141,3 +141,41 @@ func TestEatOrdersAndQueue(t *testing.T) {
 		t.Fatalf("reloaded UnitOrders = %v, want %v", gotAfter, want)
 	}
 }
+
+// TestEatOrdersWarnsBadWait reports a malformed WAIT at submission and still
+// queues it, as olympia/eat.c:do_eat_command does with "Bad WAIT: %s"
+// (Refs #67).
+func TestEatOrdersWarnsBadWait(t *testing.T) {
+	w := world.New(1, 2)
+	prov := &model.Entity{ID: 10000, Kind: model.KindLoc, Subkind: model.SubPlain, Loc: &model.Location{}}
+	pl := &model.Entity{ID: 20001, Kind: model.KindPlayer, Subkind: model.SubPlayerRegular, Player: &model.Player{}}
+	_ = w.Add(prov)
+	_ = w.Add(pl)
+	u, err := w.NewChar(model.SubNone, 0, prov.ID, 100, pl.ID, model.LoyOath, 2, "Alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := EatOrders(w, strings.NewReader(strings.Join([]string{
+		"begin " + pl.ID.Code(),
+		"unit " + u.ID.Code(),
+		"wait fog",
+		"wait bogus 3",
+		"wait unit " + u.ID.Code() + " time",
+		"wait time 3 not",
+		"wait raining not flag go 0 month 2",
+		"end",
+	}, "\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(res.Warnings, []string{
+		"line 4: Bad WAIT: Unknown condition 'bogus'.",
+		"line 5: Bad WAIT: Argument missing for 'time'.",
+		"line 6: Bad WAIT: Must say what condition to wait for.",
+	}) {
+		t.Fatalf("warnings = %q", res.Warnings)
+	}
+	if got := UnitOrders(w, pl.ID, u.ID); len(got) != 5 {
+		t.Fatalf("queued %q, want all five WAITs", got)
+	}
+}

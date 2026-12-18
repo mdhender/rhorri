@@ -140,6 +140,11 @@ func EatOrders(w *world.World, r io.Reader) (*EatResult, error) {
 					return nil, err
 				}
 				res.OrdersQueued++
+				if po.Command == "wait" {
+					if _, err := ParseWait(po.Args); err != nil {
+						res.Warnings = append(res.Warnings, fmt.Sprintf("line %d: Bad WAIT: %s", lineNum, err))
+					}
+				}
 			}
 			// MESSAGE and POST text follows the order. It is read as text even
 			// when the unit is refused, so a line such as END or UNIT inside it
