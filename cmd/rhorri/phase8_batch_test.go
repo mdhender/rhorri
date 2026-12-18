@@ -84,8 +84,6 @@ func TestPhase8FormAndOathOnDefaultWorld(t *testing.T) {
 		cli("eat-orders", "--store", dir, "--orders", path)
 	}
 
-	// add-player starts every faction in the Faery city, where elves kill
-	// them in turn 3 (see #81), so check the results after turn 2.
 	w0 = load()
 	cli("run-turn", "--store", dir, "--turns", "2")
 	w := load()
