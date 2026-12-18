@@ -459,6 +459,11 @@ func TestStartingCity(t *testing.T) {
 		{"random picks a controlled city", mandor, id.Zero, true, ns.city},
 		{"random with none controlled", imperial, id.Zero, true, other.ID},
 		{"no capital: lowest overworld city", pen, fcity.ID, false, ns.city},
+		// A faction added without a nation controls nothing: an unheld city
+		// has no nation either, but must not count (#85).
+		{"no nation: Faery city falls back", id.Zero, fcity.ID, false, ns.city},
+		{"no nation: unheld city falls back", id.Zero, other.ID, false, ns.city},
+		{"no nation: random falls back", id.Zero, id.Zero, true, ns.city},
 	} {
 		got, err := w.StartingCity(c.nat, c.req, c.random)
 		if err != nil || got != c.want {

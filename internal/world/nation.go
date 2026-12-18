@@ -111,9 +111,14 @@ func (w *World) OnSpecialPlane(loc id.EntityID) bool {
 // controls it, else with random a city the nation controls, else the
 // nation's capital.
 func (w *World) StartingCity(nat, requested id.EntityID, random bool) (id.EntityID, error) {
+	// INTENT: add.c:pick_starting_city always has a nation, so it never
+	// compares nation 0 with an unheld city's nation 0; a faction added
+	// without --nation controls no city. #85 rules out starts in Faery,
+	// Hades and the Cloudlands even where a nation holds a city there.
 	controlled := func(city id.EntityID) bool {
 		e, ok := w.Get(city)
-		return ok && e.Subkind == model.SubCity && w.Nation(w.PlayerControlsLoc(city)) == nat
+		return ok && e.Subkind == model.SubCity && nat != id.Zero &&
+			!w.OnSpecialPlane(city) && w.Nation(w.PlayerControlsLoc(city)) == nat
 	}
 	if requested != id.Zero && controlled(requested) {
 		return requested, nil
@@ -140,9 +145,11 @@ func (w *World) StartingCity(nat, requested id.EntityID, random bool) (id.Entity
 			return nd.Capital, nil
 		}
 	}
-	// mapgen.SeedCapitals gives every nation a capital. A world built
-	// without seeding has none, so start in the lowest-numbered overworld
-	// city, never in Faery, Hades or the Cloudlands.
+	// SIMPLIFIED: add.c:pick_starting_city returns the capital even when it
+	// is 0. mapgen.SeedCapitals gives every nation a capital, but a faction
+	// without a nation, or a world built without seeding, has none, so
+	// start in the lowest-numbered overworld city, never in Faery, Hades or
+	// the Cloudlands.
 	for _, c := range w.BySubkind(model.SubCity) {
 		if !w.OnSpecialPlane(c.ID) {
 			return c.ID, nil
