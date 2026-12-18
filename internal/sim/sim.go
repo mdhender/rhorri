@@ -118,6 +118,7 @@ func New(w *world.World, cat *catalog.Catalog) (*Engine, error) {
 	}
 	e.registerCoreCommands()
 	e.registerFormCommand()
+	e.registerLoyaltyCommands()
 	e.registerTradeSubsystem()
 	e.registerProduceSubsystem()
 	e.registerMakeSubsystem()

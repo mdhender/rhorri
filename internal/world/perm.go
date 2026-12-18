@@ -4,6 +4,7 @@
 package world
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -411,19 +412,43 @@ func (w *World) IsDefend(who, targ id.EntityID) bool {
 	return false
 }
 
+// ErrNPCost is returned by UnitDeserts when the receiving faction cannot
+// pay the Noble Points invested in the noble (doc/r.texi "Converting Nobles
+// to a New Faction").
+var ErrNPCost = errors.New("world: receiving faction lacks the noble's NP cost")
+
 // UnitDeserts transfers character who to a new player (or System.DesertedPlayer
-// if toPlayer == id.Zero), recording Misc.OldLord, clearing attitudes,
-// handling stack/prisoner status, and setting the new loyalty kind and rate
-// (olympia/swear.c:unit_deserts).
+// if toPlayer == id.Zero), charging the receiving faction the noble's NP
+// cost where the rules require it, dropping skills its nation proscribes,
+// recording Misc.OldLord, clearing attitudes, handling stack/prisoner
+// status, and setting the new loyalty kind and rate
+// (olympia/swear.c:unit_deserts). It returns ErrNPCost, changing nothing,
+// when the receiver cannot pay.
 func (w *World) UnitDeserts(who, toPlayer id.EntityID, loyKind model.LoyaltyKind, loyRate int) error {
 	e, ok := w.Get(who)
 	if !ok || e.Kind != model.KindChar || e.Char == nil {
 		return fmt.Errorf("world: unit_deserts: %s is not a character", who)
 	}
+	oldPl := w.Player(who)
+	if toPlayer != id.Zero {
+		if err := w.payNPCost(who, toPlayer); err != nil {
+			return err
+		}
+		if nd := w.NationDef(w.Nation(toPlayer)); nd != nil && !w.IsRealNPC(toPlayer) && len(nd.ProscribedSkills) > 0 {
+			e.Char.Skills = slices.DeleteFunc(e.Char.Skills, func(s model.SkillEntry) bool {
+				return slices.Contains(nd.ProscribedSkills, s.Skill) || slices.Contains(nd.ProscribedSkills, w.SkillSchool(s.Skill))
+			})
+		}
+	}
+	if m := e.Char.Magic; m != nil && m.CurAura > m.MaxAura {
+		m.CurAura = m.MaxAura
+	}
+	if r := e.Char.Religion; r != nil && r.Piety != 0 && !w.IsPriest(who) {
+		r.Piety = 0
+	}
 	if toPlayer == id.Zero {
 		toPlayer = w.System.DesertedPlayer
 	}
-	oldPl := w.Player(who)
 	if e.Misc == nil {
 		e.Misc = &model.Misc{}
 	}
@@ -445,5 +470,50 @@ func (w *World) UnitDeserts(who, toPlayer id.EntityID, loyKind model.LoyaltyKind
 	e.Char.LoyaltyRate = loyRate
 	e.Char.NewLord = true
 	w.TouchLoc(who)
+	return nil
+}
+
+// payNPCost charges toPlayer the Noble Points invested in who when the rules
+// require it, refunding them to the losing faction of the same nation
+// (olympia/swear.c:unit_deserts).
+//
+// INTENT: unit_deserts waives the cost whenever both factions share a
+// nation, though its own comment says the only other free case is
+// "reclaiming our own" and doc/r.texi "When a Noble Deserts" says a noble
+// that "belonged to another player in your nation" costs "the normal NP
+// cost"; only a faction reclaiming its own noble goes free.
+//
+// SIMPLIFIED: unit_deserts refunds the losing faction in every paid
+// transfer, but its comment says only when the noble goes to "someone from
+// his nation"; across a neutral nation's border the loser gets nothing back
+// until #84 is decided.
+func (w *World) payNPCost(who, toPlayer id.EntityID) error {
+	if w.IsRealNPC(toPlayer) {
+		return nil
+	}
+	sp := w.Player(who)
+	if e, _ := w.Get(who); w.IsRealNPC(sp) && e.Misc != nil && e.Misc.OldLord != id.Zero {
+		sp = e.Misc.OldLord // a deserted noble's real faction
+	}
+	if sp == toPlayer || sp == id.Zero || w.IsRealNPC(sp) && w.Nation(sp) == id.Zero {
+		return nil
+	}
+	nsp, nto := w.Nation(sp), w.Nation(toPlayer)
+	if nsp == id.Zero || nto == id.Zero {
+		return nil
+	}
+	neutral := func(n id.EntityID) bool { nd := w.NationDef(n); return nd != nil && nd.Neutral }
+	if nsp != nto && !neutral(nsp) && !neutral(nto) {
+		return nil // nobles captured in war cost nothing
+	}
+	num := w.NPsInvested(who)
+	to, ok := w.Get(toPlayer)
+	if !ok || to.Player == nil || to.Player.NoblePoints < num {
+		return ErrNPCost
+	}
+	to.Player.NoblePoints -= num
+	if lose, ok := w.Get(sp); ok && lose.Player != nil && nsp == nto {
+		lose.Player.NoblePoints += num
+	}
 	return nil
 }

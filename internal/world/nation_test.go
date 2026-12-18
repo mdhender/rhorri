@@ -353,3 +353,72 @@ func TestMakeTeachBookHonorsProscriptions(t *testing.T) {
 		checkWorld(t, w)
 	})
 }
+
+// TestUnitDesertsNPCost checks who pays a converted noble's NP cost
+// (olympia/swear.c:unit_deserts; doc/r.texi "Converting Nobles to a New
+// Faction", "When a Noble Deserts") (Refs #65).
+//
+// INTENT: unit_deserts lets any two factions of one nation trade nobles free;
+// its comment and r.texi say another player of your nation pays and only a
+// faction reclaiming its own noble goes free.
+func TestUnitDesertsNPCost(t *testing.T) {
+	ns := newNationScenario(t)
+	w := ns.sc.World
+	imp2 := ns.player(imperial)
+	np := func(pl id.EntityID) *int {
+		e, _ := w.Get(pl)
+		return &e.Player.NoblePoints
+	}
+	for _, pl := range []id.EntityID{ns.impPl, ns.manPl, ns.penPl, imp2} {
+		*np(pl) = 5
+	}
+	noble := func(pl id.EntityID) id.EntityID {
+		ns.nobles(pl, ns.city, 1) // oath-2: worth 3 NPs
+		return ns.nextNoble - 1
+	}
+
+	cases := []struct {
+		name           string
+		from, to       id.EntityID
+		wantTo, wantFr int
+	}{
+		{"same nation pays and refunds", ns.impPl, imp2, 2, 8},
+		{"war between nations is free", ns.manPl, ns.impPl, 5, 5},
+		{"capture from a neutral nation pays", ns.penPl, ns.manPl, 2, 5}, // no refund until #84
+		{"neutral nation captures and pays", ns.impPl, ns.penPl, 2, 5},
+	}
+	for _, c := range cases {
+		for _, pl := range []id.EntityID{ns.impPl, ns.manPl, ns.penPl, imp2} {
+			*np(pl) = 5
+		}
+		n := noble(c.from)
+		if err := w.UnitDeserts(n, c.to, model.LoyContract, 100); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if w.Player(n) != c.to || *np(c.to) != c.wantTo || *np(c.from) != c.wantFr {
+			t.Fatalf("%s: owner %s, NP to %d from %d; want %s, %d, %d",
+				c.name, w.Player(n), *np(c.to), *np(c.from), c.to, c.wantTo, c.wantFr)
+		}
+	}
+
+	// Too few NPs: the transfer fails and changes nothing.
+	*np(imp2), *np(ns.impPl) = 2, 5
+	n := noble(ns.impPl)
+	if err := w.UnitDeserts(n, imp2, model.LoyContract, 100); err != world.ErrNPCost {
+		t.Fatalf("short of NPs: err %v, want ErrNPCost", err)
+	}
+	if e, _ := w.Get(n); w.Player(n) != ns.impPl || e.Char.LoyaltyKind != model.LoyOath || *np(imp2) != 2 || *np(ns.impPl) != 5 {
+		t.Fatalf("failed transfer changed the noble or NPs")
+	}
+
+	// A faction reclaiming its own deserted noble pays nothing.
+	dp := ns.sc.AddPlayer(ns.nextPlayer, "Deserters", 0)
+	dp.Subkind = model.SubPlayerNPC
+	w.System.DesertedPlayer = dp.ID
+	if err := w.UnitDeserts(n, id.Zero, model.LoyUnsworn, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.UnitDeserts(n, ns.impPl, model.LoyContract, 100); err != nil || w.Player(n) != ns.impPl || *np(ns.impPl) != 5 {
+		t.Fatalf("reclaim own: err %v owner %s NP %d; want Imperial free", err, w.Player(n), *np(ns.impPl))
+	}
+}
