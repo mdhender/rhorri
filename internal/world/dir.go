@@ -397,6 +397,12 @@ func (w *World) appendProvinceExit(who, where, dest id.EntityID, dir model.Direc
 			v.Hidden = true
 		}
 	}
+	if dir == model.DirIn &&
+		LocDepthOf(we.Kind, we.Subkind) == model.DepthProvince &&
+		(w.WeatherHere(where, model.SubFog) > 0 || w.WeatherHere(where, model.SubMist) > 0) &&
+		!w.IsKnown(who, dest) {
+		v.Hidden = true
+	}
 
 	rFrom := w.Region(where)
 	rTo := w.Region(dest)

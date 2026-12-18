@@ -111,6 +111,27 @@ var cookieTable = map[id.EntityID]cookieSpec{
 		notHere:   "Demon lords may only be summoned in graveyards.",
 		noCookies: "A demon lord may not be summoned here.",
 	},
+	ItemRainCookie: {
+		kind:      model.KindStorm,
+		subkind:   model.SubRain,
+		name:      "Rain",
+		notHere:   "Rain may not be summoned here.",
+		noCookies: "There is no storm to be summoned from this province.",
+	},
+	ItemWindCookie: {
+		kind:      model.KindStorm,
+		subkind:   model.SubWind,
+		name:      "Wind",
+		notHere:   "Wind may not be summoned here.",
+		noCookies: "There is no storm to be summoned from this province.",
+	},
+	ItemFogCookie: {
+		kind:      model.KindStorm,
+		subkind:   model.SubFog,
+		name:      "Fog",
+		notHere:   "Fog may not be summoned here.",
+		noCookies: "There is no storm to be summoned from this province.",
+	},
 }
 
 func mayCookieNPC(ctx *sim.Context, where, cookie id.EntityID) bool {

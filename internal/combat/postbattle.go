@@ -290,6 +290,10 @@ func checkAutoAttackUnit(e *sim.Engine, who id.EntityID) {
 	if where == id.Zero {
 		return
 	}
+	if w.LocDepth(where) == model.DepthProvince &&
+		(w.WeatherHere(where, model.SubFog) > 0 || w.WeatherHere(where, model.SubMist) > 0) {
+		return
+	}
 
 	attacked := false
 	for _, cand := range w.AllHere(where) {

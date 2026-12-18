@@ -175,6 +175,7 @@ var useTable = map[id.EntityID]useEntry{
 	2936: {defaultWait: 7, start: startDetectScry, finish: finishDetectScry},
 	2937: {defaultWait: 7, start: startProjCast, finish: finishProjCast},
 	2938: {defaultWait: 7, start: startSaveProj, finish: finishSaveProj},
+	2939: {defaultWait: 7, start: startBanishCorpses, finish: finishBanishCorpses},
 	2940: {start: startUseCombatSpell},
 	// Gatecraft [3000] (olympia/gate.c)
 	3001: {defaultWait: 7, start: startDetectGates, finish: finishDetectGates},
@@ -238,6 +239,17 @@ var useTable = map[id.EntityID]useEntry{
 	3489: {start: useImplicit},
 	3490: {start: useImplicit},
 	// Deity prayers (olympia/use.c:192-242, relig.c)
+	// Church of Eres [2000] weather prayers (olympia/storm.c)
+	2030: {defaultWait: 7, start: startFierceWind, finish: finishFierceWind},
+	2031: {defaultWait: 7, start: startDissipateStorm, finish: finishDissipateStorm},
+	2032: {defaultWait: 3, start: startRenewStorm, finish: finishRenewStorm},
+	2033: {defaultWait: 7, start: startLightning, finish: finishLightning},
+	2034: {defaultWait: 7, start: startSeizeStorm, finish: finishSeizeStorm},
+	2035: {defaultWait: 7, start: startDeathFog, finish: finishDeathFog},
+	2036: {defaultWait: 7, start: startSummonStorm(ItemRainCookie), finish: finishSummonStorm(ItemRainCookie, model.SubRain)},
+	2037: {defaultWait: 7, start: startSummonStorm(ItemWindCookie), finish: finishSummonStorm(ItemWindCookie, model.SubWind)},
+	2038: {defaultWait: 7, start: startSummonStorm(ItemFogCookie), finish: finishSummonStorm(ItemFogCookie, model.SubFog)},
+	2039: {defaultWait: 1, start: startDirectStorm},
 	2040: {start: startTrap, finish: finishTrap},
 	2130: {start: startFindTrail},
 	2131: {start: startCheck(obscureTrailCheck(model.SubMountain, "mountain")), finish: finishObscureTrail(model.SubMountain, "mountain")},

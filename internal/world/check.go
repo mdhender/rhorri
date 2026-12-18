@@ -73,13 +73,16 @@ func Check(w *World) []Diagnostic {
 		} else {
 			// Characters and non-region locs/ships should have a location (check.c:check_nowhere).
 			switch e.Kind {
-			case model.KindChar, model.KindShip:
+			case model.KindChar, model.KindShip, model.KindStorm:
 				add(eid, "containment.nowhere", fmt.Sprintf("%s has no location", e.Kind))
 			case model.KindLoc:
 				if e.Subkind != model.SubRegion {
 					add(eid, "containment.nowhere", "non-region location has no parent location")
 				}
 			}
+		}
+		if e.Kind == model.KindStorm && e.Where != id.Zero && w.LocDepth(e.Where) != model.DepthProvince {
+			add(eid, "storm.non_province", fmt.Sprintf("storm %s is at non-province %s", eid, e.Where))
 		}
 
 		// Containment: Here -> child.Where and duplicate check.

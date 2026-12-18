@@ -88,6 +88,7 @@ type Engine struct {
 	TrapAttack func(who id.EntityID, attacks, chance int)
 
 	mineCollapseDay int
+	weatherDays     []int
 }
 
 // New creates a new simulation Engine bound to w and cat (if cat is nil, the
@@ -118,6 +119,7 @@ func New(w *world.World, cat *catalog.Catalog) (*Engine, error) {
 	e.registerMiningSubsystem()
 	e.registerBuildSubsystem()
 	e.registerShipcraftSubsystem()
+	e.registerStormSubsystem()
 	return e, nil
 }
 

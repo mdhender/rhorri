@@ -401,6 +401,7 @@ type Misc struct {
 	BorderOpen     bool          `json:"border_open,omitempty"`
 	BindStorm      id.EntityID   `json:"bind_storm,omitempty"`
 	StormStrength  int           `json:"storm_strength,omitempty"`
+	StormMove      id.EntityID   `json:"storm_move,omitempty"`
 	NPCDir         Direction     `json:"npc_dir,omitempty"`
 	MineDelay      int           `json:"mine_delay,omitempty"`
 	CmdAllow       string        `json:"cmd_allow,omitempty"`

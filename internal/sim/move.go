@@ -720,6 +720,12 @@ func cmdSailStart(ctx *Context) (int, bool) {
 			days = 2
 		}
 	}
+	// Favorable wind bonus (olympia/move.c:2219, 2333).
+	if w.WeatherHere(shipWhere, model.SubWind) > 0 && days > 1 {
+		days--
+		ctx.Engine.emit(ctx.Who, model.EventMove, "sail_wind_bonus",
+			"Favorable winds speed our progress.", nil)
+	}
 
 	ctx.Cmd.Target = ex.Destination
 	if ship.Subloc == nil {
@@ -763,7 +769,12 @@ func cmdSailFinish(ctx *Context) (bool, bool) {
 	ctx.Engine.emit(ctx.Who, model.EventMove, "sail_arrive",
 		fmt.Sprintf("%s arrived at %s.", shipID, dest),
 		map[string]any{"ship": shipID.Code(), "from": from.Code(), "to": dest.Code()})
+	MoveBoundStorms(ctx.Engine, shipID, dest)
 	ctx.Engine.checkArrivalEffects(shipID, dest, false)
+	ShipStormCheck(ctx.Engine, shipID)
+	if !w.IsShip(shipID) || w.Subloc(ctx.Who) != shipID {
+		return true, true
+	}
 
 	if len(ctx.Args) > 1 {
 		if pl := w.Player(ctx.Who); pl != id.Zero {

@@ -37,6 +37,9 @@ const (
 	itemLeadID        = id.EntityID(102)
 	itemDriedFishID   = id.EntityID(255)
 	itemGlueID        = id.EntityID(261)
+	itemFogCookieID   = id.EntityID(274)
+	itemWindCookieID  = id.EntityID(275)
+	itemRainCookieID  = id.EntityID(276)
 	itemMageMenialID  = id.EntityID(277)
 	itemOrcID         = id.EntityID(287)
 	itemPettyThiefID  = id.EntityID(294)
@@ -76,6 +79,9 @@ func SeedWorld(w *world.World, cat *catalog.Catalog) error {
 		return err
 	}
 	if err := SeedTaxes(w); err != nil {
+		return err
+	}
+	if err := SeedWeatherCookies(w); err != nil {
 		return err
 	}
 	if err := SeedOrcs(w); err != nil {
@@ -583,6 +589,50 @@ func SeedTaxes(w *world.World) error {
 		w.SubItem(e.ID, itemMageMenialID, w.HasItem(e.ID, itemMageMenialID))
 		if err := w.AddItem(e.ID, itemMageMenialID, 1); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// SeedWeatherCookies seeds rain, wind, and fog summoning cookies on provinces
+// according to terrain (olympia/seed.c:seed_weather_cookies).
+func SeedWeatherCookies(w *world.World) error {
+	put := func(loc, cookie id.EntityID) error {
+		if w.HasItem(loc, cookie) == 0 {
+			return w.AddItem(loc, cookie, 1)
+		}
+		return nil
+	}
+	for _, e := range w.ByKind(model.KindLoc) {
+		if world.LocDepthOf(e.Kind, e.Subkind) != model.DepthProvince {
+			continue
+		}
+		switch e.Subkind {
+		case model.SubForest:
+			if err := put(e.ID, itemRainCookieID); err != nil {
+				return err
+			}
+			if err := put(e.ID, itemFogCookieID); err != nil {
+				return err
+			}
+		case model.SubPlain, model.SubDesert, model.SubMountain:
+			if err := put(e.ID, itemWindCookieID); err != nil {
+				return err
+			}
+		case model.SubSwamp:
+			if err := put(e.ID, itemFogCookieID); err != nil {
+				return err
+			}
+		case model.SubOcean:
+			if err := put(e.ID, itemFogCookieID); err != nil {
+				return err
+			}
+			if err := put(e.ID, itemWindCookieID); err != nil {
+				return err
+			}
+			if err := put(e.ID, itemRainCookieID); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

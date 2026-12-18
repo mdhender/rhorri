@@ -942,9 +942,13 @@ func finishConcealLoc(ctx *sim.Context) (bool, bool) {
 
 // finishMists raises a concealing mist over the province
 // (olympia/relig.c:d_create_mist).
-//
-// SIMPLIFIED: storms are not ported yet (#47), so the mists fail to rise.
 func finishMists(ctx *sim.Context) (bool, bool) {
-	prayerDone(ctx, "mists_failed", "The mists fail to rise.", nil)
+	prov := ctx.World.Province(ctx.Who)
+	if _, ok := sim.NewStorm(ctx.Engine, id.Zero, model.SubMist, 2, prov); !ok {
+		prayerDone(ctx, "mists_failed", "The mists fail to rise.", nil)
+	} else {
+		prayerDone(ctx, "mists_risen", "Mists begin to seep from the ground.",
+			map[string]any{"where": prov.Code()})
+	}
 	return true, true
 }

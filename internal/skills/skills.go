@@ -72,6 +72,17 @@ const (
 	SkillArchery        id.EntityID = 1902
 	SkillFindFood       id.EntityID = 1903
 	SkillProtectNoble   id.EntityID = 1990
+	SkillEres           id.EntityID = 2000
+	SkillFierceWind     id.EntityID = 2030
+	SkillDissipateStorm id.EntityID = 2031
+	SkillRenewStorm     id.EntityID = 2032
+	SkillLightning      id.EntityID = 2033
+	SkillSeizeStorm     id.EntityID = 2034
+	SkillDeathFog       id.EntityID = 2035
+	SkillSummonRain     id.EntityID = 2036
+	SkillSummonWind     id.EntityID = 2037
+	SkillSummonFog      id.EntityID = 2038
+	SkillDirectStorm    id.EntityID = 2039
 	SkillWriteWeather   id.EntityID = 2041
 	SkillWriteAnteus    id.EntityID = 2138
 	SkillDol            id.EntityID = 2200
@@ -112,6 +123,7 @@ const (
 	SkillDetectScry     id.EntityID = 2936
 	SkillProjCast       id.EntityID = 2937
 	SkillSaveProj       id.EntityID = 2938
+	SkillBanishCorpses  id.EntityID = 2939
 	SkillForeseeDefense id.EntityID = 2940
 	SkillGatecraft      id.EntityID = 3000
 	SkillDetectGates    id.EntityID = 3001
@@ -195,6 +207,9 @@ const (
 	ItemBlankScroll    id.EntityID = 84
 	ItemMobCookie      id.EntityID = 101
 	ItemUndeadCookie   id.EntityID = 273
+	ItemFogCookie      id.EntityID = 274
+	ItemWindCookie     id.EntityID = 275
+	ItemRainCookie     id.EntityID = 276
 	ItemPettyThief     id.EntityID = 294
 	ItemDirtGolem      id.EntityID = 311
 	ItemFleshGolem     id.EntityID = 312
@@ -258,6 +273,10 @@ func Register(e *sim.Engine) {
 	e.Register(sim.CommandSpec{Name: "unbless", Priority: 3, Start: cmdUnblessStart})
 	// Beastmastery standalone BREED command (olympia/glob.c:81, beast.c).
 	e.Register(sim.CommandSpec{Name: "breed", Priority: 3, Start: cmdBreedStart, Finish: cmdBreedFinish})
+	// Weather optional LIST-STORMS and BIND commands (#if 0 in olympia/storm.c;
+	// enabled via World.System.AllowListStorms / AllowBindStorm).
+	e.Register(sim.CommandSpec{Name: "list-storms", Priority: 3, Start: cmdListStormsStart, Finish: cmdListStormsFinish})
+	e.Register(sim.CommandSpec{Name: "bind", Priority: 3, Start: cmdBindStormStart, Finish: cmdBindStormFinish})
 	e.OnDailyEnd(dailyMagicHook)
 	e.OnPostMonth(resetMonthlyStudy)
 	e.OnPostMonth(monthlyMagicHook)

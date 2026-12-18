@@ -46,6 +46,8 @@ type SystemConfig struct {
 	AllowExhume       bool `json:"allow_exhume,omitempty"`
 	MPAntipathy       bool `json:"mp_antipathy,omitempty"`
 	AllowUnbless      bool `json:"allow_unbless,omitempty"`
+	AllowListStorms   bool `json:"allow_list_storms,omitempty"`
+	AllowBindStorm    bool `json:"allow_bind_storm,omitempty"`
 	// AuraculumBound plays doc/r.texi "Forge auraculum": an auraculum may
 	// be destroyed only in the province where it was forged, and destroying
 	// it kills its maker. Off, an auraculum is destroyed like any artifact
