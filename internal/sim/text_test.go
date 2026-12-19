@@ -212,7 +212,14 @@ message 1 zz99
   to nobody
 end
 `, alpha.ID, sender.ID, delta.ID, city.ID, plain.ID, sim.ItemGold))
+	// #86: readers are determined by the location report, even if they
+	// arrive or leave after the message was sent (doc/r.texi "message").
+	sc.SubmitOrders("begin 501\nunit 5100\nwait time 2\nexit\nend\n")
+	sc.SubmitOrders("begin 502\nunit 5200\nwait time 2\nenter 20000\nend\n")
 	sc.RunTurn()
+	if w.Subloc(5100) != plain.ID || w.Subloc(5200) != city.ID {
+		t.Fatal("readers did not exchange locations")
+	}
 
 	if got := eventLines(w, sender.ID, "message", "message_error"); !slices.Equal(got, []string{
 		"Message delivered.",
@@ -229,8 +236,8 @@ end
 		aud    []id.EntityID
 	}{
 		{delta.ID, "Received a message from Sender " + sender.ID.Bracketed() + ":", []id.EntityID{delta.ID}},
-		{city.ID, "Received a message at Drassa " + city.ID.Bracketed() + " from Sender " + sender.ID.Bracketed() + ":", []id.EntityID{alpha.ID, beta.ID}},
-		{plain.ID, "Received a message at Plain " + plain.ID.Bracketed() + " from Sender " + sender.ID.Bracketed() + ":", []id.EntityID{gamma.ID}},
+		{city.ID, "Received a message at Drassa " + city.ID.Bracketed() + " from Sender " + sender.ID.Bracketed() + ":", []id.EntityID{alpha.ID, gamma.ID}},
+		{plain.ID, "Received a message at Plain " + plain.ID.Bracketed() + " from Sender " + sender.ID.Bracketed() + ":", []id.EntityID{beta.ID}},
 	} {
 		var got []model.Event
 		for _, ev := range w.Events {
@@ -248,8 +255,8 @@ end
 		want []string
 	}{
 		{alpha.ID, []string{"to the city"}},
-		{beta.ID, []string{"to the city"}},
-		{gamma.ID, []string{"to the plain"}},
+		{beta.ID, []string{"to the plain"}},
+		{gamma.ID, []string{"to the city"}},
 		{delta.ID, []string{"to delta"}},
 	} {
 		rep, err := report.RenderPlayerReport(w, c.pl, 0)

@@ -211,6 +211,7 @@ func (e *Engine) Command(name string) (CommandSpec, bool) {
 // and olympia/day.c:pre_month, daily_events, post_month).
 func (e *Engine) RunTurn() error {
 	w := e.World
+	firstEvent := len(w.Events)
 	w.System.Clock.Turn++
 	w.System.Clock.Day = 0
 	w.System.PostHasRun = false
@@ -236,6 +237,7 @@ func (e *Engine) RunTurn() error {
 	}
 
 	e.postMonth()
+	setLocationMessageReaders(w, w.Events[firstEvent:])
 	return nil
 }
 

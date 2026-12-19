@@ -579,8 +579,8 @@ func cmdMessage(ctx *Context) (int, bool) {
 	case te.Kind == model.KindPlayer:
 		aud = []id.EntityID{targ}
 	case te.Kind == model.KindLoc || te.Kind == model.KindShip:
+		// RunTurn assigns the audience once movement and transfers are over.
 		head = fmt.Sprintf("Received a message at %s %s from %s %s:", te.Name, targ.Bracketed(), me.Name, ctx.Who.Bracketed())
-		aud = ctx.World.LocationReaders(targ)
 	default:
 		ctx.Engine.emit(ctx.Who, model.EventOrder, "message_error", fmt.Sprintf("May not send a message to %s.", targ.Bracketed()), nil)
 		return 0, false
@@ -609,6 +609,22 @@ func cmdMessage(ctx *Context) (int, bool) {
 	ctx.Engine.emit(ctx.Who, model.EventGeneral, "message", "Message delivered.",
 		map[string]any{"to": targ.Code()})
 	return 0, true
+}
+
+// Preserve the original day and order of each line, but use the location's
+// end-of-turn report readers for the whole message (ruling on #86).
+func setLocationMessageReaders(w *world.World, events []model.Event) {
+	readers := make(map[id.EntityID][]id.EntityID)
+	for i := range events {
+		ev := &events[i]
+		if (ev.Code != "message_received" && ev.Code != "message_text") || !w.IsLocOrShip(ev.Actor) {
+			continue
+		}
+		if _, ok := readers[ev.Actor]; !ok {
+			readers[ev.Actor] = w.LocationReaders(ev.Actor)
+		}
+		ev.Audience = readers[ev.Actor]
+	}
 }
 
 // cmdPost implements POST <lines> followed by the text: a sign in the
