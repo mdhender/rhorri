@@ -365,12 +365,10 @@ func TestUnitDesertsNPCost(t *testing.T) {
 	ns := newNationScenario(t)
 	w := ns.sc.World
 	imp2 := ns.player(imperial)
+	nationless := ns.player(id.Zero)
 	np := func(pl id.EntityID) *int {
 		e, _ := w.Get(pl)
 		return &e.Player.NoblePoints
-	}
-	for _, pl := range []id.EntityID{ns.impPl, ns.manPl, ns.penPl, imp2} {
-		*np(pl) = 5
 	}
 	noble := func(pl id.EntityID) id.EntityID {
 		ns.nobles(pl, ns.city, 1) // oath-2: worth 3 NPs
@@ -386,9 +384,13 @@ func TestUnitDesertsNPCost(t *testing.T) {
 		{"war between nations is free", ns.manPl, ns.impPl, 5, 5},
 		{"capture from a neutral nation pays", ns.penPl, ns.manPl, 2, 5}, // no refund until #84
 		{"neutral nation captures and pays", ns.impPl, ns.penPl, 2, 5},
+		// INTENT: owner ruling for #65: unlike swear.c:unit_deserts,
+		// one nationless regular faction makes the transfer free either way.
+		{"from nationless", nationless, ns.impPl, 5, 5},
+		{"to nationless", ns.impPl, nationless, 5, 5},
 	}
 	for _, c := range cases {
-		for _, pl := range []id.EntityID{ns.impPl, ns.manPl, ns.penPl, imp2} {
+		for _, pl := range []id.EntityID{ns.impPl, ns.manPl, ns.penPl, imp2, nationless} {
 			*np(pl) = 5
 		}
 		n := noble(c.from)

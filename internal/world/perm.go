@@ -504,6 +504,8 @@ func (w *World) payNPCost(who, toPlayer id.EntityID) error {
 		return nil
 	}
 	nsp, nto := w.Nation(sp), w.Nation(toPlayer)
+	// INTENT: owner ruling for #65: unlike swear.c:unit_deserts, charge
+	// and refund no NP if either regular faction has no nation.
 	if nsp == id.Zero || nto == id.Zero {
 		return nil
 	}

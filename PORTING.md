@@ -117,14 +117,15 @@ Port in focused vertical slices registered via `internal/game.NewEngine` (keepin
 
 **Exit check:** create a world with CLI defaults and use submitted orders to form a second noble, coordinate units and discover a site. Reload mid-scenario and compare both factions' knowledge and balances.
 
-**Status: complete (0.14.5-alpha), with the review's findings addressed; awaiting independent re-review.**
+**Status: Phase 8 review corrections in 0.14.7-alpha.**
 
 - #62–68 and #85 are closed.
 - The exit check passes (`cmd/rhorri/phase8_exit_test.go`). On a default world, two factions start in their own capitals and each form a noble. Both lords leave on a flag from one new noble, and one faction finds a hidden site. Reloads between all four turns give the same store and the same reports as an uninterrupted run, and only the finder's faction knows the site.
 - Capitals: each nation, in ID order, takes the largest overworld city in a region that holds no capital yet (ruling on #85). A default world has four continents, at least three with a city, so every nation gets one. A faction added without a nation never starts on Faery, Hades or the Cloudlands.
 - MESSAGE and POST take counted or END-terminated text blocks, read when the order loads, so the text never runs as orders. MESSAGE reaches nobles, players, and locations, where the factions whose report shows the location read it (ruling on #86). GET and TAKE take from a unit, as `c1.c:v_get` does. GO, ENTER, EXIT, STONE, MALLORN, OPIUM and YEW parse as MOVE and COLLECT. TELL and XYZZY stay unknown.
-- A noble that changes faction drops its old faction's orders, and both factions are told.
-- Open decision: [#87](https://github.com/mdhender/rhorri/issues/87), whether FORM rechecks the city when it finishes; FORM follows C until it is decided. WAIT, MESSAGE and POST priorities differ from `glob.c` and are left to [#73](https://github.com/mdhender/rhorri/issues/73).
+- A noble that changes faction drops its old faction's orders, and both factions are told. If either faction has no nation, neither pays nor receives Noble Points.
+- FORM requires the former to be directly in a city at both the start and the finish ([#87](https://github.com/mdhender/rhorri/issues/87)). Failure preserves the Noble Point and reserved ID.
+- WAIT, MESSAGE and POST priorities differ from `glob.c` and are left to [#73](https://github.com/mdhender/rhorri/issues/73).
 
 ## Phase 9: Movement, permissions and turn scheduling
 

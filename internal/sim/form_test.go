@@ -231,6 +231,33 @@ func TestFormNobles(t *testing.T) {
 	}
 }
 
+// INTENT: doc/r.texi "form" requires the noble to be directly in a city
+// at completion too (#87), unlike olympia/c1.c:d_form.
+func TestFormCarriedOutOfCity(t *testing.T) {
+	fw := buildFormScenario(t)
+	w := fw.sc.World
+	if err := w.JoinStack(fw.second.ID, fw.founder.ID); err != nil {
+		t.Fatal(err)
+	}
+	fw.sc.SubmitOrders(`begin 500
+unit 5000
+wait time 2
+move out
+unit 5001
+form 0 "Heir"
+end
+`).RunTurn()
+	if got := w.Subloc(fw.second.ID); got != 10000 {
+		t.Fatalf("former in %s, want the plain", got)
+	}
+	if ev := formEvents(w, fw.second.ID, "form_not_city"); len(ev) != 1 || ev[0].Day != 7 {
+		t.Fatalf("want day-7 refusal, got %v", ev)
+	}
+	if p := fw.alpha.Player; p.NoblePoints != 2 || !slices.Equal(p.Unformed, fw.alphaUnformed) {
+		t.Fatalf("refused FORM changed NP or reserve: %d, %v", p.NoblePoints, p.Unformed)
+	}
+}
+
 // TestFormSixthNobleRefused forms six nobles in one turn with NP for all of
 // them: only the five reserved IDs can be used, so the sixth FORM is refused
 // without spending a Noble Point, and the reserve is refilled to five at the

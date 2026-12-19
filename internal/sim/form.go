@@ -23,11 +23,7 @@ func (e *Engine) registerFormCommand() {
 // a city spends seven days and a Noble Point to form a new noble
 // (olympia/c1.c:v_form).
 func cmdFormStart(ctx *Context) (int, bool) {
-	if ch, ok := ctx.World.Get(ctx.World.Subloc(ctx.Who)); !ok || ch.Subkind != model.SubCity {
-		ctx.Engine.emit(ctx.Who, model.EventOrder, "form_not_city", "Nobles may only be formed in cities.", nil)
-		return 0, false
-	}
-	if !formNPAvailable(ctx) {
+	if !canForm(ctx) {
 		return 0, false
 	}
 	return 7, true
@@ -37,7 +33,10 @@ func cmdFormStart(ctx *Context) (int, bool) {
 // one of the faction's, else the first it holds (olympia/c1.c:d_form).
 func cmdFormFinish(ctx *Context) (bool, bool) {
 	w := ctx.World
-	if !formNPAvailable(ctx) {
+	// INTENT: olympia/c1.c:d_form rechecks only NP. A stack leader can
+	// carry the former away, so doc/r.texi "form" (ruling on #87) requires
+	// the former to be directly in a city at completion too.
+	if !canForm(ctx) {
 		return true, false
 	}
 	pl := w.Player(ctx.Who)
@@ -110,7 +109,11 @@ func cmdFormFinish(ctx *Context) (bool, bool) {
 	return true, true
 }
 
-func formNPAvailable(ctx *Context) bool {
+func canForm(ctx *Context) bool {
+	if loc, ok := ctx.World.Get(ctx.World.Subloc(ctx.Who)); !ok || loc.Subkind != model.SubCity {
+		ctx.Engine.emit(ctx.Who, model.EventOrder, "form_not_city", "Nobles may only be formed in cities.", nil)
+		return false
+	}
 	pe, ok := ctx.World.Get(ctx.World.Player(ctx.Who))
 	if !ok || pe.Player == nil || pe.Player.NoblePoints < formCost {
 		ctx.Engine.emit(ctx.Who, model.EventOrder, "form_needs_np",
