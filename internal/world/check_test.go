@@ -87,6 +87,28 @@ func TestCheckDetectsCorruption(t *testing.T) {
 		}
 	})
 
+	t.Run("unique_item", func(t *testing.T) {
+		w := buildValidWorld(t)
+		ring, err := w.CreateUniqueItem(id.MinLuckyChar, model.SubNone, "Ring")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ring.Item.WhoHas = id.MinProvince
+		if d := Check(w); !hasCode(d, "inventory.wrong_holder") || ring.Item.WhoHas != id.MinProvince {
+			t.Errorf("expected a stale holder diagnostic without repair, got %v", d)
+		}
+		w.SubItem(id.MinLuckyChar, ring.ID, 1)
+		if d := Check(w); !hasCode(d, "inventory.unique_count") {
+			t.Errorf("missing ring: %v", d)
+		}
+		if err := w.AddItem(id.MinProvince, ring.ID, 2); err != nil {
+			t.Fatal(err)
+		}
+		if d := Check(w); !hasCode(d, "inventory.unique_count") {
+			t.Errorf("duplicate ring: %v", d)
+		}
+	})
+
 	t.Run("negative_inventory", func(t *testing.T) {
 		w := buildValidWorld(t)
 		ch, _ := w.Get(id.MinLuckyChar)

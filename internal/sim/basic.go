@@ -59,6 +59,19 @@ func cmdStop(ctx *Context) (int, bool) {
 	return 0, true
 }
 
+// moveItem keeps unique-item ownership in step with inventory (olympia/u.c:move_item).
+func moveItem(w *world.World, from, to, item id.EntityID, qty int) int {
+	taken := w.SubItem(from, item, qty)
+	if err := w.AddItem(to, item, taken); err != nil {
+		_ = w.AddItem(from, item, taken)
+		return 0
+	}
+	if ent, ok := w.Get(item); taken > 0 && ok && ent.Item != nil && ent.Item.WhoHas != id.Zero {
+		ent.Item.WhoHas = to
+	}
+	return taken
+}
+
 // cmdGive implements GIVE <target> <item> [qty] [have-left] (olympia/c1.c:v_give).
 func cmdGive(ctx *Context) (int, bool) {
 	if len(ctx.Args) < 2 {
@@ -119,9 +132,8 @@ func cmdGive(ctx *Context) (int, bool) {
 		qty = avail
 	}
 
-	taken := ctx.World.SubItem(ctx.Who, itemID, qty)
-	if err := ctx.World.AddItem(targetID, itemID, taken); err != nil {
-		_ = ctx.World.AddItem(ctx.Who, itemID, taken)
+	taken := moveItem(ctx.World, ctx.Who, targetID, itemID, qty)
+	if taken == 0 {
 		return 0, false
 	}
 	ctx.Engine.emitTarget(ctx.Who, targetID, model.EventGeneral, "give",
@@ -174,8 +186,10 @@ func cmdDrop(ctx *Context) (int, bool) {
 		qty = avail
 	}
 
-	taken := ctx.World.SubItem(ctx.Who, itemID, qty)
-	_ = ctx.World.AddItem(locID, itemID, taken)
+	taken := moveItem(ctx.World, ctx.Who, locID, itemID, qty)
+	if taken == 0 {
+		return 0, false
+	}
 	ctx.Engine.emit(ctx.Who, model.EventGeneral, "drop",
 		fmt.Sprintf("Dropped %d %s.", taken, ctx.Engine.itemName(itemID)),
 		map[string]any{"item": itemID.Code(), "qty": taken})
@@ -263,8 +277,10 @@ func cmdGet(ctx *Context) (int, bool) {
 	if def.Ungiveable {
 		return fail(fmt.Sprintf("You cannot transfer %s between nobles.", ctx.Engine.itemName(itemID)))
 	}
-	taken := w.SubItem(targetID, itemID, qty)
-	_ = w.AddItem(ctx.Who, itemID, taken)
+	taken := moveItem(w, targetID, ctx.Who, itemID, qty)
+	if taken == 0 {
+		return 0, false
+	}
 	me, _ := w.Get(ctx.Who)
 	ctx.Engine.emit(ctx.Who, model.EventGeneral, "get",
 		fmt.Sprintf("Took %d %s from %s %s.", taken, ctx.Engine.itemName(itemID), target.Name, targetID.Bracketed()),

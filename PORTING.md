@@ -117,7 +117,7 @@ Port in focused vertical slices registered via `internal/game.NewEngine` (keepin
 
 **Exit check:** create a world with CLI defaults and use submitted orders to form a second noble, coordinate units and discover a site. Reload mid-scenario and compare both factions' knowledge and balances.
 
-**Status: Phase 8 review corrections in 0.14.7-alpha.**
+**Status: Phase 8 review corrections in 0.14.9-alpha, awaiting independent re-review.**
 
 - #62–68 and #85 are closed.
 - The exit check passes (`cmd/rhorri/phase8_exit_test.go`). On a default world, two factions start in their own capitals and each form a noble. Both lords leave on a flag from one new noble, and one faction finds a hidden site. Reloads between all four turns give the same store and the same reports as an uninterrupted run, and only the finder's faction knows the site.

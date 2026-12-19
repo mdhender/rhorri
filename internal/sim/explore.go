@@ -157,10 +157,9 @@ func findLostItems(ctx *Context, where id.EntityID) bool {
 	if r, _ := w.System.RNG.Range(1, 100); r > chance {
 		return false
 	}
-	w.SubItem(where, item, 1)
-	_ = w.AddItem(ctx.Who, item, 1)
-	ie, _ := w.Get(item)
-	ie.Item.WhoHas = ctx.Who
+	if moveItem(w, where, ctx.Who, item, 1) == 0 {
+		return false
+	}
 	me, _ := w.Get(ctx.Who)
 	ctx.Engine.emit(ctx.Who, model.EventGeneral, "explore_item",
 		fmt.Sprintf("%s found one %s.", me.Name, ctx.Engine.itemName(item)),

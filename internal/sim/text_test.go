@@ -452,6 +452,48 @@ func TestOrderShortcuts(t *testing.T) {
 	}
 }
 
+// GET and TAKE move the unique item's recorded holder along with the
+// inventory entry (olympia/c1.c:v_get, u.c:move_item).
+func TestGetUniqueItem(t *testing.T) {
+	for _, tc := range []struct {
+		order         string
+		actor, holder id.EntityID
+	}{
+		{"get 5001", 5000, 5000},
+		{"take 5001", 5000, 5000},
+		{"give 5000", 5001, 5000},
+		{"drop", 5001, 10000},
+	} {
+		t.Run(tc.order, func(t *testing.T) {
+			sc := NewScenario(t, 68, 1)
+			sc.AddProvince(10000, model.SubPlain, "Plain")
+			sc.AddPlayer(500, "Alpha", 3)
+			sc.AddNoble(5000, 500, 10000, "Taker")
+			sc.AddNoble(5001, 500, 10000, "Holder")
+			ring, err := sc.World.CreateUniqueItem(5001, model.SubNone, "Ring")
+			if err != nil {
+				t.Fatal(err)
+			}
+			sc.SubmitOrders(fmt.Sprintf("begin 500\nunit %s\n%s %s\nend\n", tc.actor, tc.order, ring.ID)).RunTurn()
+			dir := t.TempDir()
+			if err := store.Save(dir, sc.World); err != nil {
+				t.Fatal(err)
+			}
+			w, err := store.Load(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diags := world.Check(w); len(diags) != 0 {
+				t.Fatal(diags)
+			}
+			item, _ := w.Get(ring.ID)
+			if item.Item.WhoHas != tc.holder || w.HasItem(tc.holder, ring.ID) != 1 || w.HasItem(5001, ring.ID) != 0 {
+				t.Fatalf("ring %s: holder %s, want one copy held by %s", ring.ID, item.Item.WhoHas, tc.holder)
+			}
+		})
+	}
+}
+
 // TestGetFromOwnUnits runs the doc/r.texi "get" examples and refusals:
 // GET (and TAKE) take items or prisoners from another unit of the same
 // faction, or from one's own prisoner, never from another faction's unit or

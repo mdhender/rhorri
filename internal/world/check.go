@@ -46,6 +46,10 @@ func Check(w *World) []Diagnostic {
 		add(id.Zero, "system.nil_rng", "system RNG is nil")
 	}
 
+	// olympia/check.c:check_item_counts checks both the holder and the
+	// total quantity across inventories for items with a nonzero WhoHas.
+	uniqueCounts := make(map[id.EntityID]int)
+	var uniqueItems []id.EntityID
 	for _, eid := range w.IDs() {
 		e := w.entities[eid]
 		if e == nil {
@@ -114,6 +118,11 @@ func Check(w *World) []Diagnostic {
 				add(eid, "inventory.invalid_item", fmt.Sprintf("invalid item id %d", it.Item))
 			} else if target, ok := w.Get(it.Item); ok && target.Kind != model.KindItem {
 				add(eid, "inventory.not_item", fmt.Sprintf("item ref %s has kind %s", it.Item, target.Kind))
+			} else if ok && target.Item != nil && target.Item.WhoHas != id.Zero {
+				uniqueCounts[it.Item] += it.Qty
+				if target.Item.WhoHas != eid {
+					add(eid, "inventory.wrong_holder", fmt.Sprintf("unique item %s records holder %s", it.Item, target.Item.WhoHas))
+				}
 			}
 			if it.Qty < 0 {
 				add(eid, "inventory.negative_qty", fmt.Sprintf("item %s has negative qty %d", it.Item, it.Qty))
@@ -122,6 +131,11 @@ func Check(w *World) []Diagnostic {
 
 		// Kind-specific component & referential checks.
 		switch e.Kind {
+		case model.KindItem:
+			if e.Item != nil && e.Item.WhoHas != id.Zero {
+				uniqueItems = append(uniqueItems, eid)
+			}
+
 		case model.KindPlayer:
 			if e.Player == nil {
 				add(eid, "player.missing_component", "player entity missing Player component")
@@ -229,6 +243,11 @@ func Check(w *World) []Diagnostic {
 		}
 	}
 
+	for _, item := range uniqueItems {
+		if n := uniqueCounts[item]; n != 1 {
+			add(item, "inventory.unique_count", fmt.Sprintf("unique item has total quantity %d, want 1", n))
+		}
+	}
 	return diags
 }
 
